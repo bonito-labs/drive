@@ -1,0 +1,31 @@
+Delete against edit.
+-- base --
+Proposal
+
+We will rewrite the sync client in the next quarter.
+
+The server stays as it is for now.
+
+We need two engineers for three months.
+
+Risks are listed in the appendix.
+-- ours --
+Proposal
+
+We will rewrite the sync client in the next quarter.
+
+The server stays as it is for now.
+
+Risks are listed in the appendix.
+-- theirs --
+Proposal
+
+We will rewrite the sync client in the next quarter.
+
+The server stays as it is for now.
+
+We need three engineers for two months.
+
+Risks are listed in the appendix.
+-- refuse --
+One side deleted the paragraph the other rewrote.

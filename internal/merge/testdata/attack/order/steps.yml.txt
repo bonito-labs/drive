@@ -1,0 +1,25 @@
+Both add a step at the end.
+-- base --
+jobs:
+  build:
+    steps:
+      - name: Checkout
+        run: git clone
+-- ours --
+jobs:
+  build:
+    steps:
+      - name: Checkout
+        run: git clone
+      - name: Publish
+        run: make publish
+-- theirs --
+jobs:
+  build:
+    steps:
+      - name: Checkout
+        run: git clone
+      - name: Test
+        run: make test
+-- refuse --
+Publish before or after the test?

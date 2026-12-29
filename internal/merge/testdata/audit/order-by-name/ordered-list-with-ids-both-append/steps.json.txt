@@ -1,0 +1,9 @@
+Ordered list with ids, both append.
+-- base --
+{"steps":[{"id":"checkout","run":"a"},{"id":"build","run":"b"}]}
+-- ours --
+{"steps":[{"id":"checkout","run":"a"},{"id":"build","run":"b"},{"id":"test","run":"c"}]}
+-- theirs --
+{"steps":[{"id":"checkout","run":"a"},{"id":"build","run":"b"},{"id":"deploy","run":"d"}]}
+-- refuse --
+See the title.

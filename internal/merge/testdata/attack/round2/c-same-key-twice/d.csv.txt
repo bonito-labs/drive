@@ -1,0 +1,14 @@
+C same key twice, NFC vs NFD.
+-- base --
+name,id
+x,a
+-- ours --
+name,id
+x,a
+y,é
+-- theirs --
+name,id
+x,a
+z,é
+-- refuse --
+Both wrote the same id.

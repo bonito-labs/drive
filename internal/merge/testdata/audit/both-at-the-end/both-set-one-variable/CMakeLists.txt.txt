@@ -1,0 +1,14 @@
+Both set one variable.
+-- base --
+project(x)
+add_subdirectory(a)
+-- ours --
+project(x)
+add_subdirectory(a)
+set(VERSION 2)
+-- theirs --
+project(x)
+add_subdirectory(a)
+set(VERSION 3)
+-- refuse --
+See the title.

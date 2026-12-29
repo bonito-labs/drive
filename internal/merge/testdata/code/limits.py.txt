@@ -1,0 +1,18 @@
+Neighboring code lines.
+-- base --
+def limits():
+    low = 10
+    high = 20
+    return low, high
+-- ours --
+def limits():
+    low = 25
+    high = 20
+    return low, high
+-- theirs --
+def limits():
+    low = 10
+    high = 15
+    return low, high
+-- refuse --
+Each change is fine alone but together low exceeds high.

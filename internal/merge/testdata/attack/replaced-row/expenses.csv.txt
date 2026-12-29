@@ -1,0 +1,15 @@
+One replaces a row while the other marks it as paid. The date does not name a row.
+-- base --
+date,item,amount,paid
+05-01,coffee,3,no
+05-01,lunch,12,no
+-- ours --
+date,item,amount,paid
+05-01,taxi,30,no
+05-01,lunch,12,no
+-- theirs --
+date,item,amount,paid
+05-01,coffee,3,yes
+05-01,lunch,12,no
+-- refuse --
+The taxi would be marked as paid.

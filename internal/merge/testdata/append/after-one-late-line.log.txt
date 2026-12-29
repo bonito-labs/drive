@@ -1,0 +1,25 @@
+Extra: One line was written late. The new ones still belong at the end, by their time.
+-- base --
+2026-12-14T09:00:00 start
+2026-12-14T09:20:00 pump on
+2026-12-14T09:10:00 rounds done (written late)
+2026-12-14T09:30:00 pump off
+-- ours --
+2026-12-14T09:00:00 start
+2026-12-14T09:20:00 pump on
+2026-12-14T09:10:00 rounds done (written late)
+2026-12-14T09:30:00 pump off
+2026-12-14T09:50:00 door shut
+-- theirs --
+2026-12-14T09:00:00 start
+2026-12-14T09:20:00 pump on
+2026-12-14T09:10:00 rounds done (written late)
+2026-12-14T09:30:00 pump off
+2026-12-14T09:40:00 door open
+-- expected --
+2026-12-14T09:00:00 start
+2026-12-14T09:20:00 pump on
+2026-12-14T09:10:00 rounds done (written late)
+2026-12-14T09:30:00 pump off
+2026-12-14T09:40:00 door open
+2026-12-14T09:50:00 door shut

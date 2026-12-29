@@ -1,0 +1,17 @@
+Both add a package in another version.
+-- base --
+a==1
+b==1
+c==1
+-- ours --
+requests==2.31
+a==1
+b==1
+c==1
+-- theirs --
+a==1
+b==1
+c==1
+requests==2.32
+-- refuse --
+Which version?

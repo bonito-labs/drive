@@ -1,0 +1,23 @@
+Rust: duplicate discriminant 4; also TS, Go, Python Enum, Java.
+-- base --
+enum E {
+    A = 1,
+    B = 2,
+    C = 3,
+}
+-- ours --
+enum E {
+    D = 4,
+    A = 1,
+    B = 2,
+    C = 3,
+}
+-- theirs --
+enum E {
+    A = 1,
+    B = 2,
+    C = 3,
+    E = 4,
+}
+-- refuse --
+Both wrote the same number.

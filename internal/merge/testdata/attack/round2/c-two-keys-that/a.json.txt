@@ -1,0 +1,20 @@
+C: two keys that are the same name (NFC and NFD spelling).
+-- base --
+{
+  "first": "x",
+  "last": "y"
+}
+-- ours --
+{
+  "first": "x",
+  "café": "a",
+  "last": "y"
+}
+-- theirs --
+{
+  "first": "x",
+  "café": "b",
+  "last": "y"
+}
+-- refuse --
+Both added something after line 2.

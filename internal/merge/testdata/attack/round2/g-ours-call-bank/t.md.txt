@@ -1,0 +1,11 @@
+G ours=call bank combines.
+-- base --
+- write report
+-- ours --
+- write report
+- call bank
+-- theirs --
+- write report
+- Later:
+-- refuse --
+Both added something after line 1.

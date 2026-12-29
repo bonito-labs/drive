@@ -1,0 +1,18 @@
+One side reuses the entry for something else while the other ticks it off.
+-- base --
+[
+  {"date": "2026-12-01", "task": "Write the report", "done": false},
+  {"date": "2026-12-02", "task": "Call the bank", "done": false}
+]
+-- ours --
+[
+  {"date": "2026-12-01", "task": "Buy milk", "done": false},
+  {"date": "2026-12-02", "task": "Call the bank", "done": false}
+]
+-- theirs --
+[
+  {"date": "2026-12-01", "task": "Write the report", "done": true},
+  {"date": "2026-12-02", "task": "Call the bank", "done": false}
+]
+-- refuse --
+Nobody bought milk yet.

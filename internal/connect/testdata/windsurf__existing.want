@@ -1,0 +1,15 @@
+{
+	"mcpServers": {
+		"n": {
+			"url": "https://n.example/mcp",
+			"transport": "http"
+		},
+		"bonito": {
+			"url": "https://drive.example/mcp",
+			"transport": "http",
+			"headers": {
+				"Authorization": "Bearer bon_SECRET0123456789"
+			}
+		}
+	}
+}

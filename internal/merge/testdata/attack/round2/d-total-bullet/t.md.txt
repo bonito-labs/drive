@@ -1,0 +1,14 @@
+D total bullet.
+-- base --
+- bolt: 1
+- nut: 2
+-- ours --
+- bolt: 1
+- nut: 2
+- Total: 3
+-- theirs --
+- bolt: 1
+- nut: 2
+- washer: 4
+-- refuse --
+Both added something after line 2.

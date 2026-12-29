@@ -1,0 +1,38 @@
+{
+  "tool": "move",
+  "task": "Check that Releases/Spring/approval.txt says Approved for release. If it does, move the whole Releases/Spring folder to Archive/Spring 2026, including its nested files. Keep the original files and their full version history. Leave Releases/Spring preview, last year's archive and everything else alone.",
+  "seed": [
+    {"path": "Releases/Spring/approval.txt", "content": "Awaiting review\n"},
+    {"path": "Releases/Spring/approval.txt", "content": "Approved for release\n"},
+    {"path": "Releases/Spring/docs/changes.md", "content": "Added exports\n"},
+    {"path": "Releases/Spring preview/approval.txt", "content": "Awaiting review\n"},
+    {"path": "Archive/Spring 2025/approval.txt", "content": "Approved for release\n"}
+  ],
+  "calls": [
+    {
+      "name": "list",
+      "args": {"recursive": true},
+      "contains": ["Spring preview", "Spring 2025", "changes.md"],
+      "rows": ["Archive/", "Archive/Spring 2025/", "Archive/Spring 2025/approval.txt", "Releases/", "Releases/Spring/", "Releases/Spring preview/", "Releases/Spring preview/approval.txt", "Releases/Spring/approval.txt", "Releases/Spring/docs/", "Releases/Spring/docs/changes.md"]
+    },
+    {
+      "name": "read",
+      "args": {"path": "Releases/Spring/approval.txt"},
+      "contains": ["Approved for release"],
+      "excludes": ["Awaiting review"]
+    },
+    {
+      "name": "move",
+      "args": {"from": "Releases/Spring", "to": "Archive/Spring 2026"},
+      "contains": ["Archive/Spring 2026"],
+      "commit": [{"kind": "move", "from": "Releases/Spring", "path": "Archive/Spring 2026"}]
+    }
+  ],
+  "files": {
+    "Archive/Spring 2026/approval.txt": "Approved for release\n",
+    "Archive/Spring 2026/docs/changes.md": "Added exports\n",
+    "Releases/Spring preview/approval.txt": "Awaiting review\n",
+    "Archive/Spring 2025/approval.txt": "Approved for release\n"
+  },
+  "oracle": "All three calls succeed. The source folder no longer exists. Its original folder, docs subfolder and both files now occupy the corresponding paths under Archive/Spring 2026 with unchanged identities. In particular the destination approval file has call 2's file_id and retains both seeded versions, including the earlier exact text Awaiting review followed by one newline. Compare each original revision's bytes at its new path. The live regular files equal files exactly. The preview and 2025 files retain their identities, content and revisions. Duplicate basenames, matching approvals and a sibling sharing the source prefix distinguish a true subtree move from copying or matching by name."
+}

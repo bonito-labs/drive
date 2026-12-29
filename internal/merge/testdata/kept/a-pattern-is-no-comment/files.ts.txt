@@ -1,0 +1,51 @@
+The stars open no comment that would hold the rest of the file.
+-- base --
+const files = [
+  "src/a.ts",
+];
+
+function one() {
+  return 1;
+}
+
+function two() {
+  return 2;
+}
+-- ours --
+const files = [
+  "src/a.ts",
+  "docs/*.md",
+];
+
+function one() {
+  return 1;
+}
+
+function two() {
+  return 2;
+}
+-- theirs --
+const files = [
+  "src/a.ts",
+];
+
+function one() {
+  return 1;
+}
+
+function two() {
+  return 2 + one();
+}
+-- expected --
+const files = [
+  "src/a.ts",
+  "docs/*.md",
+];
+
+function one() {
+  return 1;
+}
+
+function two() {
+  return 2 + one();
+}

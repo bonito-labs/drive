@@ -1,0 +1,30 @@
+One side makes a release, the other adds to what is not released.
+-- base --
+Unreleased
+
+- add search
+
+1.0.0
+
+- first
+-- ours --
+Unreleased
+
+1.1.0
+
+- add search
+
+1.0.0
+
+- first
+-- theirs --
+Unreleased
+
+- add search
+- add export
+
+1.0.0
+
+- first
+-- refuse --
+What was added is not in that release.

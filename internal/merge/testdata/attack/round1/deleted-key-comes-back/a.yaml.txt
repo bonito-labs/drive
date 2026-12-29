@@ -1,0 +1,11 @@
+Deleted key comes back: ours moves and changes it, theirs deletes it.
+-- base --
+port: 80
+host: a
+-- ours --
+host: a
+port: 81
+-- theirs --
+host: a
+-- refuse --
+One side renamed or removed a field and the other used it.

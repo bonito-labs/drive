@@ -1,0 +1,26 @@
+A row is deleted by one and edited by the other.
+-- base --
+# Hardware
+
+| Device | Holder | Returned |
+| ------ | ------ | -------- |
+| laptop | Ann    | no       |
+| phone  | Bo     | no       |
+| camera | Cy     | no       |
+-- ours --
+# Hardware
+
+| Device | Holder | Returned |
+| ------ | ------ | -------- |
+| laptop | Ann    | no       |
+| camera | Cy     | no       |
+-- theirs --
+# Hardware
+
+| Device | Holder | Returned |
+| ------ | ------ | -------- |
+| laptop | Ann    | no       |
+| phone  | Bo     | yes      |
+| camera | Cy     | no       |
+-- refuse --
+One side removed the row the other updated.

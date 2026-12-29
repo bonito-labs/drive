@@ -1,0 +1,15 @@
+E CSV comment line.
+-- base --
+item,qty
+bolt,1
+-- ours --
+item,qty
+bolt,1
+# returned
+nut,2
+-- theirs --
+item,qty
+bolt,1
+washer,3
+-- refuse --
+Both added something after row 2.

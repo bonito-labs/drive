@@ -1,0 +1,28 @@
+-- base --
+# Services
+
+| Service | Owner | Status |
+| ------- | ----- | ------ |
+| api     | Ann   | green  |
+| worker  | Bo    | green  |
+| cron    | Cy    | green  |
+-- ours --
+# Services
+
+| Service | Owner | Status |
+| ------- | ----- | ------ |
+| api     | Ann   | green  |
+| worker  | Bo    | green  |
+| cron    | Cy    | green  |
+| search  | Eve   | green  |
+-- theirs --
+# Services
+
+| Service | Owner | Status |
+| ------- | ----- | ------ |
+| api     | Ann   | green  |
+| worker  | Bo    | green  |
+| cron    | Cy    | green  |
+| mailer  | Fay   | amber  |
+-- refuse --
+A row contains no ID or date that establishes where it belongs.

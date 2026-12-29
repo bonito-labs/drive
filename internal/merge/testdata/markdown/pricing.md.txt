@@ -1,0 +1,30 @@
+Same front matter key, two values.
+-- base --
+---
+title: Pricing page
+status: draft
+tags:
+  - web
+---
+
+Copy for the new pricing page.
+-- ours --
+---
+title: Pricing page
+status: approved
+tags:
+  - web
+---
+
+Copy for the new pricing page.
+-- theirs --
+---
+title: Pricing page
+status: rejected
+tags:
+  - web
+---
+
+Copy for the new pricing page.
+-- refuse --
+The two values contradict each other.

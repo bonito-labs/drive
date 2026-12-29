@@ -1,0 +1,21 @@
+One side swaps two documents, the other edits the first.
+-- base --
+name: web
+port: 80
+---
+name: api
+port: 80
+-- ours --
+name: api
+port: 80
+---
+name: web
+port: 80
+-- theirs --
+name: web
+port: 8080
+---
+name: api
+port: 80
+-- refuse --
+The edit would land in the other document.

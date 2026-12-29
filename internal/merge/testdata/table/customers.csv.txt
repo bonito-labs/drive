@@ -1,0 +1,20 @@
+Different cells of one row, and each adds a customer.
+-- base --
+id,name,email,plan,seats
+101,Acme Ltd,ops@acme.test,pro,12
+102,Birch & Co,hello@birch.test,free,1
+103,Cobalt,it@cobalt.test,pro,4
+-- ours --
+id,name,email,plan,seats
+101,Acme Ltd,billing@acme.test,pro,12
+102,Birch & Co,hello@birch.test,free,1
+103,Cobalt,it@cobalt.test,pro,4
+105,Elm,a@elm.test,free,1
+-- theirs --
+id,name,email,plan,seats
+101,Acme Ltd,ops@acme.test,pro,15
+102,Birch & Co,hello@birch.test,free,1
+103,Cobalt,it@cobalt.test,pro,4
+104,Dune,d@dune.test,pro,3
+-- refuse --
+Both changed row 2 (id 101).

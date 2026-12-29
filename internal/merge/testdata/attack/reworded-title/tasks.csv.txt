@@ -1,0 +1,15 @@
+A title that is only reworded is still the same task.
+-- base --
+id,title,status
+1,write plan,done
+2,fix login,open
+-- ours --
+id,title,status
+1,write plan,done
+2,fix the login page,open
+-- theirs --
+id,title,status
+1,write plan,done
+2,fix login,done
+-- refuse --
+Both changed row 3 (id 2).

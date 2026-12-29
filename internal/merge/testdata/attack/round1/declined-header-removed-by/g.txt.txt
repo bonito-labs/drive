@@ -1,0 +1,32 @@
+Declined header removed by one, other adds a decliner; gus now reads as confirmed.
+-- base --
+== Confirmed ==
+ann
+bob
+cat
+
+== Declined ==
+dan
+eve
+fay
+-- ours --
+== Confirmed ==
+ann
+bob
+cat
+dan
+eve
+fay
+-- theirs --
+== Confirmed ==
+ann
+bob
+cat
+
+== Declined ==
+dan
+eve
+fay
+gus
+-- refuse --
+One side renamed, moved or removed a title and the other changed what is under it.

@@ -1,0 +1,39 @@
+Both edit one block scalar in front matter, on neighboring lines.
+-- base --
+---
+title: Notes
+tags:
+  - alpha
+  - beta
+summary: |
+  First line.
+  Second line.
+---
+
+Body.
+-- ours --
+---
+title: Notes
+tags:
+  - alpha
+  - beta
+summary: |
+  Opening line.
+  Second line.
+---
+
+Body.
+-- theirs --
+---
+title: Notes
+tags:
+  - alpha
+  - beta
+summary: |
+  First line.
+  Closing line.
+---
+
+Body.
+-- refuse --
+Both changed the value of the same key.

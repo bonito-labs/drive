@@ -1,0 +1,29 @@
+The same in go.mod.
+-- base --
+module x
+
+require (
+	a.com/a v1.0.0
+	a.com/b v1.0.0
+	a.com/c v1.0.0
+)
+-- ours --
+module x
+
+require (
+	a.com/w v1.0.0
+	a.com/a v1.0.0
+	a.com/b v1.0.0
+	a.com/c v1.0.0
+)
+-- theirs --
+module x
+
+require (
+	a.com/a v1.0.0
+	a.com/b v1.0.0
+	a.com/c v1.0.0
+	a.com/w v1.1.0
+)
+-- refuse --
+Which version?

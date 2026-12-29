@@ -1,0 +1,17 @@
+F invoice numbers out of order.
+-- base --
+inv,client
+INV-101,a
+INV-102,b
+-- ours --
+inv,client
+INV-101,a
+INV-102,b
+INV-109,c
+-- theirs --
+inv,client
+INV-101,a
+INV-102,b
+INV-105,d
+-- refuse --
+Both added something after row 3.

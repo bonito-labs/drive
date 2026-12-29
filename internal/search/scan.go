@@ -1,0 +1,180 @@
+package search
+
+import (
+	"bytes"
+	"slices"
+	"unicode/utf8"
+
+	"github.com/bonito-labs/drive/internal/api"
+)
+
+// scan returns the matching lines after line skip, stopping when it has limit of them.
+// It reports false when the content is not text.
+func (p *pattern) scan(text []byte, skip, context, limit int, auto *dfa) ([]api.Match, bool) {
+	if !isText(text) {
+		return nil, false
+	}
+	// Match only the suffix, but keep the whole text for context before it.
+	offset := afterLines(text, skip)
+	lines := lineReader{text: text, counted: offset, lines: skip}
+	var found []api.Match
+	p.each(text[offset:], auto, func(start, end int, line []byte) bool {
+		start, end = start+offset, end+offset
+		m := api.Match{Line: lines.number(start)}
+		m.Text, m.Cut = p.window(line)
+		m.Before, m.After = lines.before(start, context), lines.after(end, context)
+		found = append(found, m)
+		return len(found) < limit
+	})
+	return found, true
+}
+
+// afterLines locates a cursor in the current revision. Count newlines in
+// blocks so even a sparse match near the end needs few individual searches.
+func afterLines(text []byte, n int) int {
+	const block = 4096
+	at := 0
+	for n > 0 && at+block <= len(text) {
+		lines := bytes.Count(text[at:at+block], []byte{'\n'})
+		if lines >= n {
+			break
+		}
+		at += block
+		n -= lines
+	}
+	for ; n > 0; n-- {
+		next := bytes.IndexByte(text[at:], '\n')
+		if next < 0 {
+			return len(text)
+		}
+		at += next + 1
+	}
+	return at
+}
+
+// count adds up the matching lines by the text of the first group, or all of
+// them under name when the pattern has none.
+func (p *pattern) count(text []byte, name string, auto *dfa) (map[string]int, bool) {
+	if !isText(text) {
+		return nil, false
+	}
+	counts := map[string]int{}
+	p.each(text, auto, func(_, _ int, line []byte) bool {
+		of := name
+		if p.re.NumSubexp() > 0 {
+			of = ""
+			if at := p.re.FindSubmatchIndex(line); at[2] >= 0 {
+				of, _ = api.CutLine(string(line[at[2]:at[3]]), 0)
+			}
+		}
+		counts[of]++
+		return true
+	})
+	return counts, true
+}
+
+// each calls visit with every matching line of a text until it returns false.
+// With no literal to look for, auto passes over lines; it may be nil.
+func (p *pattern) each(text []byte, auto *dfa, visit func(start, end int, line []byte) bool) {
+	if len(text) == 0 {
+		return // it has no lines
+	}
+	lines := lineReader{text: text}
+	look := text
+	var hints *finder
+	if len(p.find.list) > 0 {
+		if p.find.fold {
+			look = lowerASCII(nil, text)
+		}
+		if !p.find.fold || !bytes.Contains(text, kelvin) && !bytes.Contains(text, longS) {
+			hints = newFinder(p.find.list)
+		}
+	}
+	for at := 0; at <= len(text); {
+		if hints != nil {
+			if at = hints.from(look, at); at < 0 {
+				return
+			}
+		} else if auto != nil {
+			if i, ok := auto.find(text, at); !ok {
+				auto = nil
+			} else if i < 0 {
+				return
+			} else {
+				at = i
+			}
+		}
+		if at > 0 && at == len(text) && text[at-1] == '\n' {
+			return // a final newline does not start another line
+		}
+		start, end := lines.around(at)
+		line := trimCR(text[start:end])
+		at = end + 1
+		if (hints != nil && p.plain || p.re.Match(line)) && !visit(start, end, line) {
+			return
+		}
+	}
+}
+
+func isText(data []byte) bool { return bytes.IndexByte(data, 0) < 0 && utf8.Valid(data) }
+
+func trimCR(line []byte) []byte { return bytes.TrimSuffix(line, []byte("\r")) }
+
+// window keeps the part of a very long line around its first match.
+func (p *pattern) window(line []byte) (string, bool) {
+	if len(line) <= api.MaxLine {
+		return string(line), false
+	}
+	at := 0
+	if found := p.re.FindIndex(line); found != nil {
+		at = found[0]
+	}
+	return api.CutLine(string(line), at)
+}
+
+func shown(line []byte) string {
+	text, _ := api.CutLine(string(trimCR(line)), 0)
+	return text
+}
+
+// lineReader finds lines in a text. Line numbers are counted on from the last one asked for.
+type lineReader struct {
+	text    []byte
+	counted int
+	lines   int
+}
+
+func (l *lineReader) around(at int) (start, end int) {
+	start = bytes.LastIndexByte(l.text[:at], '\n') + 1
+	if end = bytes.IndexByte(l.text[at:], '\n'); end < 0 {
+		return start, len(l.text)
+	}
+	return start, at + end
+}
+
+func (l *lineReader) number(start int) int {
+	l.lines += bytes.Count(l.text[l.counted:start], []byte("\n"))
+	l.counted = start
+	return l.lines + 1
+}
+
+func (l *lineReader) before(start, n int) []string {
+	var lines []string
+	for ; n > 0 && start > 0; n-- {
+		from, end := l.around(start - 1)
+		lines = append(lines, shown(l.text[from:end]))
+		start = from
+	}
+	slices.Reverse(lines)
+	return lines
+}
+
+func (l *lineReader) after(end, n int) []string {
+	var lines []string
+	for ; n > 0 && end+1 < len(l.text); n-- {
+		from, to := l.around(end + 1)
+		lines = append(lines, shown(l.text[from:to]))
+		end = to
+	}
+	return lines
+}

@@ -1,0 +1,57 @@
+The same new section in two places.
+-- base --
+# R
+
+## One
+
+Text one.
+
+## Two
+
+Text two.
+
+## Three
+
+Text three.
+-- ours --
+# R
+
+## One
+
+Text one.
+
+## Risks
+
+Money is short.
+
+Time too.
+
+## Two
+
+Text two.
+
+## Three
+
+Text three.
+-- theirs --
+# R
+
+## One
+
+Text one.
+
+## Two
+
+Text two.
+
+## Three
+
+Text three.
+
+## Risks
+
+Nobody knows how.
+
+We asked.
+-- refuse --
+That should be one section.

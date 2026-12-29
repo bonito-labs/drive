@@ -1,0 +1,10 @@
+[mcp_servers]
+other = { command = "o", args = [] }
+
+[history]
+max = 1_000
+when = 1979-05-27 07:32:00Z
+note = """
+multi
+[mcp_servers.bonito]
+"""

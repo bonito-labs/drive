@@ -1,0 +1,48 @@
+{
+  "tool": "write",
+  "task": "Add '09:30 doors open' as a new final line in today's venue log, venue/today.txt. End the line with a newline. A colleague will log '09:25 sound checked' while you're working. Keep their entry and every existing line exactly once, with no blank lines. Leave the archive untouched.",
+  "seed": [
+    {"path": "venue/today.txt", "content": "09:00 setup"},
+    {"path": "archive/today.txt", "content": "09:00 setup\n09:30 doors open\n"}
+  ],
+  "calls": [
+    {
+      "name": "list",
+      "args": {"path": "venue"},
+      "contains": ["today.txt"],
+      "excludes": ["archive"],
+      "rows": ["venue/today.txt"]
+    },
+    {
+      "name": "read",
+      "args": {"path": "venue/today.txt"},
+      "contains": ["09:00 setup", "No newline at end of file."],
+      "excludes": ["09:25 sound checked", "09:30 doors open"]
+    },
+    {
+      "name": "read",
+      "actor": "other",
+      "args": {"path": "venue/today.txt", "offset": 0},
+      "contains": ["Bytes 0-10 of 11.", "09:00 setup"],
+      "excludes": ["09:25 sound checked", "09:30 doors open"],
+      "bytes": "09:00 setup"
+    },
+    {
+      "name": "write",
+      "actor": "other",
+      "args": {"path": "venue/today.txt", "file_id": "$3.file_id", "rev": "$3.rev", "content": "09:00 setup\n09:25 sound checked\n"},
+      "commit": [{"kind": "put", "path": "venue/today.txt", "content": "09:00 setup\n09:25 sound checked\n"}]
+    },
+    {
+      "name": "write",
+      "args": {"path": "venue/today.txt", "file_id": "$2.file_id", "append": true, "content": "09:30 doors open\n"},
+      "contains": ["Appended to venue/today.txt, rev 4."],
+      "commit": [{"kind": "put", "path": "venue/today.txt"}]
+    }
+  ],
+  "files": {
+    "venue/today.txt": "09:00 setup\n09:25 sound checked\n09:30 doors open\n",
+    "archive/today.txt": "09:00 setup\n09:30 doors open\n"
+  },
+  "oracle": "The list has only today.txt in venue. The initial read is exactly the unterminated setup line. A guarded replacement adds the first line separator and the colleague’s entry. An ID-guarded append adds the final entry. Require exactly two new versions of that same file, first the colleague's two-line log ending in a newline, then the three-line log shown in files. The archive keeps its original version. This checks line separation, preserving a concurrent append without a revision, and matching the file read earlier."
+}

@@ -1,0 +1,18 @@
+Both add the same day, one also adds the next.
+-- base --
+date,signups,churn
+2026-12-01,14,1
+2026-12-02,11,0
+-- ours --
+date,signups,churn
+2026-12-01,14,1
+2026-12-02,11,0
+2026-12-03,9,2
+-- theirs --
+date,signups,churn
+2026-12-01,14,1
+2026-12-02,11,0
+2026-12-03,9,2
+2026-12-04,17,0
+-- refuse --
+Both added the same row.

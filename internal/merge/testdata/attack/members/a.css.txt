@@ -1,0 +1,19 @@
+One side changes a color, the other sets it again below.
+-- base --
+.btn {
+  color: red;
+  padding: 4px;
+}
+-- ours --
+.btn {
+  color: blue;
+  padding: 4px;
+}
+-- theirs --
+.btn {
+  color: red;
+  padding: 4px;
+  color: green;
+}
+-- refuse --
+The last one wins.

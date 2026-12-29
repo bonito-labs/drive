@@ -1,0 +1,18 @@
+Both change one element that has no id but a reason of its own.
+-- base --
+{"skip": [
+  {"reason": "Slow", "paths": ["a", "b"]},
+  {"reason": "Flaky", "paths": ["c"]}
+]}
+-- ours --
+{"skip": [
+  {"reason": "Slow", "paths": ["a", "b", "x"]},
+  {"reason": "Flaky", "paths": ["c"]}
+]}
+-- theirs --
+{"skip": [
+  {"reason": "Slow", "paths": ["z", "a", "b"]},
+  {"reason": "Flaky", "paths": ["c"]}
+]}
+-- refuse --
+Both added items to skip[1].paths.

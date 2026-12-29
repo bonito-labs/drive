@@ -1,0 +1,26 @@
+Two new entries share id 7.
+-- base --
+{
+  "m": {
+    "aaa": {},
+    "zzz": {}
+  }
+}
+-- ours --
+{
+  "m": {
+    "aaa": {},
+    "api": {"id": 7},
+    "zzz": {}
+  }
+}
+-- theirs --
+{
+  "m": {
+    "aaa": {},
+    "docs": {"id": 7},
+    "zzz": {}
+  }
+}
+-- refuse --
+Both wrote the same id.

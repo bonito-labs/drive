@@ -1,0 +1,24 @@
+One edits inside a literal block, one edits the key after it.
+-- base --
+motd: |
+  Welcome.
+
+  # this is not a comment
+  Be kind.
+max_users: 100
+-- ours --
+motd: |
+  Welcome.
+
+  # this is not a comment
+  Be kind to each other.
+max_users: 100
+-- theirs --
+motd: |
+  Welcome.
+
+  # this is not a comment
+  Be kind.
+max_users: 250
+-- refuse --
+The two edits touch each other, so they may depend on each other.

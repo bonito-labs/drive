@@ -1,0 +1,19 @@
+-- base --
+# Cash box
+
+- 2026-12-01 float +200 € → 200 €
+- 2026-12-02 coffee -12 € → 188 €
+-- ours --
+# Cash box
+
+- 2026-12-01 float +200 € → 200 €
+- 2026-12-02 coffee -12 € → 188 €
+- 2026-12-03 milk -3 € → 185 €
+-- theirs --
+# Cash box
+
+- 2026-12-01 float +200 € → 200 €
+- 2026-12-02 coffee -12 € → 188 €
+- 2026-12-04 paper -8 € → 180 €
+-- refuse --
+The last total would omit the other change.

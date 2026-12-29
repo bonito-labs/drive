@@ -1,0 +1,17 @@
+Shell function defined twice, later wins.
+-- base --
+a() { echo a; }
+b() { echo b; }
+c() { echo c; }
+-- ours --
+log() { echo "$1"; }
+a() { echo a; }
+b() { echo b; }
+c() { echo c; }
+-- theirs --
+a() { echo a; }
+b() { echo b; }
+c() { echo c; }
+log() { echo "$1" >&2; }
+-- refuse --
+Both added "log".

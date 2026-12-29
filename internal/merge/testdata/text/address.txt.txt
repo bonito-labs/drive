@@ -1,0 +1,49 @@
+Both make the same fix, one makes another elsewhere.
+-- base --
+Support handbook
+
+Answer every ticket within one working day.
+
+Escalate billing disputes to the finance lead.
+
+Refunds under 50 euros need no approval.
+
+The old phone line is kept for existing customers.
+
+Close a ticket after seven days without a reply.
+-- ours --
+Support handbook
+
+Answer every ticket within one working day.
+
+Escalate billing disputes to the finance lead.
+
+Refunds under 50 euros need no approval.
+
+The old phone line is kept for existing customers.
+
+Close a ticket after five days without a reply.
+-- theirs --
+Support handbook
+
+Answer every ticket within one working day.
+
+Escalate billing disputes to the finance lead.
+
+Refunds under 75 euros need no approval.
+
+The old phone line is kept for existing customers.
+
+Close a ticket after five days without a reply.
+-- expected --
+Support handbook
+
+Answer every ticket within one working day.
+
+Escalate billing disputes to the finance lead.
+
+Refunds under 75 euros need no approval.
+
+The old phone line is kept for existing customers.
+
+Close a ticket after five days without a reply.

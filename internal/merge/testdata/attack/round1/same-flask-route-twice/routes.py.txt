@@ -1,0 +1,37 @@
+Same Flask route twice.
+-- base --
+@app.route('/a')
+def a():
+    return 'a'
+
+@app.route('/b')
+def b():
+    return 'b'
+
+-- ours --
+@app.route('/x')
+def x_new():
+    return 'x'
+
+@app.route('/a')
+def a():
+    return 'a'
+
+@app.route('/b')
+def b():
+    return 'b'
+
+-- theirs --
+@app.route('/a')
+def a():
+    return 'a'
+
+@app.route('/b')
+def b():
+    return 'b'
+
+@app.route('/x')
+def x_other():
+    return 'y'
+-- refuse --
+Both added "app.route('/x')".

@@ -1,0 +1,85 @@
+One appends a step, one changes the runner.
+-- base --
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        go: ["1.22", "1.23"]
+    steps:
+      - uses: actions/checkout@v3
+      - name: Test
+        run: |
+          go vet ./...
+
+          go test ./...
+-- ours --
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        go: ["1.22", "1.23"]
+    steps:
+      - uses: actions/checkout@v3
+      - name: Test
+        run: |
+          go vet ./...
+
+          go test ./...
+      - name: Race
+        run: go test -race ./...
+-- theirs --
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        go: ["1.22", "1.23"]
+    steps:
+      - uses: actions/checkout@v3
+      - name: Test
+        run: |
+          go vet ./...
+
+          go test ./...
+-- expected --
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        go: ["1.22", "1.23"]
+    steps:
+      - uses: actions/checkout@v3
+      - name: Test
+        run: |
+          go vet ./...
+
+          go test ./...
+      - name: Race
+        run: go test -race ./...

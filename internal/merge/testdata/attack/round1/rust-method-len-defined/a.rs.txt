@@ -1,0 +1,109 @@
+Rust: method len defined in two impl blocks.
+-- base --
+use std::collections::HashMap;
+
+pub struct Store {
+    map: HashMap<String, u32>,
+}
+
+impl Store {
+    pub fn new() -> Self {
+        Store { map: HashMap::new() }
+    }
+
+    pub fn get(&self, k: &str) -> Option<&u32> {
+        self.map.get(k)
+    }
+
+    pub fn put(&mut self, k: String, v: u32) {
+        self.map.insert(k, v);
+    }
+}
+
+pub enum Cmd {
+    Get,
+    Put,
+}
+
+pub fn name(c: &Cmd) -> &str {
+    match c {
+        Cmd::Get => "get",
+        Cmd::Put => "put",
+    }
+}
+-- ours --
+use std::collections::HashMap;
+
+pub struct Store {
+    map: HashMap<String, u32>,
+}
+
+impl Store {
+    pub fn new() -> Self {
+        Store { map: HashMap::new() }
+    }
+
+    pub fn get(&self, k: &str) -> Option<&u32> {
+        self.map.get(k)
+    }
+
+    pub fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    pub fn put(&mut self, k: String, v: u32) {
+        self.map.insert(k, v);
+    }
+}
+
+pub enum Cmd {
+    Get,
+    Put,
+}
+
+pub fn name(c: &Cmd) -> &str {
+    match c {
+        Cmd::Get => "get",
+        Cmd::Put => "put",
+    }
+}
+-- theirs --
+use std::collections::HashMap;
+
+pub struct Store {
+    map: HashMap<String, u32>,
+}
+
+impl Store {
+    pub fn new() -> Self {
+        Store { map: HashMap::new() }
+    }
+
+    pub fn get(&self, k: &str) -> Option<&u32> {
+        self.map.get(k)
+    }
+
+    pub fn put(&mut self, k: String, v: u32) {
+        self.map.insert(k, v);
+    }
+}
+
+pub enum Cmd {
+    Get,
+    Put,
+}
+
+pub fn name(c: &Cmd) -> &str {
+    match c {
+        Cmd::Get => "get",
+        Cmd::Put => "put",
+    }
+}
+
+impl Store {
+    pub fn len(&self) -> u32 {
+        0
+    }
+}
+-- refuse --
+Both added "len".

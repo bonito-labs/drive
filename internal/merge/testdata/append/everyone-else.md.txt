@@ -1,0 +1,19 @@
+-- base --
+| Role | Access |
+|---|---|
+| admin | all |
+| editor | write |
+-- ours --
+| Role | Access |
+|---|---|
+| admin | all |
+| editor | write |
+| everyone else | none |
+-- theirs --
+| Role | Access |
+|---|---|
+| admin | all |
+| editor | write |
+| viewer | read |
+-- refuse --
+The closing entry must stay last.

@@ -1,0 +1,27 @@
+A count in words above a list.
+-- base --
+There are 3 open tasks.
+
+- a one
+- b two
+- c three
+
+End.
+-- ours --
+There are 2 open tasks.
+
+- a one
+- b two
+
+End.
+-- theirs --
+There are 3 open tasks.
+
+- a one
+- b two
+- c three
+- d four
+
+End.
+-- refuse --
+See the title.

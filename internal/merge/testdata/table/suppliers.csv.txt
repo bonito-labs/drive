@@ -1,0 +1,17 @@
+Both add the same new id for different things.
+-- base --
+sku,name,price
+A1,Mug,9
+A2,Tee,19
+-- ours --
+sku,name,price
+A1,Mug,9
+A2,Tee,19
+A3,Cap,14
+-- theirs --
+sku,name,price
+A1,Mug,9
+A2,Tee,19
+A3,Bag,24
+-- refuse --
+Two products claim A3.

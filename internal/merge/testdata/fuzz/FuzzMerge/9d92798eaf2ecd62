@@ -1,0 +1,5 @@
+go test fuzz v1
+byte('\t')
+string("a\nb\nc")
+string("b\nc\n\na")
+string("a")

@@ -1,0 +1,39 @@
+One side replaces a document with another, the other edits it.
+-- base --
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+---
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 1
+-- ours --
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+---
+kind: Deployment
+metadata:
+  name: jobs
+spec:
+  replicas: 1
+-- theirs --
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+---
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 3
+-- refuse --
+The edit was for what is gone.

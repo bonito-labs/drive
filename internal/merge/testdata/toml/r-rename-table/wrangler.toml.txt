@@ -1,0 +1,22 @@
+One renames an environment, the other adds to it.
+-- base --
+name = "edge-api"
+
+[env.staging]
+route = "staging.example.com/*"
+workers_dev = false
+-- ours --
+name = "edge-api"
+
+[env.preview]
+route = "staging.example.com/*"
+workers_dev = false
+-- theirs --
+name = "edge-api"
+
+[env.staging]
+route = "staging.example.com/*"
+workers_dev = false
+logpush = true
+-- refuse --
+The environment that was extended no longer has that name.

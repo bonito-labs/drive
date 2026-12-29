@@ -1,0 +1,17 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "timeout": {"startup": 45000},
+    "servers": {
+      "a": {"type": "remote", "url": "https://a.example/mcp"},
+      "bonito": {
+        "type": "remote",
+        "url": "https://drive.example/mcp",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer bon_SECRET0123456789"
+        }
+      },
+    },
+  },
+}

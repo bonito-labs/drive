@@ -1,0 +1,11 @@
+One deletes a record that the other moves and edits.
+-- base --
+{"id":1,"t":"a"}
+{"id":2,"t":"b"}
+-- ours --
+{"id":2,"t":"b"}
+-- theirs --
+{"id":2,"t":"b"}
+{"id":1,"t":"A"}
+-- refuse --
+The deleted record would be back.

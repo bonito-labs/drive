@@ -1,0 +1,18 @@
+The new row came below a divider that the other side removed.
+-- base --
+item
+red
+*
+blue
+-- ours --
+item
+red
+blue
+-- theirs --
+item
+red
+*
+blue
+green
+-- refuse --
+A person has to look at it.

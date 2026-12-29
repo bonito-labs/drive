@@ -1,0 +1,34 @@
+Renumber multi-line list and append.
+-- base --
+# Setup
+
+1. Install Go
+   from the site
+2. Clone the repo
+   with git
+3. Run make
+   and wait
+-- ours --
+# Setup
+
+1. Install Go
+   from the site
+2. Log in to GitHub
+   with your account
+3. Clone the repo
+   with git
+4. Run make
+   and wait
+-- theirs --
+# Setup
+
+1. Install Go
+   from the site
+2. Clone the repo
+   with git
+3. Run make
+   and wait
+4. Open the browser
+   on port 80
+-- refuse --
+See the title.

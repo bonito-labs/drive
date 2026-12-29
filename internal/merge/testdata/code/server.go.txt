@@ -1,0 +1,85 @@
+Two different functions edited.
+-- base --
+package main
+
+import (
+	"fmt"
+	"net/http"
+)
+
+func health(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintln(w, "ok")
+}
+
+func version(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintln(w, "1.0")
+}
+
+func main() {
+	http.HandleFunc("/health", health)
+	http.HandleFunc("/version", version)
+	http.ListenAndServe(":8080", nil)
+}
+-- ours --
+package main
+
+import (
+	"fmt"
+	"net/http"
+)
+
+func health(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintln(w, "healthy")
+}
+
+func version(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintln(w, "1.0")
+}
+
+func main() {
+	http.HandleFunc("/health", health)
+	http.HandleFunc("/version", version)
+	http.ListenAndServe(":8080", nil)
+}
+-- theirs --
+package main
+
+import (
+	"fmt"
+	"net/http"
+)
+
+func health(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintln(w, "ok")
+}
+
+func version(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintln(w, "1.0")
+}
+
+func main() {
+	http.HandleFunc("/health", health)
+	http.HandleFunc("/version", version)
+	http.ListenAndServe(":9090", nil)
+}
+-- expected --
+package main
+
+import (
+	"fmt"
+	"net/http"
+)
+
+func health(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintln(w, "healthy")
+}
+
+func version(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintln(w, "1.0")
+}
+
+func main() {
+	http.HandleFunc("/health", health)
+	http.HandleFunc("/version", version)
+	http.ListenAndServe(":9090", nil)
+}

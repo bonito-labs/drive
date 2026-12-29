@@ -1,0 +1,51 @@
+A function is moved while the other person edits its body.
+-- base --
+package util
+
+import "strings"
+
+func Lower(s string) string {
+	return strings.ToLower(s)
+}
+
+func Upper(s string) string {
+	return strings.ToUpper(s)
+}
+
+func Trim(s string) string {
+	return strings.TrimSpace(s)
+}
+-- ours --
+package util
+
+import "strings"
+
+func Lower(s string) string {
+	return strings.ToLower(s)
+}
+
+func Trim(s string) string {
+	return strings.TrimSpace(s)
+}
+
+func Upper(s string) string {
+	return strings.ToUpper(s)
+}
+-- theirs --
+package util
+
+import "strings"
+
+func Lower(s string) string {
+	return strings.ToLower(s)
+}
+
+func Upper(s string) string {
+	return strings.ToUpper(strings.TrimSpace(s))
+}
+
+func Trim(s string) string {
+	return strings.TrimSpace(s)
+}
+-- refuse --
+The edited function was moved by the other side.

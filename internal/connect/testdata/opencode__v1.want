@@ -1,0 +1,13 @@
+{
+  "mcp": {
+    "playwright": {"type": "local", "command": ["npx", "@playwright/mcp"], "enabled": true},
+    "bonito": {
+      "type": "remote",
+      "url": "https://drive.example/mcp",
+      "oauth": false,
+      "headers": {
+        "Authorization": "Bearer bon_SECRET0123456789"
+      }
+    }
+  }
+}

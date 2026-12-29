@@ -1,0 +1,13 @@
+Extra: Records with an id and a time to the second.
+-- base --
+{"id":"a1","at":"2026-12-26T09:00:00Z","event":"start"}
+-- ours --
+{"id":"a1","at":"2026-12-26T09:00:00Z","event":"start"}
+{"id":"b7","at":"2026-12-26T09:10:09Z","event":"upload"}
+-- theirs --
+{"id":"a1","at":"2026-12-26T09:00:00Z","event":"start"}
+{"id":"c3","at":"2026-12-26T09:10:05Z","event":"login"}
+-- expected --
+{"id":"a1","at":"2026-12-26T09:00:00Z","event":"start"}
+{"id":"c3","at":"2026-12-26T09:10:05Z","event":"login"}
+{"id":"b7","at":"2026-12-26T09:10:09Z","event":"upload"}

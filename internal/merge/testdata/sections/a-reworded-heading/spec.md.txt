@@ -1,0 +1,65 @@
+A heading with other words keeps its number.
+-- base --
+# Spec
+
+See the parts below.
+
+## 1. Goal
+
+Be fast.
+
+## 2. Storage
+
+Use files.
+
+## 3. Network
+
+Use HTTP.
+-- ours --
+# Spec
+
+See the parts below.
+
+## 1. Goal
+
+Be fast.
+
+## 2. Disks
+
+Use files.
+
+## 3. Network
+
+Use HTTP.
+-- theirs --
+# Spec
+
+See the parts below. The limits in section 2 are final.
+
+## 1. Goal
+
+Be fast.
+
+## 2. Storage
+
+Use files.
+
+## 3. Network
+
+Use HTTP.
+-- expected --
+# Spec
+
+See the parts below. The limits in section 2 are final.
+
+## 1. Goal
+
+Be fast.
+
+## 2. Disks
+
+Use files.
+
+## 3. Network
+
+Use HTTP.

@@ -1,0 +1,25 @@
+An editor that still shows the text from before its own last save, which was merged.
+-- base --
+one
+two
+three
+four
+five
+-- ours --
+ONE
+two
+three
+four
+FIVE
+-- theirs --
+one
+two
+three!
+four
+FIVE
+-- expected --
+ONE
+two
+three!
+four
+FIVE

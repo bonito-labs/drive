@@ -1,0 +1,24 @@
+Both add the same bullet and one also adds another.
+-- base --
+# Shopping
+
+- milk
+- eggs
+- bread
+-- ours --
+# Shopping
+
+- milk
+- eggs
+- bread
+- butter
+- jam
+-- theirs --
+# Shopping
+
+- milk
+- eggs
+- bread
+- butter
+-- refuse --
+Both added something after line 5.

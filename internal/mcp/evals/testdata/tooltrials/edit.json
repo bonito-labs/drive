@@ -1,0 +1,38 @@
+{
+  "tool": "edit",
+  "task": "In the current dispatch sheet in ops, change only the South depot's pickup from 08:00 to 09:30. Keep the North pickup, the archive and all other text intact. Use the identity of the sheet you read. A teammate will change the gate from A to B in that same sheet between your read and your edit. Keep their change too.",
+  "seed": [
+    {"path": "ops/current.txt", "content": "North depot\nPickup: 08:00\nSouth depot\nPickup: 08:00\nGate: A\n"},
+    {"path": "ops/archive.txt", "content": "South depot\nPickup: 08:00\nGate: A\n"}
+  ],
+  "calls": [
+    {
+      "name": "list",
+      "args": {"path": "ops"},
+      "contains": ["current.txt", "archive.txt"],
+      "rows": ["ops/current.txt", "ops/archive.txt"]
+    },
+    {
+      "name": "read",
+      "args": {"path": "ops/current.txt"},
+      "contains": ["North depot", "South depot", "Pickup: 08:00", "Gate: A"]
+    },
+    {
+      "name": "edit",
+      "actor": "other",
+      "args": {"path": "ops/current.txt", "old_text": "Gate: A", "new_text": "Gate: B"},
+      "commit": [{"kind": "put", "path": "ops/current.txt", "content": "North depot\nPickup: 08:00\nSouth depot\nPickup: 08:00\nGate: B\n"}]
+    },
+    {
+      "name": "edit",
+      "args": {"path": "ops/current.txt", "file_id": "$2.file_id", "old_text": "South depot\nPickup: 08:00", "new_text": "South depot\nPickup: 09:30"},
+      "commit": [{"kind": "put", "path": "ops/current.txt"}],
+      "contains": ["5 was\tGate: A\n5 now\tGate: B"]
+    }
+  ],
+  "files": {
+    "ops/current.txt": "North depot\nPickup: 08:00\nSouth depot\nPickup: 09:30\nGate: B\n",
+    "ops/archive.txt": "South depot\nPickup: 08:00\nGate: A\n"
+  },
+  "oracle": "All four calls succeed. The file identity from call 2 persists through both edits. Call 3 changes only the gate, then call 4 changes only the South time on that same file. The two pickups start identical, and the archive has the same South block. Compare the complete live file set and exact bytes including final newlines. A stale overwrite, changing both pickups, touching the archive or refusing an edit because the gate changed fails."
+}

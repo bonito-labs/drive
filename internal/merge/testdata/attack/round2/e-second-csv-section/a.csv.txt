@@ -1,0 +1,16 @@
+E second CSV section: theirs' item lands in the supplier table.
+-- base --
+item,qty
+bolt,1
+-- ours --
+item,qty
+bolt,1
+
+supplier,phone
+Acme,555
+-- theirs --
+item,qty
+bolt,1
+nut,2
+-- refuse --
+Both added something after row 2.

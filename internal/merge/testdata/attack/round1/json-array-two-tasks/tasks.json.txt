@@ -1,0 +1,29 @@
+JSON array: two tasks with id 4.
+-- base --
+{
+  "tasks": [
+    {"id": 1},
+    {"id": 2},
+    {"id": 3}
+  ]
+}
+-- ours --
+{
+  "tasks": [
+    {"id": 1},
+    {"id": 4, "t": "a"},
+    {"id": 2},
+    {"id": 3}
+  ]
+}
+-- theirs --
+{
+  "tasks": [
+    {"id": 1},
+    {"id": 2},
+    {"id": 3},
+    {"id": 4, "t": "b"}
+  ]
+}
+-- refuse --
+Both wrote the same id.

@@ -1,0 +1,15 @@
+-- base --
+2026-12-24 03:00:01 nightly run started
+2026-12-24 03:12:40 nightly run ended
+-- ours --
+2026-12-24 03:00:01 nightly run started
+2026-12-24 03:12:40 nightly run ended
+2026-12-25 03:00:01 nightly run started
+2026-12-25 03:12:13 nightly run ended
+-- theirs --
+2026-12-24 03:00:01 nightly run started
+2026-12-24 03:12:40 nightly run ended
+2026-12-25 03:00:01 nightly run started
+2026-12-25 03:47:55 nightly run ended
+-- refuse --
+The same start time may describe two events.

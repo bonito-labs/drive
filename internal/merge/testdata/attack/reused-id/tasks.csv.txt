@@ -1,0 +1,15 @@
+One deletes the last task and adds another, which gets the same id. The other finishes the old one.
+-- base --
+id,title,status
+1,write plan,done
+2,fix login,open
+-- ours --
+id,title,status
+1,write plan,done
+2,write docs,open
+-- theirs --
+id,title,status
+1,write plan,done
+2,fix login,done
+-- refuse --
+The new task would be done.

@@ -1,0 +1,21 @@
+One sorts by sku while the other counts stock.
+-- base --
+sku,name,qty,bin
+W-10,Washer,500,A1
+B-22,Bolt,120,A2
+N-31,Nut,90,B1
+S-05,Screw,40,B2
+-- ours --
+sku,name,qty,bin
+B-22,Bolt,120,A2
+N-31,Nut,90,B1
+S-05,Screw,40,B2
+W-10,Washer,500,A1
+-- theirs --
+sku,name,qty,bin
+W-10,Washer,480,A1
+B-22,Bolt,120,A2
+N-31,Nut,75,B1
+S-05,Screw,40,B2
+-- refuse --
+One side deleted or changed text that the other moved.

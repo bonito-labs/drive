@@ -1,0 +1,36 @@
+A task is moved while the other person checks it off.
+-- base --
+# Board
+
+## To do
+
+- [ ] Fix the export bug
+- [ ] Add dark mode
+
+## Doing
+
+- [ ] Migrate the database
+-- ours --
+# Board
+
+## To do
+
+- [ ] Add dark mode
+
+## Doing
+
+- [ ] Migrate the database
+- [ ] Fix the export bug
+-- theirs --
+# Board
+
+## To do
+
+- [x] Fix the export bug
+- [ ] Add dark mode
+
+## Doing
+
+- [ ] Migrate the database
+-- refuse --
+The checked item was moved by the other side.

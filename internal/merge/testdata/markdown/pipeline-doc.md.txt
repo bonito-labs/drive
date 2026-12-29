@@ -1,0 +1,35 @@
+Both add a dash line at the same spot inside a code fence.
+-- base --
+# Deploy config
+
+```yaml
+steps:
+- build
+- test
+```
+
+Ask Ann before changing it.
+-- ours --
+# Deploy config
+
+```yaml
+steps:
+- build
+- test
+- publish
+```
+
+Ask Ann before changing it.
+-- theirs --
+# Deploy config
+
+```yaml
+steps:
+- build
+- test
+- cleanup
+```
+
+Ask Ann before changing it.
+-- refuse --
+These are ordered steps in code, not list bullets.

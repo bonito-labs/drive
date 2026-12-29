@@ -1,0 +1,15 @@
+Extra: Nothing comes between "it" and the line before.
+-- base --
+2026-12-26 09:00:00 server started
+-- ours --
+2026-12-26 09:00:00 server started
+2026-12-26 10:00:01 ada built the image
+2026-12-26 10:00:02 ada sent it
+-- theirs --
+2026-12-26 09:00:00 server started
+2026-12-26 10:00:03 bo tried it
+-- expected --
+2026-12-26 09:00:00 server started
+2026-12-26 10:00:01 ada built the image
+2026-12-26 10:00:02 ada sent it
+2026-12-26 10:00:03 bo tried it

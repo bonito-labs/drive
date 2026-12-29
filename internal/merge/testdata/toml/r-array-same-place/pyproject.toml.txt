@@ -1,0 +1,78 @@
+Both add options at the same place of a command line.
+-- base --
+[project]
+name = "tidy"
+requires-python = ">=3.10"
+dependencies = [
+    "httpx>=0.27",   # HTTP client
+    "rich",
+]
+readme = """
+Tidy.
+
+# not a comment
+[not.a.table]
+"""
+
+[tool.ruff]
+line-length = 88
+
+[tool.pytest.ini_options]
+addopts = [
+  "-q",
+  "--strict-markers",
+]
+# end of settings
+-- ours --
+[project]
+name = "tidy"
+requires-python = ">=3.10"
+dependencies = [
+    "httpx>=0.27",   # HTTP client
+    "rich",
+]
+readme = """
+Tidy.
+
+# not a comment
+[not.a.table]
+"""
+
+[tool.ruff]
+line-length = 88
+
+[tool.pytest.ini_options]
+addopts = [
+  "-q",
+  "--strict-markers",
+  "-p",
+  "no:cacheprovider",
+]
+# end of settings
+-- theirs --
+[project]
+name = "tidy"
+requires-python = ">=3.10"
+dependencies = [
+    "httpx>=0.27",   # HTTP client
+    "rich",
+]
+readme = """
+Tidy.
+
+# not a comment
+[not.a.table]
+"""
+
+[tool.ruff]
+line-length = 88
+
+[tool.pytest.ini_options]
+addopts = [
+  "-q",
+  "--strict-markers",
+  "-x",
+]
+# end of settings
+-- refuse --
+Option order matters and both appended.

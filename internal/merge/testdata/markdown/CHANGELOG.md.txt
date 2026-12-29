@@ -1,0 +1,52 @@
+-- base --
+# Changelog
+
+## Unreleased
+
+### Added
+
+- CSV export for reports.
+
+### Fixed
+
+- Login loop on expired sessions.
+
+## 1.2.0
+
+- First public release.
+-- ours --
+# Changelog
+
+## Unreleased
+
+### Added
+
+- CSV export for reports.
+- Webhook retries.
+
+### Fixed
+
+- Login loop on expired sessions.
+
+## 1.2.0
+
+- First public release.
+-- theirs --
+# Changelog
+
+## Unreleased
+
+### Added
+
+- CSV export for reports.
+- Audit log page.
+
+### Fixed
+
+- Login loop on expired sessions.
+
+## 1.2.0
+
+- First public release.
+-- refuse --
+The order of two unnumbered entries at one spot is unknown.

@@ -1,0 +1,23 @@
+E: appended row lands under a group row added inside the table.
+-- base --
+| item | qty |
+|--|--|
+| a | 1 |
+| b | 1 |
+| c | 1 |
+-- ours --
+| item | qty |
+|--|--|
+| a | 1 |
+| b | 1 |
+| c | 1 |
+| d | 1 |
+-- theirs --
+| item | qty |
+|--|--|
+| a | 1 |
+| **Discontinued** | |
+| b | 1 |
+| c | 1 |
+-- refuse --
+One side divided a list and the other added to it.

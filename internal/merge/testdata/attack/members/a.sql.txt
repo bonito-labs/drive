@@ -1,0 +1,23 @@
+Both sides add a column of one name.
+-- base --
+CREATE TABLE t (
+  id int,
+  name text,
+  age int
+);
+-- ours --
+CREATE TABLE t (
+  id int,
+  email text,
+  name text,
+  age int
+);
+-- theirs --
+CREATE TABLE t (
+  id int,
+  name text,
+  email varchar(99),
+  age int
+);
+-- refuse --
+It would be there twice.

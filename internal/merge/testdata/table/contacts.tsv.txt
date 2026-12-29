@@ -1,0 +1,15 @@
+Tab separated, two cells of one person.
+-- base --
+email	name	role	city
+ann@x.test	Ann	dev	Oslo
+bo@x.test	Bo	pm	Rome
+-- ours --
+email	name	role	city
+ann@x.test	Ann	lead	Oslo
+bo@x.test	Bo	pm	Rome
+-- theirs --
+email	name	role	city
+ann@x.test	Ann	dev	Bergen
+bo@x.test	Bo	pm	Rome
+-- refuse --
+Both changed row 2.

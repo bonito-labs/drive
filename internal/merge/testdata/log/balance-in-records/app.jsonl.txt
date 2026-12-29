@@ -1,0 +1,10 @@
+-- base --
+{"id":"a","at":"2026-12-26T09:00:00Z","left":"USD100"}
+-- ours --
+{"id":"a","at":"2026-12-26T09:00:00Z","left":"USD100"}
+{"id":"b","at":"2026-12-26T10:00:00Z","left":"USD90"}
+-- theirs --
+{"id":"a","at":"2026-12-26T09:00:00Z","left":"USD100"}
+{"id":"c","at":"2026-12-26T11:00:00Z","left":"USD95"}
+-- refuse --
+Each side counted down from the same amount.

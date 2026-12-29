@@ -1,0 +1,23 @@
+One nests a block under a new parent, the other adds a key to it.
+-- base --
+name: relay
+logging:
+  level: info
+  format: json
+port: 80
+-- ours --
+name: relay
+observability:
+  logging:
+    level: info
+    format: json
+port: 80
+-- theirs --
+name: relay
+logging:
+  level: info
+  format: json
+  file: /var/log/relay.log
+port: 80
+-- refuse --
+The block that received a key was moved under another parent.

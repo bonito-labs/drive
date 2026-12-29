@@ -1,0 +1,20 @@
+Both sides add a key of one name.
+-- base --
+const o = {
+  home: 1,
+  about: 2,
+};
+-- ours --
+const o = {
+  home: 1,
+  help: 3,
+  about: 2,
+};
+-- theirs --
+const o = {
+  home: 1,
+  about: 2,
+  help: 4,
+};
+-- refuse --
+It would be there twice.

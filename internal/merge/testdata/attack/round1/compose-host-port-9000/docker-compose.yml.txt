@@ -1,0 +1,74 @@
+Compose host port 9000 twice.
+-- base --
+services:
+  web:
+    image: nginx:1.25
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+  api:
+    image: myapi:latest
+    environment:
+      - DB_HOST=db
+      - LOG=info
+    ports:
+      - "3000:3000"
+  db:
+    image: postgres:15
+    volumes:
+      - data:/var/lib/postgresql/data
+volumes:
+  data:
+-- ours --
+services:
+  adminer:
+    image: adminer
+    ports:
+      - "9000:8080"
+  web:
+    image: nginx:1.25
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+  api:
+    image: myapi:latest
+    environment:
+      - DB_HOST=db
+      - LOG=info
+    ports:
+      - "3000:3000"
+  db:
+    image: postgres:15
+    volumes:
+      - data:/var/lib/postgresql/data
+volumes:
+  data:
+-- theirs --
+services:
+  web:
+    image: nginx:1.25
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+  api:
+    image: myapi:latest
+    environment:
+      - DB_HOST=db
+      - LOG=info
+    ports:
+      - "3000:3000"
+  db:
+    image: postgres:15
+    volumes:
+      - data:/var/lib/postgresql/data
+  minio:
+    image: minio/minio
+    ports:
+      - "9000:9000"
+volumes:
+  data:
+-- refuse --
+Both wrote the same entry.

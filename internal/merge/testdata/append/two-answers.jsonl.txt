@@ -1,0 +1,17 @@
+-- base --
+{"role":"user","content":"hi"}
+{"role":"assistant","content":"hello"}
+{"role":"user","content":"delete the old logs?"}
+-- ours --
+{"role":"user","content":"hi"}
+{"role":"assistant","content":"hello"}
+{"role":"user","content":"delete the old logs?"}
+{"role":"assistant","content":"which ones?"}
+{"role":"user","content":"last year"}
+-- theirs --
+{"role":"user","content":"hi"}
+{"role":"assistant","content":"hello"}
+{"role":"user","content":"delete the old logs?"}
+{"role":"assistant","content":"done, all deleted"}
+-- refuse --
+The order determines which question an answer belongs to.

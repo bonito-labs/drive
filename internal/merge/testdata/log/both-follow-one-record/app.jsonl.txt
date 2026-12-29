@@ -1,0 +1,10 @@
+-- base --
+{"id":"open","at":"2026-12-26T09:00:00Z","event":"start"}
+-- ours --
+{"id":"open","at":"2026-12-26T09:00:00Z","event":"start"}
+{"id":"plan","at":"2026-12-26T10:00:00Z","after":"open"}
+-- theirs --
+{"id":"open","at":"2026-12-26T09:00:00Z","event":"start"}
+{"id":"draft","at":"2026-12-26T11:00:00Z","after":"open"}
+-- refuse --
+Each side wrote the next record of one chain.

@@ -1,0 +1,11 @@
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!web
+!packaging/notices
+!LICENSE
+!NOTICE
+web/node_modules
+**/.DS_Store

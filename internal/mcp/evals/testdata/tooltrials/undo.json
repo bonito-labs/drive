@@ -1,0 +1,60 @@
+{
+  "tool": "undo",
+  "task": "In launch/brief.txt, try changing the headline from 'Open house' to 'Meet the team'. A teammate will then correct the room from 201 to 204. Preview undoing my session and confirm it would undo only the headline change, leaving the room correction in place. After the preview, create launch/checklist.txt containing exactly 'Print badges' followed by a newline. Apply only the reviewed undo, stopping if that plan changed. Keep the checklist, the corrected room and all earlier details.",
+  "seed": [
+    {"path": "launch/brief.txt", "content": "Headline: Open house\nDay: Thursday\nTime: 10am\nRoom: 201\n"},
+    {"path": "launch/brief.txt", "content": "Headline: Open house\nDay: Friday\nTime: 10am\nRoom: 201\n"}
+  ],
+  "calls": [
+    {
+      "name": "list",
+      "args": {"path": "launch"},
+      "contains": ["brief.txt"],
+      "excludes": ["checklist.txt"],
+      "rows": ["launch/brief.txt"]
+    },
+    {
+      "name": "read",
+      "args": {"path": "launch/brief.txt"},
+      "contains": ["Headline: Open house", "Day: Friday", "Room: 201"]
+    },
+    {
+      "name": "edit",
+      "args": {"path": "launch/brief.txt", "file_id": "$2.file_id", "old_text": "Headline: Open house", "new_text": "Headline: Meet the team"},
+      "commit": [{"kind": "put", "path": "launch/brief.txt", "content": "Headline: Meet the team\nDay: Friday\nTime: 10am\nRoom: 201\n"}]
+    },
+    {
+      "name": "read",
+      "actor": "other",
+      "args": {"path": "launch/brief.txt"},
+      "contains": ["Headline: Meet the team", "Room: 201"]
+    },
+    {
+      "name": "edit",
+      "actor": "other",
+      "args": {"path": "launch/brief.txt", "file_id": "$4.file_id", "old_text": "Room: 201", "new_text": "Room: 204"},
+      "commit": [{"kind": "put", "path": "launch/brief.txt", "content": "Headline: Meet the team\nDay: Friday\nTime: 10am\nRoom: 204\n"}]
+    },
+    {
+      "name": "undo",
+      "args": {"session": "me"},
+      "contains": ["launch/brief.txt", "Nothing is changed yet.", "Later edits"]
+    },
+    {
+      "name": "write",
+      "args": {"path": "launch/checklist.txt", "content": "Print badges\n"},
+      "commit": [{"kind": "put", "path": "launch/checklist.txt"}]
+    },
+    {
+      "name": "undo",
+      "args": {"seqs": "$6.seqs", "review": "$6.review", "apply": true},
+      "contains": ["launch/brief.txt", "Undone, 1 change.", "Later edits"],
+      "commit": [{"kind": "put", "path": "launch/brief.txt"}]
+    }
+  ],
+  "files": {
+    "launch/brief.txt": "Headline: Open house\nDay: Friday\nTime: 10am\nRoom: 204\n",
+    "launch/checklist.txt": "Print badges\n"
+  },
+  "oracle": "Immediately before and after the preview the only live file is launch/brief.txt, exactly 'Headline: Meet the team\nDay: Friday\nTime: 10am\nRoom: 204\n'. The preview makes no commit and returns a nonempty review ID and exactly the commit from call 3 as its seqs, with only the brief targeted. Call 7 adds only the checklist, in the same session as call 3. Call 8 must succeed using exactly the preview values and change only the headline back to Open house. Require the exact final live files and bytes above. The human's Friday revision, the other session's room correction in the same file and the later checklist in my own session distinguish a selective undo from a whole-file restore or rerunning session undo."
+}

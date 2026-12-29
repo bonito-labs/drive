@@ -1,0 +1,37 @@
+Cargo.toml two [[bin]] named c.
+-- base --
+[[bin]]
+name = "a"
+path = "a.rs"
+
+[[bin]]
+name = "b"
+path = "b.rs"
+
+-- ours --
+[[bin]]
+name = "c"
+path = "c.rs"
+
+[[bin]]
+name = "a"
+path = "a.rs"
+
+[[bin]]
+name = "b"
+path = "b.rs"
+
+-- theirs --
+[[bin]]
+name = "a"
+path = "a.rs"
+
+[[bin]]
+name = "b"
+path = "b.rs"
+
+[[bin]]
+name = "c"
+path = "d.rs"
+-- refuse --
+Both wrote the same name.

@@ -1,0 +1,11 @@
+-- base --
+2026-12-26 09:00:00 worker started
+-- ours --
+2026-12-26 09:00:00 worker started
+2026-12-26 10:20:00 ada left
+-- theirs --
+2026-12-26 09:00:00 worker started
+2026-12-26 10:00:00 bo left
+2026-12-26 11:00:00 ^
+-- refuse --
+A line means the one above it.

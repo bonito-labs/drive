@@ -1,0 +1,29 @@
+Both import the same package at different places.
+-- base --
+package a
+
+import (
+	"fmt"
+	"log"
+	"time"
+)
+-- ours --
+package a
+
+import (
+	"os"
+	"fmt"
+	"log"
+	"time"
+)
+-- theirs --
+package a
+
+import (
+	"fmt"
+	"log"
+	"time"
+	"os"
+)
+-- refuse --
+It would not compile.

@@ -1,0 +1,9 @@
+Rename a field, add a record.
+-- base --
+[{"id": 1, "price": 5}, {"id": 2, "price": 6}]
+-- ours --
+[{"id": 1, "cost": 5}, {"id": 2, "cost": 6}]
+-- theirs --
+[{"id": 1, "price": 5}, {"id": 2, "price": 6}, {"id": 3, "price": 7}]
+-- refuse --
+See the title.

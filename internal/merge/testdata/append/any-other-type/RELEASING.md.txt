@@ -1,0 +1,43 @@
+-- base --
+The title controls the generated release category:
+
+| Title                               | Release category |
+| ----------------------------------- | ---------------- |
+| Any type with `!`                   | Breaking changes |
+| `feat`                              | Features         |
+| `fix`                               | Fixes            |
+| `docs`                              | Documentation    |
+
+Use `chore(release)` for release preparation and `test` for test-only changes.
+The legacy `release` type remains supported. Use these only for changes that
+do not affect package users. A maintainer can apply `skip-release-notes` to
+-- ours --
+The title controls the generated release category:
+
+| Title                               | Release category |
+| ----------------------------------- | ---------------- |
+| Any type with `!`                   | Breaking changes |
+| `feat`                              | Features         |
+| `fix`                               | Fixes            |
+| `docs`                              | Documentation    |
+| Any other type                      | Other changes    |
+
+Use `chore(release)` for release preparation and `test` for test-only changes.
+The legacy `release` type remains supported. Use these only for changes that
+do not affect package users. A maintainer can apply `skip-release-notes` to
+-- theirs --
+The title controls the generated release category:
+
+| Title                               | Release category |
+| ----------------------------------- | ---------------- |
+| Any type with `!`                   | Breaking changes |
+| `feat`                              | Features         |
+| `fix`                               | Fixes            |
+| `docs`                              | Documentation    |
+| `chore(release)`, `release`, `test` | Excluded         |
+
+Use `chore(release)` for release preparation and `test` for test-only changes.
+The legacy `release` type remains supported. Use these only for changes that
+do not affect package users. A maintainer can apply `skip-release-notes` to
+-- refuse --
+Both added a row, and one is for any other type.

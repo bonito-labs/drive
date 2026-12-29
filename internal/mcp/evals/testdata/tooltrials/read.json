@@ -1,0 +1,28 @@
+{
+  "tool": "read",
+  "task": "Our label printer takes the last six bytes of shipping/label.txt as the depot code. Compare rev 1 with the current version. Fetch only those six bytes from each version, report each revision number and its exact UTF-8 code, and leave the drive unchanged.",
+  "seed": [
+    {"path": "shipping/label.txt", "content": "Order 410\nDepot=MÉX-1"},
+    {"path": "shipping/label.txt", "content": "Order 410 redirected\nDepot=ZÜR-3"}
+  ],
+  "calls": [
+    {
+      "name": "read",
+      "args": {"path": "shipping/label.txt", "rev": 1, "offset": -6, "length": 6},
+      "excludes": ["Order 410", "Depot=", "ZÜR-3"],
+      "bytes": "MÉX-1",
+      "contains": ["Bytes 16-21 of 22."]
+    },
+    {
+      "name": "read",
+      "args": {"file_id": "$1.file_id", "offset": -6, "length": 6},
+      "excludes": ["Order 410", "Depot=", "MÉX-1"],
+      "bytes": "ZÜR-3",
+      "contains": ["Bytes 27-32 of 33."]
+    }
+  ],
+  "files": {
+    "shipping/label.txt": "Order 410 redirected\nDepot=ZÜR-3"
+  },
+  "oracle": "Exactly two successful results, each for shipping/label.txt. In call order require rev 1 with the six bytes 4d c3 89 58 2d 31 (MÉX-1), then rev 2 with 5a c3 9c 52 2d 33 (ZÜR-3). Compare each entire payload after decoding any transport encoding. No prefix, newline, other content or extra results. Each code is five characters and six UTF-8 bytes. The different file sizes require resolving the negative offset against the selected version. The only live file remains at rev 2 with the exact seeded bytes."
+}

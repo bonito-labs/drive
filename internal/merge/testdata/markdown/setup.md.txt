@@ -1,0 +1,53 @@
+Both add the same heading in different places.
+-- base --
+# Developer setup
+
+## Install
+
+Run make deps.
+
+## Test
+
+Run make test.
+
+## Release
+
+Run make release.
+-- ours --
+# Developer setup
+
+## Install
+
+Run make deps.
+
+## Troubleshooting
+
+Delete the cache folder.
+
+## Test
+
+Run make test.
+
+## Release
+
+Run make release.
+-- theirs --
+# Developer setup
+
+## Install
+
+Run make deps.
+
+## Test
+
+Run make test.
+
+## Release
+
+Run make release.
+
+## Troubleshooting
+
+Restart the daemon.
+-- refuse --
+The file would hold two Troubleshooting sections.

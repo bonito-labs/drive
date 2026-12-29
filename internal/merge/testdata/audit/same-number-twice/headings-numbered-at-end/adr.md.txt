@@ -1,0 +1,29 @@
+Headings numbered at end.
+-- base --
+# Decisions
+
+## ADR-1 Use Go
+
+ok
+-- ours --
+# Decisions
+
+## ADR-1 Use Go
+
+ok
+
+## ADR-2 Use SQLite
+
+ok sqlite
+-- theirs --
+# Decisions
+
+## ADR-1 Use Go
+
+ok
+
+## ADR-2 Use Postgres
+
+ok pg
+-- refuse --
+See the title.

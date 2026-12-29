@@ -1,0 +1,43 @@
+The same with underlined headings.
+-- base --
+Staging
+-------
+
+How we do it.
+
+- build
+- test
+
+Mail
+----
+
+None.
+-- ours --
+Production
+----------
+
+How we do it.
+
+- build
+- test
+
+Mail
+----
+
+None.
+-- theirs --
+Staging
+-------
+
+How we do it.
+
+- build
+- test
+- drop the database
+
+Mail
+----
+
+None.
+-- refuse --
+The step was meant for staging.

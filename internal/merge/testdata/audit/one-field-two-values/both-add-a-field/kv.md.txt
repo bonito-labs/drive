@@ -1,0 +1,17 @@
+Both add a field.
+-- base --
+# Task
+
+Owner: ann
+-- ours --
+# Task
+
+Owner: ann
+Status: done
+-- theirs --
+# Task
+
+Owner: ann
+Status: blocked
+-- refuse --
+See the title.

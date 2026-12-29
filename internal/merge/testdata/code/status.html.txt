@@ -1,0 +1,61 @@
+Title and footer.
+-- base --
+<!doctype html>
+<html>
+<head>
+  <title>Status</title>
+</head>
+<body>
+  <h1>System status</h1>
+  <p>All services are running.</p>
+  <ul>
+    <li><a href="/history">History</a></li>
+  </ul>
+  <footer>Contact the ops team.</footer>
+</body>
+</html>
+-- ours --
+<!doctype html>
+<html>
+<head>
+  <title>Service status</title>
+</head>
+<body>
+  <h1>System status</h1>
+  <p>All services are running.</p>
+  <ul>
+    <li><a href="/history">History</a></li>
+  </ul>
+  <footer>Contact the ops team.</footer>
+</body>
+</html>
+-- theirs --
+<!doctype html>
+<html>
+<head>
+  <title>Status</title>
+</head>
+<body>
+  <h1>System status</h1>
+  <p>All services are running.</p>
+  <ul>
+    <li><a href="/history">History</a></li>
+  </ul>
+  <footer>Write to ops@example.com.</footer>
+</body>
+</html>
+-- expected --
+<!doctype html>
+<html>
+<head>
+  <title>Service status</title>
+</head>
+<body>
+  <h1>System status</h1>
+  <p>All services are running.</p>
+  <ul>
+    <li><a href="/history">History</a></li>
+  </ul>
+  <footer>Write to ops@example.com.</footer>
+</body>
+</html>

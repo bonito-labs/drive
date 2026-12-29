@@ -1,0 +1,14 @@
+Both continue the last paragraph.
+-- base --
+Once there was a fox.
+The fox was hungry.
+-- ours --
+Once there was a fox.
+The fox was hungry.
+So it ate a hen.
+-- theirs --
+Once there was a fox.
+The fox was hungry.
+But it found nothing and slept.
+-- refuse --
+See the title.

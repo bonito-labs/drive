@@ -1,0 +1,14 @@
+YAML flow maps: port 3000 twice.
+-- base --
+db: {port: 5432}
+z: {}
+-- ours --
+db: {port: 5432}
+api: {port: 3000}
+z: {}
+-- theirs --
+db: {port: 5432}
+docs: {port: 3000}
+z: {}
+-- refuse --
+Both wrote the same port.

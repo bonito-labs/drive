@@ -1,0 +1,73 @@
+The new sentence names no number.
+-- base --
+# Spec
+
+See the parts below.
+
+## 1. Goal
+
+Be fast.
+
+## 2. Storage
+
+Use files.
+
+## 3. Network
+
+Use HTTP.
+-- ours --
+# Spec
+
+See the parts below.
+
+## 1. Goal
+
+Be fast.
+
+## 2. Users
+
+Two kinds.
+
+## 3. Storage
+
+Use files.
+
+## 4. Network
+
+Use HTTP.
+-- theirs --
+# Spec
+
+See the parts below. The limits are final.
+
+## 1. Goal
+
+Be fast.
+
+## 2. Storage
+
+Use files.
+
+## 3. Network
+
+Use HTTP.
+-- expected --
+# Spec
+
+See the parts below. The limits are final.
+
+## 1. Goal
+
+Be fast.
+
+## 2. Users
+
+Two kinds.
+
+## 3. Storage
+
+Use files.
+
+## 4. Network
+
+Use HTTP.

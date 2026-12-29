@@ -1,0 +1,18 @@
+One comments a setting out, the other changes its value.
+-- base --
+limits:
+  requests: 100
+  burst: 20
+  window: 1m
+-- ours --
+limits:
+  requests: 100
+  # burst: 20
+  window: 1m
+-- theirs --
+limits:
+  requests: 100
+  burst: 50
+  window: 1m
+-- refuse --
+One disabled the setting that the other tuned.

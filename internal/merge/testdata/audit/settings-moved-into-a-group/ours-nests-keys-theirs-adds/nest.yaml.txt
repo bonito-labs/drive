@@ -1,0 +1,20 @@
+Ours nests keys, theirs adds.
+-- base --
+db:
+  host: a
+  port: 1
+log: x
+-- ours --
+db:
+  primary:
+    host: a
+    port: 1
+log: x
+-- theirs --
+db:
+  host: a
+  port: 1
+  user: u
+log: x
+-- refuse --
+See the title.

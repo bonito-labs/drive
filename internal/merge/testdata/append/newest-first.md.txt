@@ -1,0 +1,19 @@
+-- base --
+# Log, newest first
+
+- 2026-12-14 moved the server
+- 2026-12-12 wrote tests
+-- ours --
+# Log, newest first
+
+- 2026-12-14 moved the server
+- 2026-12-12 wrote tests
+- 2026-12-03 bought the domain
+-- theirs --
+# Log, newest first
+
+- 2026-12-14 moved the server
+- 2026-12-12 wrote tests
+- 2026-12-08 hired Bo
+-- refuse --
+The existing entries and the additions do not share one ascending order.

@@ -1,0 +1,27 @@
+Both changed a row of a table with a total, and neither wrote the new total.
+-- base --
+| item | eur |
+|---|---|
+| a | 1 |
+| b | 2 |
+| c | 3 |
+| d | 4 |
+| Total | 10 |
+-- ours --
+| item | eur |
+|---|---|
+| a | 2 |
+| b | 2 |
+| c | 3 |
+| d | 4 |
+| Total | 10 |
+-- theirs --
+| item | eur |
+|---|---|
+| a | 1 |
+| b | 2 |
+| c | 3 |
+| d | 5 |
+| Total | 10 |
+-- refuse --
+One side changed a total or a count and the other changed what is counted.

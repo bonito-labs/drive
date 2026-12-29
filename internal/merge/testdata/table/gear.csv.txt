@@ -1,0 +1,19 @@
+-- base --
+id,item,owner
+1,tent,Ann
+2,stove,Bo
+3,lamp,Cy
+-- ours --
+id,item,owner
+1,tent,Ann
+2,stove,Dee
+3,lamp,Cy
+5,rope,Ann
+-- theirs --
+id,item,owner
+1,tent,Ann
+2,stove,Bo
+3,lamp,Eli
+4,map,Bo
+-- refuse --
+Both changed rows at one place, as git refuses.

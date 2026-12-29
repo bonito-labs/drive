@@ -1,0 +1,15 @@
+-- base --
+time,id,action
+2026-12-26T09:00:00,3f0c,start
+-- ours --
+time,id,action
+2026-12-26T09:00:00,3f0c,start
+2026-12-26T10:00:00,81aa,valve opened
+2026-12-26T10:20:00,97be,valve closed
+-- theirs --
+time,id,action
+2026-12-26T09:00:00,3f0c,start
+2026-12-26T10:10:00,c4d2,pump started
+2026-12-26T10:30:00,d5e3,pump stopped
+-- refuse --
+The rows would not be in the order of time any more.

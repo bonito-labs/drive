@@ -1,0 +1,10 @@
+-- base --
+2026-12-26 09:00:00 a.m. start
+-- ours --
+2026-12-26 09:00:00 a.m. start
+2026-12-26 10:00:00 a.m. ada left
+-- theirs --
+2026-12-26 09:00:00 a.m. start
+2026-12-26 11:00:00 p.m. bo left
+-- refuse --
+The times cannot be compared for certain.

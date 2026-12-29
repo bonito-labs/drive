@@ -1,0 +1,14 @@
+C same id twice, differs by invisible zero-width space.
+-- base --
+id,name
+1,a
+-- ours --
+id,name
+1,a
+2,b
+-- theirs --
+id,name
+1,a
+2​,c
+-- refuse --
+Both added something after row 2.

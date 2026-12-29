@@ -1,0 +1,20 @@
+E: appended CSV row lands below a comment/group line.
+-- base --
+item,qty
+a,1
+b,1
+c,1
+-- ours --
+item,qty
+a,1
+b,1
+c,1
+d,1
+-- theirs --
+item,qty
+a,1
+# discontinued below
+b,1
+c,1
+-- refuse --
+The rows of the table do not all have the same number of cells.

@@ -1,0 +1,29 @@
+Count in words stays six, list has seven.
+-- base --
+There are five open items.
+
+- a
+- b
+- c
+- d
+- e
+-- ours --
+There are six open items.
+
+- a
+- x
+- b
+- c
+- d
+- e
+-- theirs --
+There are six open items.
+
+- a
+- b
+- c
+- d
+- e
+- y
+-- refuse --
+Both changed line 1 in the same way, and each added something else.

@@ -1,0 +1,9 @@
+mcp_servers.a.command = "a"
+mcp_servers."b c".url = "https://b.example"
+
+[features]
+x = 1
+
+[mcp_servers.bonito]
+url = "https://drive.example/mcp"
+http_headers = { Authorization = "Bearer bon_SECRET0123456789" }

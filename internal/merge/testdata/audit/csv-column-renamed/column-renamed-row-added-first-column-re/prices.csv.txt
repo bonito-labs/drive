@@ -1,0 +1,19 @@
+Column renamed, row added, first column repeats.
+-- base --
+item,price
+tea,5
+tea,6
+milk,7
+-- ours --
+item,price_eur
+tea,5
+tea,6
+milk,7
+-- theirs --
+item,price
+tea,5
+tea,6
+milk,7
+rice,8
+-- refuse --
+See the title.

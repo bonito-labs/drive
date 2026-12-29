@@ -1,0 +1,17 @@
+One swaps two rows and edits one that the other deletes.
+-- base --
+| no | job |
+|---|---|
+| 1 | mail |
+| 2 | site |
+-- ours --
+| no | job |
+|---|---|
+| 2 | site, live |
+| 1 | mail |
+-- theirs --
+| no | job |
+|---|---|
+| 1 | mail |
+-- refuse --
+The deleted row would be back.

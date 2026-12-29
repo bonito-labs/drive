@@ -1,0 +1,23 @@
+Two ports 5000 added at different places.
+-- base --
+export const PORTS = {
+  web: 3000,
+  api: 4000,
+  db: 5432,
+};
+-- ours --
+export const PORTS = {
+  admin: 5000,
+  web: 3000,
+  api: 4000,
+  db: 5432,
+};
+-- theirs --
+export const PORTS = {
+  web: 3000,
+  api: 4000,
+  db: 5432,
+  docs: 5000,
+};
+-- refuse --
+Both wrote the same number.

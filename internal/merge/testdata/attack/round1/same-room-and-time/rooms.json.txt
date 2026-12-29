@@ -1,0 +1,20 @@
+Same room and time booked twice.
+-- base --
+{
+  "a": {},
+  "z": {}
+}
+-- ours --
+{
+  "a": {},
+  "standup": {"room": "A", "time": "10:00"},
+  "z": {}
+}
+-- theirs --
+{
+  "a": {},
+  "review": {"room": "A", "time": "10:00"},
+  "z": {}
+}
+-- refuse --
+Both wrote the same room.

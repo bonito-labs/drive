@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "a": {"command": "a"} /* trailing
+       over two lines */
+  }
+}

@@ -1,0 +1,18 @@
+E group row: theirs' row lands under Cancelled.
+-- base --
+| Task | Who |
+|---|---|
+| quote | Ida |
+-- ours --
+| Task | Who |
+|---|---|
+| quote | Ida |
+| **Cancelled** | |
+| party | Tom |
+-- theirs --
+| Task | Who |
+|---|---|
+| quote | Ida |
+| book room | Eva |
+-- refuse --
+Both added something after line 3.

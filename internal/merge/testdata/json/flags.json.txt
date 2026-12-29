@@ -1,0 +1,24 @@
+Two fields of one flag.
+-- base --
+{
+  "flags": [
+    {"key": "new-checkout", "enabled": false, "rollout": 0},
+    {"key": "dark-mode", "enabled": true, "rollout": 100}
+  ]
+}
+-- ours --
+{
+  "flags": [
+    {"key": "new-checkout", "enabled": true, "rollout": 0},
+    {"key": "dark-mode", "enabled": true, "rollout": 100}
+  ]
+}
+-- theirs --
+{
+  "flags": [
+    {"key": "new-checkout", "enabled": false, "rollout": 25},
+    {"key": "dark-mode", "enabled": true, "rollout": 100}
+  ]
+}
+-- refuse --
+Both changed something in flags[1].

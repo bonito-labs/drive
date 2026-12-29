@@ -1,0 +1,49 @@
+Two documents in one file.
+-- base --
+kind: Service
+metadata:
+  name: web
+spec:
+  port: 80
+---
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+-- ours --
+kind: Service
+metadata:
+  name: web
+spec:
+  port: 81
+---
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+-- theirs --
+kind: Service
+metadata:
+  name: web
+spec:
+  port: 80
+---
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 3
+-- expected --
+kind: Service
+metadata:
+  name: web
+spec:
+  port: 81
+---
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 3

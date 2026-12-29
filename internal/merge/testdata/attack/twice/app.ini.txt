@@ -1,0 +1,29 @@
+A key may repeat in another section.
+-- base --
+[a]
+x=1
+
+[b]
+y=1
+-- ours --
+[a]
+x=1
+port=80
+
+[b]
+y=1
+-- theirs --
+[a]
+x=1
+
+[b]
+y=1
+port=90
+-- expected --
+[a]
+x=1
+port=80
+
+[b]
+y=1
+port=90

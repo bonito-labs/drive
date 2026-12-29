@@ -1,0 +1,29 @@
+Both add a row for the same key at different places.
+-- base --
+# Access
+
+| Name | Role   |
+| ---- | ------ |
+| ann  | admin  |
+| bo   | viewer |
+| cy   | viewer |
+-- ours --
+# Access
+
+| Name | Role   |
+| ---- | ------ |
+| ann  | admin  |
+| dee  | admin  |
+| bo   | viewer |
+| cy   | viewer |
+-- theirs --
+# Access
+
+| Name | Role   |
+| ---- | ------ |
+| ann  | admin  |
+| bo   | viewer |
+| cy   | viewer |
+| dee  | viewer |
+-- refuse --
+Dee would be listed twice with two different roles.

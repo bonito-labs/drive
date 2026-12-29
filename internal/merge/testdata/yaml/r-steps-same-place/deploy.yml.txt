@@ -1,0 +1,66 @@
+Both insert a step at the same place.
+-- base --
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        go: ["1.22", "1.23"]
+    steps:
+      - uses: actions/checkout@v3
+      - name: Test
+        run: |
+          go vet ./...
+
+          go test ./...
+-- ours --
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        go: ["1.22", "1.23"]
+    steps:
+      - uses: actions/checkout@v3
+      - name: Generate
+        run: go generate ./...
+      - name: Test
+        run: |
+          go vet ./...
+
+          go test ./...
+-- theirs --
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        go: ["1.22", "1.23"]
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-go@v5
+      - name: Test
+        run: |
+          go vet ./...
+
+          go test ./...
+-- refuse --
+Nobody can tell which new step has to run first.

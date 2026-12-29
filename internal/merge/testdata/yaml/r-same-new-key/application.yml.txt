@@ -1,0 +1,20 @@
+Both add one key with different values at different spots.
+-- base --
+server:
+  port: 8080
+  host: localhost
+  compression: true
+-- ours --
+server:
+  timeout: 30s
+  port: 8080
+  host: localhost
+  compression: true
+-- theirs --
+server:
+  port: 8080
+  host: localhost
+  compression: true
+  timeout: 2m
+-- refuse --
+The two added different timeouts.

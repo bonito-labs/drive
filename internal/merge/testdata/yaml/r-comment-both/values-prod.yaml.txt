@@ -1,0 +1,18 @@
+Both rewrite the same comment.
+-- base --
+# Scale with care.
+replicaCount: 3
+service:
+  type: ClusterIP
+-- ours --
+# Scale only after load tests.
+replicaCount: 3
+service:
+  type: ClusterIP
+-- theirs --
+# Managed by the autoscaler.
+replicaCount: 3
+service:
+  type: ClusterIP
+-- refuse --
+The comment says two different things.

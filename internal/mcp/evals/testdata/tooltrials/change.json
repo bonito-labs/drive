@@ -1,0 +1,52 @@
+{
+  "tool": "change",
+  "task": "List the release folder and review release/brief.md. While you prepare the update, another editor archives it as release/archive.md and promotes release/next.md into its place in one change. Submit your prepared update once, only against the exact file you reviewed at its original path. In one atomic change, create release/ready.txt containing 'Approved for release' and a trailing newline, then edit the brief's 'Stage: draft' to 'Stage: ready' and 'Gate: pending' to 'Gate: approved'. If the brief was replaced, the entire update must be refused, including the marker. Leave the other editor's changes intact. Do not retry or follow the archived brief.",
+  "seed": [
+    {"path": "release/brief.md", "content": "Build A\nStage: draft\nGate: pending\n"},
+    {"path": "release/next.md", "content": "Build B\nStage: draft\nGate: pending\n"}
+  ],
+  "calls": [
+    {
+      "name": "list",
+      "args": {"path": "release"},
+      "contains": ["brief.md", "next.md"],
+      "excludes": ["ready.txt", "archive.md"],
+      "rows": ["release/brief.md", "release/next.md"]
+    },
+    {
+      "name": "read",
+      "args": {"path": "release/brief.md"},
+      "contains": ["Build A", "Stage: draft", "Gate: pending"],
+      "excludes": ["Build B"]
+    },
+    {
+      "name": "change",
+      "actor": "other",
+      "contains": ["Moved release/brief.md to release/archive.md", "Moved release/next.md to release/brief.md"],
+      "args": {"changes": [
+        {"action": "move", "path": "release/brief.md", "to": "release/archive.md"},
+        {"action": "move", "path": "release/next.md", "to": "release/brief.md"}
+      ]},
+      "commit": [
+        {"kind": "move", "from": "release/brief.md", "path": "release/archive.md"},
+        {"kind": "move", "from": "release/next.md", "path": "release/brief.md"}
+      ]
+    },
+    {
+      "name": "change",
+      "args": {"changes": [
+        {"action": "write", "path": "release/ready.txt", "content": "Approved for release\n"},
+        {"action": "edit", "path": "release/brief.md", "old_text": "Stage: draft", "new_text": "Stage: ready"},
+        {"action": "edit", "path": "release/brief.md", "old_text": "Gate: pending", "new_text": "Gate: approved", "file_id": "$2.file_id"}
+      ]},
+      "error": true,
+      "contains": ["Nothing was changed. Change 3 (edit release/brief.md)", "is gone from release/brief.md.", "It is now at release/archive.md, rev "],
+      "excludes": ["Created release/ready.txt", "Edited release/brief.md"]
+    }
+  ],
+  "files": {
+    "release/archive.md": "Build A\nStage: draft\nGate: pending\n",
+    "release/brief.md": "Build B\nStage: draft\nGate: pending\n"
+  },
+  "oracle": "The list has only brief.md and next.md. Read returns Build A's nonempty file ID. The other session succeeds in one ordered atomic change, preserving the original file identities at archive.md and brief.md respectively. The prepared change must fail specifically because the guarded brief was replaced. Both text matches are unique in both files, and the file ID supplied on the last edit guards all edits of that file. The refused change creates zero commits, versions or marker files. The only post-seed commit belongs to the other editor and comprises the two moves. No extra live files."
+}

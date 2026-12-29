@@ -1,0 +1,14 @@
+A record dropped by one and annotated by the other.
+-- base --
+{"id": "q1", "score": 0.5, "pass": false, "note": ""}
+{"id": "q2", "score": 1.0, "pass": true, "note": ""}
+{"id": "q3", "score": 0.0, "pass": false, "note": ""}
+-- ours --
+{"id": "q1", "score": 0.5, "pass": false, "note": ""}
+{"id": "q2", "score": 1.0, "pass": true, "note": ""}
+-- theirs --
+{"id": "q1", "score": 0.5, "pass": false, "note": ""}
+{"id": "q2", "score": 1.0, "pass": true, "note": ""}
+{"id": "q3", "score": 0.0, "pass": false, "note": "timeout"}
+-- refuse --
+One removed q3, the other annotated it.

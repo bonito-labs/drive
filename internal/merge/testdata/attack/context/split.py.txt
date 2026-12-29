@@ -1,0 +1,34 @@
+One splits the function that the other adds a line to.
+-- base --
+def setup(db):
+    db.open()
+    db.load()
+    db.check()
+
+
+def main():
+    setup(db)
+-- ours --
+def setup(db):
+    db.open()
+
+
+def teardown(db):
+    db.load()
+    db.check()
+
+
+def main():
+    setup(db)
+-- theirs --
+def setup(db):
+    db.open()
+    db.load()
+    db.check()
+    db.commit()
+
+
+def main():
+    setup(db)
+-- refuse --
+The commit would move to teardown.

@@ -1,0 +1,41 @@
+Both add the same import at different lines.
+-- base --
+import React from "react";
+import { Card } from "./Card";
+import { Button } from "./Button";
+
+export function Panel() {
+  return (
+    <Card>
+      <Button label="Save" />
+    </Card>
+  );
+}
+-- ours --
+import React from "react";
+import { useState } from "react";
+import { Card } from "./Card";
+import { Button } from "./Button";
+
+export function Panel() {
+  return (
+    <Card>
+      <Button label="Save" />
+    </Card>
+  );
+}
+-- theirs --
+import React from "react";
+import { Card } from "./Card";
+import { Button } from "./Button";
+import { useState } from "react";
+
+export function Panel() {
+  return (
+    <Card>
+      <Button label="Save" />
+    </Card>
+  );
+}
+-- refuse --
+Keeping both declares useState twice.

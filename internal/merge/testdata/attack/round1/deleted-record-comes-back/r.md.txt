@@ -1,0 +1,26 @@
+Deleted record comes back (other side moved and changed it).
+-- base --
+| Name | Role |
+|------|------|
+| Ann | dev |
+| Bob | ops |
+| Cat | dev |
+| Dan | pm |
+| Eve | qa |
+-- ours --
+| Name | Role |
+|------|------|
+| Ann | dev |
+| Cat | dev |
+| Dan | pm |
+| Eve | qa |
+-- theirs --
+| Name | Role |
+|------|------|
+| Ann | dev |
+| Cat | dev |
+| Dan | pm |
+| Eve | qa |
+| Bob | dev |
+-- refuse --
+One side deleted or changed text that the other moved.

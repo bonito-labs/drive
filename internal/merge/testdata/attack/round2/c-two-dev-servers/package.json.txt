@@ -1,0 +1,26 @@
+C: two dev servers on port 3000.
+-- base --
+{
+  "scripts": {
+    "t": "x",
+    "z": "y"
+  }
+}
+-- ours --
+{
+  "scripts": {
+    "t": "x",
+    "dev": "vite --port 3000",
+    "z": "y"
+  }
+}
+-- theirs --
+{
+  "scripts": {
+    "t": "x",
+    "docs": "serve -p 3000",
+    "z": "y"
+  }
+}
+-- refuse --
+Both changed something in scripts.

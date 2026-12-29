@@ -1,0 +1,21 @@
+A duplicated key.
+-- base --
+{
+  "retries": 3,
+  "region": "eu",
+  "retries": 5
+}
+-- ours --
+{
+  "retries": 4,
+  "region": "eu",
+  "retries": 5
+}
+-- theirs --
+{
+  "retries": 3,
+  "region": "us",
+  "retries": 6
+}
+-- refuse --
+Which retries counts is not defined.

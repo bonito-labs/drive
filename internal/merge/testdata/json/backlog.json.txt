@@ -1,0 +1,25 @@
+A ticket inserted and the ids renumbered.
+-- base --
+{
+  "tickets": [
+    {"id": 1, "title": "Crash"},
+    {"id": 2, "title": "Typo"}
+  ]
+}
+-- ours --
+{
+  "tickets": [
+    {"id": 1, "title": "Crash"},
+    {"id": 2, "title": "Hang"},
+    {"id": 3, "title": "Typo"}
+  ]
+}
+-- theirs --
+{
+  "tickets": [
+    {"id": 1, "title": "Crash"},
+    {"id": 2, "title": "Typo in footer"}
+  ]
+}
+-- refuse --
+Id 2 now names another ticket, so the edit has no certain home.

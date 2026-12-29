@@ -1,0 +1,23 @@
+Two migrations with version 4.
+-- base --
+export const migrations = [
+  { version: 1, up: m1 },
+  { version: 2, up: m2 },
+  { version: 3, up: m3 },
+];
+-- ours --
+export const migrations = [
+  { version: 4, up: a },
+  { version: 1, up: m1 },
+  { version: 2, up: m2 },
+  { version: 3, up: m3 },
+];
+-- theirs --
+export const migrations = [
+  { version: 1, up: m1 },
+  { version: 2, up: m2 },
+  { version: 3, up: m3 },
+  { version: 4, up: b },
+];
+-- refuse --
+Both wrote the same version.

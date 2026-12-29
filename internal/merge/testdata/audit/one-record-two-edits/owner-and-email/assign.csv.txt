@@ -1,0 +1,15 @@
+Owner and email.
+-- base --
+id,task,owner,email
+1,Fix login,ann,ann@x.com
+2,Ship,bob,bob@x.com
+-- ours --
+id,task,owner,email
+1,Fix login,cid,ann@x.com
+2,Ship,bob,bob@x.com
+-- theirs --
+id,task,owner,email
+1,Fix login,ann,ann@new.com
+2,Ship,bob,bob@x.com
+-- refuse --
+See the title.

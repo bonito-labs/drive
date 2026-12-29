@@ -1,0 +1,49 @@
+Each side edits another document.
+-- base --
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+---
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 1
+-- ours --
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 2
+---
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 1
+-- theirs --
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+---
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 3
+-- expected --
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 2
+---
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 3

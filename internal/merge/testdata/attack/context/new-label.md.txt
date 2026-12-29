@@ -1,0 +1,28 @@
+The same with a label.
+-- base --
+## To do
+
+- buy paint
+- call Sam
+- file taxes
+- book flights
+-- ours --
+## To do
+
+- buy paint
+
+Throw away:
+
+- call Sam
+- file taxes
+- book flights
+-- theirs --
+## To do
+
+- buy paint
+- call Sam
+- file taxes
+- book flights
+- renew passport
+-- refuse --
+The new task would be thrown away.

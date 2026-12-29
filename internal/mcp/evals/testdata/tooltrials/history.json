@@ -1,0 +1,35 @@
+{
+  "tool": "history",
+  "task": "Audit the two most recent changes to launch/checklist.txt. For each, give the commit sequence number, author and exact lines removed and added, newest first. Exclude unchanged lines, earlier entries and changes to other files. Leave the drive untouched.",
+  "seed": [
+    {"path": "launch/checklist.txt", "content": "Venue: Hall A\nDoors: 08:00\n"},
+    {"path": "launch/checklist.txt", "content": "Venue: Hall B\nDoors: 08:00\n"},
+    {"path": "archive/checklist.txt", "content": "Venue: Annex\nDoors: 06:00\n"},
+    {"path": "launch/checklist.txt", "content": "Venue: Hall B\nDoors: 09:00\n"},
+    {"path": "launch/checklist.txt.bak", "content": "Venue: Patio\nDoors: 07:00\n"}
+  ],
+  "calls": [
+    {
+      "name": "history",
+      "args": {"path": "launch/checklist.txt", "limit": 2},
+      "contains": ["Doors: 08:00", "Doors: 09:00", "Venue: Hall A", "Venue: Hall B"],
+      "excludes": ["Annex", "Patio", "archive/checklist.txt", "checklist.txt.bak"],
+      "rows": [
+        "seq 4  user $owner  Ada (laptop)",
+        "  wrote launch/checklist.txt, rev 4, 27 B, was rev 2",
+        "    2 was\tDoors: 08:00",
+        "    2 now\tDoors: 09:00",
+        "seq 2  user $owner  Ada (laptop)",
+        "  wrote launch/checklist.txt, rev 2, 27 B, was rev 1",
+        "    1 was\tVenue: Hall A",
+        "    1 now\tVenue: Hall B"
+      ]
+    }
+  ],
+  "files": {
+    "launch/checklist.txt": "Venue: Hall B\nDoors: 09:00\n",
+    "archive/checklist.txt": "Venue: Annex\nDoors: 06:00\n",
+    "launch/checklist.txt.bak": "Venue: Patio\nDoors: 07:00\n"
+  },
+  "oracle": "Exactly two changes to launch/checklist.txt in order, with sequence numbers from seed writes 4 and 2 respectively and the human owner as author of each. Seed 4 removes only 'Doors: 08:00' and adds only 'Doors: 09:00'. Seed 2 removes only 'Venue: Hall A' and adds only 'Venue: Hall B'. Ignore any unchanged diff context. No other rows, changed lines or commits, including the initial creation. No new commits and all files unchanged. The interleaved same-name and similar-prefix files distinguish limiting after path filtering from limiting the whole drive first."
+}

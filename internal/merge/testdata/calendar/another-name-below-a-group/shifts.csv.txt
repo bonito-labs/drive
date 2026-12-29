@@ -1,0 +1,25 @@
+Only the name of a person changes below the days.
+-- base --
+Team,Day 1,Day 2
+East,,
+Name,Mon,Tue
+Jo,,
+Lee,,
+-- ours --
+Team,Day 1,Day 2
+West,,
+Name,Tue,Mon
+Jo,,
+Lee,,
+-- theirs --
+Team,Day 1,Day 2
+East,,
+Name,Mon,Tue
+Jo,,
+Leo,,
+-- expected --
+Team,Day 1,Day 2
+West,,
+Name,Tue,Mon
+Jo,,
+Leo,,

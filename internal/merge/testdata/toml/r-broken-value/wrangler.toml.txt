@@ -1,0 +1,15 @@
+One side has a value that is not TOML.
+-- base --
+[vars]
+LOG = "warn"
+RETRIES = 3
+-- ours --
+[vars]
+LOG = "debug"
+RETRIES = 3
+-- theirs --
+[vars]
+LOG = "warn"
+RETRIES = ???
+-- refuse --
+A file that is not valid TOML is not understood.

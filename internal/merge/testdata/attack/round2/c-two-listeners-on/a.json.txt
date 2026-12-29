@@ -1,0 +1,20 @@
+C: two listeners on port 8080.
+-- base --
+{
+  "first": "x",
+  "last": "y"
+}
+-- ours --
+{
+  "first": "x",
+  "apiAddr": ":8080",
+  "last": "y"
+}
+-- theirs --
+{
+  "first": "x",
+  "metricsAddr": "0.0.0.0:8080",
+  "last": "y"
+}
+-- refuse --
+Both added something after line 2.

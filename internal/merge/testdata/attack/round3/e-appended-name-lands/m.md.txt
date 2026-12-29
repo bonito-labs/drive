@@ -1,0 +1,18 @@
+E: appended name lands under a plain group line 'Absent' inserted mid-list (also ABSENT, ---, <!-- -->, quote, sentence, 【】, 二、).
+-- base --
+- Ana
+- Ben
+- Cyd
+-- ours --
+- Ana
+- Ben
+- Cyd
+- Dee
+-- theirs --
+- Ana
+
+Absent
+- Ben
+- Cyd
+-- refuse --
+One side divided a list and the other added to it.

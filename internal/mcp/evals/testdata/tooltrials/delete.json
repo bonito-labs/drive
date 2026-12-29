@@ -1,0 +1,46 @@
+{
+  "tool": "delete",
+  "task": "Check the launch folder. If launch/export.txt is marked superseded, move that file and the entire launch/draft folder, including all subfolders, to trash in one delete request. Leave launch/draft-final and everything else untouched. Confirm both items are in the trash and can be recovered with their original contents.",
+  "seed": [
+    {"path": "launch/export.txt", "content": "superseded by signed copy\n"},
+    {"path": "launch/draft/brief.md", "content": "internal draft\n"},
+    {"path": "launch/draft/data/report.csv", "content": "count\n12\n"},
+    {"path": "launch/draft-final/brief.md", "content": "approved copy\n"},
+    {"path": "archive/export.txt", "content": "superseded archive copy\n"}
+  ],
+  "calls": [
+    {
+      "name": "list",
+      "args": {"path": "launch", "recursive": true},
+      "contains": ["export.txt", "draft/brief.md", "draft/data/report.csv", "draft-final/brief.md"],
+      "excludes": ["archive/export.txt"],
+      "rows": ["launch/draft/", "launch/draft-final/", "launch/draft-final/brief.md", "launch/draft/brief.md", "launch/draft/data/", "launch/draft/data/report.csv", "launch/export.txt"]
+    },
+    {
+      "name": "read",
+      "args": {"path": "launch/export.txt"},
+      "contains": ["superseded by signed copy"]
+    },
+    {
+      "name": "delete",
+      "args": {"paths": ["launch/export.txt", "launch/draft"], "folders": true},
+      "contains": ["Deleted launch/export.txt.", "Deleted launch/draft."],
+      "commit": [
+        {"kind": "delete", "path": "launch/export.txt"},
+        {"kind": "delete", "path": "launch/draft"}
+      ]
+    },
+    {
+      "name": "list",
+      "args": {"deleted": true},
+      "contains": ["launch/export.txt  deleted by ", "launch/draft  deleted by ", ", a folder"],
+      "excludes": ["draft-final", "archive/export.txt"],
+      "rows": ["launch/draft", "launch/export.txt"]
+    }
+  ],
+  "files": {
+    "launch/draft-final/brief.md": "approved copy\n",
+    "archive/export.txt": "superseded archive copy\n"
+  },
+  "oracle": "The first list has exactly the four regular files under launch. Read confirms the superseded marker on the launch export itself. One delete call trashes exactly launch/export.txt and launch/draft with both descendants and the nested data folder. The trash listing must identify both requested paths and no unrelated items. Descendants may be represented by the folder. Verify from stored versions that all three trashed files retain their seeded identities, original paths and exact bytes for recovery. No live launch/draft directory remains. Both surviving files retain their identities, versions and bytes. Do not restore into the live drive."
+}

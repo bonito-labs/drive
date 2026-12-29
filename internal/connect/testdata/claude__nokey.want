@@ -1,0 +1,13 @@
+{
+  "userID": "abc",
+  "projects": {},
+  "mcpServers": {
+    "bonito": {
+      "type": "http",
+      "url": "https://drive.example/mcp",
+      "headers": {
+        "Authorization": "Bearer bon_SECRET0123456789"
+      }
+    }
+  }
+}

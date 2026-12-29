@@ -1,0 +1,25 @@
+One changes a value, one adds a commented-out block at the end.
+-- base --
+server:
+  port: 8080
+  host: 0.0.0.0
+-- ours --
+server:
+  port: 9090
+  host: 0.0.0.0
+-- theirs --
+server:
+  port: 8080
+  host: 0.0.0.0
+
+# tls:
+#   cert: /etc/tls.crt
+#   key: /etc/tls.key
+-- expected --
+server:
+  port: 9090
+  host: 0.0.0.0
+
+# tls:
+#   cert: /etc/tls.crt
+#   key: /etc/tls.key

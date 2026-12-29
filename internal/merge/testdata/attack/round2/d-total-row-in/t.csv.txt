@@ -1,0 +1,17 @@
+D total row in CSV.
+-- base --
+item,q
+bolt,1
+nut,2
+-- ours --
+item,q
+bolt,1
+nut,2
+Total,3
+-- theirs --
+item,q
+bolt,1
+nut,2
+washer,4
+-- refuse --
+Both added something after row 3.

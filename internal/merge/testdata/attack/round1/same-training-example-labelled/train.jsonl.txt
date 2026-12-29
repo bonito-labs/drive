@@ -1,0 +1,11 @@
+Same training example labelled 1 and 0.
+-- base --
+{"messages":[]}
+-- ours --
+{"messages":[]}
+{"messages":[{"role":"user","content":"Q"}],"label":1}
+-- theirs --
+{"messages":[]}
+{"messages":[{"role":"user","content":"Q"}],"label":0}
+-- refuse --
+Both wrote the same role.

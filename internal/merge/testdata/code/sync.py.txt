@@ -1,0 +1,26 @@
+One wraps a loop in try, the other edits inside it.
+-- base --
+def sync(items):
+    client = connect()
+    for item in items:
+        data = encode(item)
+        client.send(data)
+    client.close()
+-- ours --
+def sync(items):
+    client = connect()
+    try:
+        for item in items:
+            data = encode(item)
+            client.send(data)
+    finally:
+        client.close()
+-- theirs --
+def sync(items):
+    client = connect()
+    for item in items:
+        data = encode(item)
+        client.send(data, timeout=5)
+    client.close()
+-- refuse --
+The edited line was re-indented into a new block by the other side.

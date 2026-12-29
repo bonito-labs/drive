@@ -1,0 +1,112 @@
+{
+  "lf": {
+    "before": "order: 1187\nquoted quantity: 400\nquantity: 400\npaper: matte\nfinish: none\n",
+    "edits": [{"old": "\nquantity: 400\n", "new": "\nquantity: 1400\n"}],
+    "after": "order: 1187\nquoted quantity: 400\nquantity: 1400\npaper: matte\nfinish: none\n",
+    "expect": {"cli": 0, "mcp": "ok", "python": "ok"}
+  },
+  "crlf": {
+    "before": "order: 1187\r\nquantity: 400\r\npaper: matte\r\nfinish: none\r\n",
+    "edits": [{"old": "\nquantity: 400\n", "new": "\nquantity: 1400\nproof: required\n"}],
+    "after": "order: 1187\r\nquantity: 1400\r\nproof: required\r\npaper: matte\r\nfinish: none\r\n",
+    "expect": {"cli": 0, "mcp": "ok", "python": "ok"}
+  },
+  "no_final_newline": {
+    "before": "order: 1187\nquantity: 400\npaper: matte\nfinish: none",
+    "edits": [{"old": "\nfinish: none", "new": "\nfinish: foil"}],
+    "after": "order: 1187\nquantity: 400\npaper: matte\nfinish: foil",
+    "expect": {"cli": 0, "mcp": "ok", "python": "ok"}
+  },
+  "combining": {
+    "before": "order: 1187\nquantity: 400\nfront: Café Luna\nback: Cafe\u0301 Luna\n",
+    "edits": [{"old": "Cafe\u0301 Luna", "new": "Cafe\u0301 Luna Catering"}],
+    "after": "order: 1187\nquantity: 400\nfront: Café Luna\nback: Cafe\u0301 Luna Catering\n",
+    "expect": {"cli": 0, "mcp": "ok", "python": "ok"}
+  },
+  "emoji": {
+    "before": "order: 1187\nitem: Career Day sticker sheets\nquantity: 400\nartwork: 👩🏽‍⚕️ 👩🏻‍⚕️ 👩🏿‍🚀\n",
+    "edits": [{"old": "👩🏻‍⚕️", "new": "👩🏻‍🎨"}],
+    "after": "order: 1187\nitem: Career Day sticker sheets\nquantity: 400\nartwork: 👩🏽‍⚕️ 👩🏻‍🎨 👩🏿‍🚀\n",
+    "expect": {"cli": 0, "mcp": "ok", "python": "ok"}
+  },
+  "blanks": {
+    "before": "order: 1187\nquantity: 400\n\nitem: insert\npaper: matte\n\nfinish: none\n\nitem: cover\npaper: matte\n\n\nfinish: none\n",
+    "edits": [{"old": "paper: matte\n\n\nfinish: none\n", "new": "paper: matte\n\n\nfinish: foil\n"}],
+    "after": "order: 1187\nquantity: 400\n\nitem: insert\npaper: matte\n\nfinish: none\n\nitem: cover\npaper: matte\n\n\nfinish: foil\n",
+    "expect": {"cli": 0, "mcp": "ok", "python": "ok"}
+  },
+  "prefix": {
+    "before": "order: 1187\nquantity: 14000\npaper: matte\nfinish: foil\n",
+    "edits": [{"old": "\nquantity: 1400\n", "new": "\nquantity: 400\n"}],
+    "after": "order: 1187\nquantity: 14000\npaper: matte\nfinish: foil\n",
+    "expect": {
+      "cli": 1,
+      "mcp": "error",
+      "python": "EditNotFound",
+      "reason": "The old text was not found. Read the file again and copy the text exactly."
+    }
+  },
+  "overlap": {
+    "before": "order: 1187\nquantity: 1400\nquantity: 1400\npaper: matte\n",
+    "edits": [{"old": "\nquantity: 1400\n", "new": "\nquantity: 400\n"}],
+    "after": "order: 1187\nquantity: 1400\nquantity: 1400\npaper: matte\n",
+    "expect": {
+      "cli": 1,
+      "mcp": "error",
+      "python": "EditAmbiguous",
+      "reason": "The old text occurs 2 times (lines 1, 2). Some matches overlap. Include more of the text around the one you mean."
+    },
+    "retry_all": "order: 1187\nquantity: 400\nquantity: 1400\npaper: matte\n"
+  },
+  "conflict": {
+    "before": "order: 1187\nquantity: 400\npaper: matte\nfinish: none\n",
+    "concurrent": "order: 1187\nquantity: 1400\npaper: matte\nfinish: none\n",
+    "edits": [
+      {"old": "\nfinish: none\n", "new": "\nfinish: foil\n"},
+      {"old": "\nquantity: 400\n", "new": "\nquantity: 900\n"}
+    ],
+    "after": "order: 1187\nquantity: 1400\npaper: matte\nfinish: none\n",
+    "expect": {
+      "cli": 1,
+      "mcp": "error",
+      "python": "EditNotFound",
+      "reason": {
+        "cli": "(edit 2 of this file): The old text was not found.",
+        "mcp": "Its old text is gone. Nothing was written",
+        "python": "The old text was not found."
+      }
+    }
+  },
+  "moved": {
+    "before": "order: 1187\nquantity: 400\npaper: matte\nfinish: none\n",
+    "move": "queue.txt",
+    "edits": [{"old": "finish: none\n", "new": "finish: foil\n"}],
+    "after": {
+      "cli": "order: 1187\nquantity: 400\npaper: matte\nfinish: none\n",
+      "mcp": "order: 1187\nquantity: 400\npaper: matte\nfinish: none\n",
+      "python": "order: 1187\nquantity: 400\npaper: matte\nfinish: foil\n"
+    },
+    "expect": {
+      "cli": 4,
+      "mcp": "error",
+      "python": "ok",
+      "reason": {"cli": "That file is now at queue.txt.", "mcp": "It is now at queue.txt, rev"}
+    }
+  },
+  "adjacent": {
+    "before": "order: 1187\nquantity: 400\npaper: matte\nfinish: none\n",
+    "edits": [
+      {"old": "\npaper: matte\n", "new": "\npaper: satin\n"},
+      {"old": "\npaper: satin\nfinish: none\n", "new": "\npaper: satin\nfinish: foil\n"}
+    ],
+    "after": "order: 1187\nquantity: 400\npaper: satin\nfinish: foil\n",
+    "expect": {"cli": 0, "mcp": "ok", "python": "ok"}
+  },
+  "replay": {
+    "before": "order: 1187\nquantity: 400\npaper: matte\nfinish: none\n",
+    "edits": [{"old": "\nquantity: 400\n", "new": "\nquantity: 1400\n"}],
+    "after": "order: 1187\nquantity: 1400\npaper: matte\nfinish: none\n",
+    "expect": {"cli": 0, "mcp": "ok", "python": "ok"},
+    "replay": {"cli": 1, "mcp": "error", "python": "ok", "reason": "The old text was not found."}
+  }
+}

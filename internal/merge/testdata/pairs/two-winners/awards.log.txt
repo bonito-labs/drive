@@ -1,0 +1,11 @@
+Two writers each gave away the one apron.
+-- base --
+2026-10-04 15:00:00 Draw opened
+-- ours --
+2026-10-04 15:00:00 Draw opened
+2026-10-04 15:02:00 Iris won the apron
+-- theirs --
+2026-10-04 15:00:00 Draw opened
+2026-10-04 15:03:00 Jo won the apron
+-- refuse --
+There is one apron.

@@ -1,0 +1,20 @@
+D total row added by one side, row added by other: Total 3 above a 4 (also E).
+-- base --
+| item | q |
+|---|---|
+| bolt | 1 |
+| nut | 2 |
+-- ours --
+| item | q |
+|---|---|
+| bolt | 1 |
+| nut | 2 |
+| **Total** | **3** |
+-- theirs --
+| item | q |
+|---|---|
+| bolt | 1 |
+| nut | 2 |
+| washer | 4 |
+-- refuse --
+Both added something after line 4.

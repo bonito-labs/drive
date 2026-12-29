@@ -1,0 +1,15 @@
+A column deleted by one and filled by the other.
+-- base --
+id,name,phone
+1,Ann,
+2,Bo,
+-- ours --
+id,name
+1,Ann
+2,Bo
+-- theirs --
+id,name,phone
+1,Ann,
+2,Bo,555-0101
+-- refuse --
+The phone number would be lost.

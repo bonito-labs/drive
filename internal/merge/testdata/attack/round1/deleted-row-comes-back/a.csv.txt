@@ -1,0 +1,14 @@
+Deleted row comes back (csv).
+-- base --
+id,name,qty
+1,apple,5
+2,pear,7
+-- ours --
+id,name,qty
+2,pear,7
+1,apple,6
+-- theirs --
+id,name,qty
+2,pear,7
+-- refuse --
+One side deleted or changed text that the other moved.

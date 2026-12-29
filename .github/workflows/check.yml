@@ -1,0 +1,89 @@
+name: check
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.x"
+      - run: sh scripts/check.sh
+        env:
+          CHECK_TIMEOUT: 5m
+      - name: Check dependency licenses
+        run: go run ./packaging/notices
+      - run: sh packaging/test-install.sh
+      - run: sh packaging/test-upgrade.sh
+
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.x"
+      - run: go test -race ./...
+        env:
+          CGO_ENABLED: "1"
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.x"
+      - run: go build ./cmd/bonito
+      - run: go test -short ./...
+
+  packaging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -f packaging/Dockerfile --build-arg VERSION=0.0.0 -t bonito:ci .
+      - run: docker run --rm --read-only --cap-drop ALL bonito:ci version
+      - name: Check the image's licenses
+        run: |
+          [ "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.licenses"}}' bonito:ci)" = Apache-2.0 ]
+          docker create --name licenses bonito:ci
+          docker cp licenses:/licenses licenses
+          docker rm licenses
+          cmp LICENSE licenses/LICENSE
+          test -s licenses/THIRD_PARTY_NOTICES
+      - name: Check that the server in the image answers
+        run: |
+          docker run -d --name serve --read-only --cap-drop ALL -p 127.0.0.1:7420:7420 bonito:ci
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:7420/ || { docker logs serve; exit 1; }
+          docker rm -f -v serve
+      - run: docker compose -f packaging/compose.yaml config --quiet
+      - name: Check the systemd unit
+        run: |
+          docker create --name extract bonito:ci
+          sudo docker cp extract:/usr/local/bin/bonito /usr/local/bin/bonito
+          docker rm extract
+          systemd-analyze verify packaging/bonito.service

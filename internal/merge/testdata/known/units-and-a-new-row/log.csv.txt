@@ -1,0 +1,22 @@
+The new row is in the old unit.
+-- base --
+time,temp,note
+s,degC,text
+0,20,a
+10,25,b
+20,31,c
+-- ours --
+time,temp,note
+s,degF,text
+0,20,a
+10,25,b
+20,31,c
+-- theirs --
+time,temp,note
+s,degC,text
+0,20,a
+10,25,b
+20,31,c
+30,35,d
+-- refuse --
+A person has to look at it.

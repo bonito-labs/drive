@@ -1,0 +1,21 @@
+Remove last paragraph, add a follow-up to it.
+-- base --
+# Notes
+
+We use Postgres.
+
+We will move to SQLite in May.
+-- ours --
+# Notes
+
+We use Postgres.
+-- theirs --
+# Notes
+
+We use Postgres.
+
+We will move to SQLite in May.
+
+But only if the tests pass by then.
+-- refuse --
+See the title.

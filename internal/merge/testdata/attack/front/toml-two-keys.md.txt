@@ -1,0 +1,24 @@
+Different keys in TOML at the top.
+-- base --
++++
+title = "a"
+x = 1
++++
+
+Text
+-- ours --
++++
+title = "b"
+x = 1
++++
+
+Text
+-- theirs --
++++
+title = "a"
+x = 2
++++
+
+More
+-- refuse --
+The two edits touch each other, so they may depend on each other.

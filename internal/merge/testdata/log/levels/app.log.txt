@@ -1,0 +1,13 @@
+Extra: The words after the time are levels, not zones.
+-- base --
+2026-12-26 09:00:00 INFO worker started
+-- ours --
+2026-12-26 09:00:00 INFO worker started
+2026-12-26 10:30:00 INFO worker stopped
+-- theirs --
+2026-12-26 09:00:00 INFO worker started
+2026-12-26 10:00:00 ERROR no answer from the mail server
+-- expected --
+2026-12-26 09:00:00 INFO worker started
+2026-12-26 10:00:00 ERROR no answer from the mail server
+2026-12-26 10:30:00 INFO worker stopped

@@ -1,0 +1,24 @@
+Unit glued to number: total 1700 but rows add to 1800.
+-- base --
+rent 1000EUR
+food 200EUR
+fun 100EUR
+car 300EUR
+
+total 1600EUR
+-- ours --
+rent 1100EUR
+food 200EUR
+fun 100EUR
+car 300EUR
+
+total 1700EUR
+-- theirs --
+rent 1000EUR
+food 200EUR
+fun 100EUR
+car 400EUR
+
+total 1700EUR
+-- refuse --
+Both changed the number on line 6 in the same way.

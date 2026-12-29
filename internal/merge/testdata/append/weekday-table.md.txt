@@ -1,0 +1,19 @@
+-- base --
+| Day | On call |
+|---|---|
+| Monday | Ana |
+| Tuesday | Bo |
+-- ours --
+| Day | On call |
+|---|---|
+| Monday | Ana |
+| Tuesday | Bo |
+| Friday | Chen |
+-- theirs --
+| Day | On call |
+|---|---|
+| Monday | Ana |
+| Tuesday | Bo |
+| Wednesday | Dee |
+-- refuse --
+Neither save order nor spelling orders these entries.

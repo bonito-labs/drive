@@ -1,0 +1,19 @@
+Total line in a list.
+-- base --
+- rent 100
+- food 50
+
+Total: 150
+-- ours --
+- rent 100
+- food 50
+- gym 20
+
+Total: 170
+-- theirs --
+- rent 100
+- food 60
+
+Total: 150
+-- refuse --
+See the title.

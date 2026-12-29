@@ -1,0 +1,35 @@
+The title of the whole document is no reason to refuse.
+-- base --
+# Plan
+
+We ship.
+
+## Work
+
+- docs
+-- ours --
+# Launch plan
+
+We ship.
+
+## Work
+
+- docs
+-- theirs --
+# Plan
+
+We ship.
+
+## Work
+
+- docs
+- site
+-- expected --
+# Launch plan
+
+We ship.
+
+## Work
+
+- docs
+- site

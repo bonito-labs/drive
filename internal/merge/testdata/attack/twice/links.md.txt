@@ -1,0 +1,29 @@
+Both give the same link another address.
+-- base --
+# A
+
+See [docs].
+
+[a]: x
+[b]: y
+[c]: z
+-- ours --
+# A
+
+See [docs].
+
+[docs]: one
+[a]: x
+[b]: y
+[c]: z
+-- theirs --
+# A
+
+See [docs].
+
+[a]: x
+[b]: y
+[c]: z
+[docs]: two
+-- refuse --
+Only the first would count.

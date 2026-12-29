@@ -1,0 +1,19 @@
+Two CREATE TABLE audit.
+-- base --
+CREATE TABLE t0 (id int);
+
+CREATE TABLE t1 (id int);
+-- ours --
+CREATE TABLE audit (id int);
+
+CREATE TABLE t0 (id int);
+
+CREATE TABLE t1 (id int);
+-- theirs --
+CREATE TABLE t0 (id int);
+
+CREATE TABLE t1 (id int);
+
+CREATE TABLE audit (id bigint);
+-- refuse --
+Both added "table audit".

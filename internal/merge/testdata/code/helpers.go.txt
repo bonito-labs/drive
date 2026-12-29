@@ -1,0 +1,59 @@
+Both append a different function at the end.
+-- base --
+package util
+
+import "strings"
+
+func Lower(s string) string {
+	return strings.ToLower(s)
+}
+
+func Upper(s string) string {
+	return strings.ToUpper(s)
+}
+
+func Trim(s string) string {
+	return strings.TrimSpace(s)
+}
+-- ours --
+package util
+
+import "strings"
+
+func Lower(s string) string {
+	return strings.ToLower(s)
+}
+
+func Upper(s string) string {
+	return strings.ToUpper(s)
+}
+
+func Trim(s string) string {
+	return strings.TrimSpace(s)
+}
+
+func Title(s string) string {
+	return strings.Title(s)
+}
+-- theirs --
+package util
+
+import "strings"
+
+func Lower(s string) string {
+	return strings.ToLower(s)
+}
+
+func Upper(s string) string {
+	return strings.ToUpper(s)
+}
+
+func Trim(s string) string {
+	return strings.TrimSpace(s)
+}
+
+func Fields(s string) []string {
+	return strings.Fields(s)
+}
+-- refuse --
+Both inserted code at the same spot and the order is not known.

@@ -1,0 +1,21 @@
+One reorders the people, the other changes a role.
+-- base --
+[
+  {"id": "u3", "name": "Cy", "role": "dev"},
+  {"id": "u1", "name": "Ann", "role": "dev"},
+  {"id": "u2", "name": "Bo", "role": "pm"}
+]
+-- ours --
+[
+  {"id": "u1", "name": "Ann", "role": "dev"},
+  {"id": "u2", "name": "Bo", "role": "pm"},
+  {"id": "u3", "name": "Cy", "role": "dev"}
+]
+-- theirs --
+[
+  {"id": "u3", "name": "Cy", "role": "dev"},
+  {"id": "u1", "name": "Ann", "role": "dev"},
+  {"id": "u2", "name": "Bo", "role": "lead"}
+]
+-- refuse --
+Both changed [3].role.

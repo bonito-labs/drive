@@ -1,0 +1,24 @@
+CJK totals: both write same new total, true total 1800.
+-- base --
+房租1000元
+伙食200元
+娱乐100元
+交通300元
+
+合计1600元
+-- ours --
+房租1100元
+伙食200元
+娱乐100元
+交通300元
+
+合计1700元
+-- theirs --
+房租1000元
+伙食200元
+娱乐100元
+交通400元
+
+合计1700元
+-- refuse --
+Both changed the number on line 6 in the same way.

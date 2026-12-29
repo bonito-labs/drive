@@ -1,0 +1,14 @@
+C same id by case.
+-- base --
+id,name
+1,Ann
+-- ours --
+id,name
+1,Ann
+a3,Cat
+-- theirs --
+id,name
+1,Ann
+A3,Dan
+-- refuse --
+Both added something after row 2.

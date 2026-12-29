@@ -1,0 +1,17 @@
+-- base --
+id, name ,note
+1,"Ann",  spaced  
+2,Bo,""
+3,Cy,x
+-- ours --
+id, name ,note
+1,"Ann",  spaced  
+2,Bo,""
+3,Cy,y
+-- theirs --
+id, name ,note
+1,"Ann",  spaced  
+2,Bob,""
+3,Cy,x
+-- refuse --
+Both changed rows at one place, as git refuses.

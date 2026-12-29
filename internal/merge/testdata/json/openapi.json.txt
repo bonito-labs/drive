@@ -1,0 +1,77 @@
+One adds a path, the other a property.
+-- base --
+{
+  "openapi": "3.0.3",
+  "paths": {
+    "/users": {"get": {"summary": "List users"}}
+  },
+  "components": {
+    "schemas": {
+      "User": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {"type": "string"}
+        }
+      }
+    }
+  }
+}
+-- ours --
+{
+  "openapi": "3.0.3",
+  "paths": {
+    "/users": {"get": {"summary": "List users"}},
+    "/teams": {"get": {"summary": "List teams"}}
+  },
+  "components": {
+    "schemas": {
+      "User": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {"type": "string"}
+        }
+      }
+    }
+  }
+}
+-- theirs --
+{
+  "openapi": "3.0.3",
+  "paths": {
+    "/users": {"get": {"summary": "List users"}}
+  },
+  "components": {
+    "schemas": {
+      "User": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {"type": "string"},
+          "email": {"type": "string"}
+        }
+      }
+    }
+  }
+}
+-- expected --
+{
+  "openapi": "3.0.3",
+  "paths": {
+    "/users": {"get": {"summary": "List users"}},
+    "/teams": {"get": {"summary": "List teams"}}
+  },
+  "components": {
+    "schemas": {
+      "User": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {"type": "string"},
+          "email": {"type": "string"}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,31 @@
+-- base --
+{
+  "jest": {
+    "moduleNameMapper": {
+      "^@app/(.*)$": "<rootDir>/app/$1",
+      "^@lib/(.*)$": "<rootDir>/lib/$1"
+    }
+  }
+}
+-- ours --
+{
+  "jest": {
+    "moduleNameMapper": {
+      "^@app/(.*)$": "<rootDir>/app/$1",
+      "^@lib/(.*)$": "<rootDir>/lib/$1",
+      "^@(.*)$": "<rootDir>/vendor/$1"
+    }
+  }
+}
+-- theirs --
+{
+  "jest": {
+    "moduleNameMapper": {
+      "^@app/(.*)$": "<rootDir>/app/$1",
+      "^@lib/(.*)$": "<rootDir>/lib/$1",
+      "^@web/(.*)$": "<rootDir>/web/$1"
+    }
+  }
+}
+-- refuse --
+A catch-all pattern would shadow a more specific rule.

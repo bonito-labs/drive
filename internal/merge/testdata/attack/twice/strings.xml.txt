@@ -1,0 +1,23 @@
+Both add a text with the same name.
+-- base --
+<resources>
+<string name="a">A</string>
+<string name="b">B</string>
+<string name="c">C</string>
+</resources>
+-- ours --
+<resources>
+<string name="ok">OK</string>
+<string name="a">A</string>
+<string name="b">B</string>
+<string name="c">C</string>
+</resources>
+-- theirs --
+<resources>
+<string name="a">A</string>
+<string name="b">B</string>
+<string name="c">C</string>
+<string name="ok">Fine</string>
+</resources>
+-- refuse --
+A name stands for one text.

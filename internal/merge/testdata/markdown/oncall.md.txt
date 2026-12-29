@@ -1,0 +1,27 @@
+Same row, different cells.
+-- base --
+# Services
+
+| Service | Owner | Status |
+| ------- | ----- | ------ |
+| api     | Ann   | green  |
+| worker  | Bo    | green  |
+| cron    | Cy    | green  |
+-- ours --
+# Services
+
+| Service | Owner | Status |
+| ------- | ----- | ------ |
+| api     | Ann   | green  |
+| worker  | Bo    | amber  |
+| cron    | Cy    | green  |
+-- theirs --
+# Services
+
+| Service | Owner | Status |
+| ------- | ----- | ------ |
+| api     | Ann   | green  |
+| worker  | Dee   | green  |
+| cron    | Cy    | green  |
+-- refuse --
+Both changed line 6.

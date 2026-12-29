@@ -1,0 +1,20 @@
+Bullets as ordered steps.
+-- base --
+Do this in order:
+
+- Clone
+- Test
+-- ours --
+Do this in order:
+
+- Clone
+- Install
+- Test
+-- theirs --
+Do this in order:
+
+- Clone
+- Build
+- Test
+-- refuse --
+See the title.

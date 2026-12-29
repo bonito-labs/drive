@@ -1,0 +1,93 @@
+One changes the code, the other runs the old code.
+-- base --
+{
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "id": "intro",
+   "metadata": {},
+   "source": ["# Sales"]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "load",
+   "metadata": {},
+   "outputs": [],
+   "source": ["df = read('a.csv')"]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "sum",
+   "metadata": {},
+   "outputs": [],
+   "source": ["df.total.sum()"]
+  }
+ ],
+ "metadata": {},
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
+-- ours --
+{
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "id": "intro",
+   "metadata": {},
+   "source": ["# Sales"]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "load",
+   "metadata": {},
+   "outputs": [],
+   "source": ["df = read('a.csv')"]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "sum",
+   "metadata": {},
+   "outputs": [],
+   "source": ["df.total.mean()"]
+  }
+ ],
+ "metadata": {},
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
+-- theirs --
+{
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "id": "intro",
+   "metadata": {},
+   "source": ["# Sales"]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "load",
+   "metadata": {},
+   "outputs": [],
+   "source": ["df = read('a.csv')"]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 2,
+   "id": "sum",
+   "metadata": {},
+   "outputs": [{"data": {"text/plain": ["42"]}, "execution_count": 2, "metadata": {}, "output_type": "execute_result"}],
+   "source": ["df.total.sum()"]
+  }
+ ],
+ "metadata": {},
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
+-- refuse --
+The output 42 would sit under code that never produced it.

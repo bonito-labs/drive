@@ -1,0 +1,29 @@
+One package may be asked for with several extras.
+-- base --
+bot[audio]
+bot[google]
+bot[image]
+bot[sound]
+bot[video]
+-- ours --
+bot[audio]
+bot[google]
+bot[groq]
+bot[image]
+bot[sound]
+bot[video]
+-- theirs --
+bot[audio]
+bot[google]
+bot[image]
+bot[sound]
+bot[speech]
+bot[video]
+-- expected --
+bot[audio]
+bot[google]
+bot[groq]
+bot[image]
+bot[sound]
+bot[speech]
+bot[video]

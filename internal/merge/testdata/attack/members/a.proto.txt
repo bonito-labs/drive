@@ -1,0 +1,20 @@
+Both sides add a field of one number.
+-- base --
+message M {
+  string a = 1;
+  string b = 2;
+}
+-- ours --
+message M {
+  string a = 1;
+  string c = 3;
+  string b = 2;
+}
+-- theirs --
+message M {
+  string a = 1;
+  string b = 2;
+  int32 d = 3;
+}
+-- refuse --
+It would be there twice.

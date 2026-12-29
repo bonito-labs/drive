@@ -1,0 +1,18 @@
+{
+  "numStartups": 12345678901234567890,
+  "cost": 1.50e+10,
+  "projects": {
+    "/Users/sam/work": {"mcpServers": {}, "history": ["a \u00e9 \"quoted\" line", "}{,"]}
+  },
+  "mcpServers": {
+    "weather": {"type": "stdio", "command": "weather-mcp", "args": [], "env": {}},
+    "bonito": {
+      "type": "http",
+      "url": "https://drive.example/mcp",
+      "headers": {
+        "Authorization": "Bearer bon_SECRET0123456789"
+      }
+    }
+  },
+  "tipsHistory": {}
+}

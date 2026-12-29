@@ -1,0 +1,48 @@
+# Put bonito in /usr/local/bin, copy this file to /etc/systemd/system/, then:
+#   systemctl daemon-reload && systemctl enable --now bonito
+# The first start makes the owner, whose sign-in only root and the server can
+# read. To make a token for someone or something else:
+#   sudo env HOME=/var/lib/bonito bonito token create --kind agent --label NAME
+[Unit]
+Description=Bonito Drive server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/bonito serve --data /var/lib/bonito --listen 127.0.0.1:7420
+Restart=on-failure
+RestartSec=2
+
+DynamicUser=yes
+StateDirectory=bonito
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/bonito
+UMask=0077
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

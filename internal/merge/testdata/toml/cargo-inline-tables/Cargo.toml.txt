@@ -1,0 +1,42 @@
+Neighbouring inline tables are edited.
+-- base --
+[package]
+name = "relay"
+version = "0.3.0" # released
+edition = "2021"
+
+[dependencies]
+# Async runtime.
+tokio = { version = "1.38", features = ["rt"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+insta = "1"
+-- ours --
+[package]
+name = "relay"
+version = "0.3.0" # released
+edition = "2021"
+
+[dependencies]
+# Async runtime.
+tokio = { version = "1.38", features = ["rt", "macros"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+insta = "1"
+-- theirs --
+[package]
+name = "relay"
+version = "0.3.0" # released
+edition = "2021"
+
+[dependencies]
+# Async runtime.
+tokio = { version = "1.38", features = ["rt"] }
+serde = { version = "1.0.200", features = ["derive"] }
+
+[dev-dependencies]
+insta = "1"
+-- refuse --
+Both changed something in dependencies.

@@ -1,0 +1,37 @@
+C: two workflow steps with id cache; GitHub rejects the workflow.
+-- base --
+on: push
+jobs:
+  b:
+    runs-on: ubuntu-latest
+    steps:
+      - run: e1
+      - run: e2
+      - run: e3
+      - run: e4
+-- ours --
+on: push
+jobs:
+  b:
+    runs-on: ubuntu-latest
+    steps:
+      - run: e1
+      - id: cache
+        run: a
+      - run: e2
+      - run: e3
+      - run: e4
+-- theirs --
+on: push
+jobs:
+  b:
+    runs-on: ubuntu-latest
+    steps:
+      - run: e1
+      - run: e2
+      - run: e3
+      - id: cache
+        run: b
+      - run: e4
+-- refuse --
+Both wrote the same id.

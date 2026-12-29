@@ -1,0 +1,33 @@
+One drops a tag, one adds a tag.
+-- base --
+name: pdf-tools
+description: Work with PDF files.
+tags:
+- documents
+- legacy
+- extraction
+enabled: true
+-- ours --
+name: pdf-tools
+description: Work with PDF files.
+tags:
+- documents
+- extraction
+enabled: true
+-- theirs --
+name: pdf-tools
+description: Work with PDF files.
+tags:
+- documents
+- legacy
+- extraction
+- ocr
+enabled: true
+-- expected --
+name: pdf-tools
+description: Work with PDF files.
+tags:
+- documents
+- extraction
+- ocr
+enabled: true

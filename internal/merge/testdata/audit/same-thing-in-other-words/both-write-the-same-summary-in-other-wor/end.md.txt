@@ -1,0 +1,23 @@
+Both write the same summary in other words.
+-- base --
+# Log
+
+a
+-- ours --
+# Log
+
+a
+
+## Summary
+
+We shipped on Friday.
+-- theirs --
+# Log
+
+a
+
+## Summary
+
+The release went out on Friday.
+-- refuse --
+See the title.

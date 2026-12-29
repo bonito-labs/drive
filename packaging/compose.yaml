@@ -1,0 +1,28 @@
+# docker compose -f packaging/compose.yaml up -d --build
+# The first start makes the owner, signed in inside the container only. To make
+# a token for someone or something else:
+#   docker compose -f packaging/compose.yaml exec bonito bonito token create --kind agent --label NAME
+name: bonito
+
+services:
+  bonito:
+    build:
+      context: ..
+      dockerfile: packaging/Dockerfile
+    image: bonito:local
+    restart: unless-stopped
+    ports:
+      # Only this computer. To share on your network, put a TLS proxy in front.
+      - "127.0.0.1:7420:7420"
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:

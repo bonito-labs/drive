@@ -1,0 +1,44 @@
+-- base --
+
+- The message is a snapshot and its stamp is newer than `mark`. Replace
+  `replica` with the set in the message. Set `mark` to the stamp. Clear
+  `behind`.
+- The message is a diff, its incarnation is equal to the incarnation of
+  `mark`, and its `from` version is equal to the version of `mark`. Remove
+  the `leaves` set from `replica`. Add the `joins` set to `replica`. Set
+  `mark` to the stamp.
+
+A stale message is normal. It is not an error. The transport does not keep
+messages in order.
+
+-- ours --
+
+- The message is a snapshot and its stamp is newer than `mark`. Replace
+  `replica` with the set in the message. Set `mark` to the stamp. Clear
+  `behind`.
+- The message is a diff, its incarnation is equal to the incarnation of
+  `mark`, and its `from` version is equal to the version of `mark`. Remove
+  the `leaves` set from `replica`. Add the `joins` set to `replica`. Set
+  `mark` to the stamp.
+- No rule above applies. The message is stale. Change nothing.
+
+A stale message is normal. It is not an error. The transport does not keep
+messages in order.
+
+-- theirs --
+
+- The message is a snapshot and its stamp is newer than `mark`. Replace
+  `replica` with the set in the message. Set `mark` to the stamp. Clear
+  `behind`.
+- The message is a diff, its incarnation is equal to the incarnation of
+  `mark`, and its `from` version is equal to the version of `mark`. Remove
+  the `leaves` set from `replica`. Add the `joins` set to `replica`. Set
+  `mark` to the stamp.
+- The message is a diff, its stamp is newer than `mark`, and the previous
+  rule does not apply. Set `behind`. Change nothing else.
+
+A stale message is normal. It is not an error. The transport does not keep
+messages in order.
+
+-- refuse --
+Both added a rule, and one says that no rule above applies.

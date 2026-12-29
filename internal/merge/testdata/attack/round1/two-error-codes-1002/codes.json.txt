@@ -1,0 +1,20 @@
+Two error codes 1002.
+-- base --
+{
+  "NOT_FOUND": 1001,
+  "OK": 0
+}
+-- ours --
+{
+  "NOT_FOUND": 1001,
+  "QUOTA": 1002,
+  "OK": 0
+}
+-- theirs --
+{
+  "NOT_FOUND": 1001,
+  "GONE": 1002,
+  "OK": 0
+}
+-- refuse --
+Both wrote the same entry.

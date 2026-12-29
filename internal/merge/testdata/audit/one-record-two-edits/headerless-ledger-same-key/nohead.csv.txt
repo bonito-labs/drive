@@ -1,0 +1,12 @@
+Headerless ledger same key.
+-- base --
+2025-01-01,coffee,3
+2025-01-02,tea,2
+-- ours --
+2025-01-01,coffee,4
+2025-01-02,tea,2
+-- theirs --
+2025-01-01,lunch,3
+2025-01-02,tea,2
+-- refuse --
+See the title.

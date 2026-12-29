@@ -1,0 +1,24 @@
+One renames a block, the other edits inside it.
+-- base --
+database:
+  host: db.internal
+  port: 5432
+  pool: 10
+cache:
+  ttl: 60
+-- ours --
+postgres:
+  host: db.internal
+  port: 5432
+  pool: 10
+cache:
+  ttl: 60
+-- theirs --
+database:
+  host: db.internal
+  port: 5432
+  pool: 40
+cache:
+  ttl: 60
+-- refuse --
+The edited block was renamed by the other side.

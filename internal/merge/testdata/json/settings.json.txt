@@ -1,0 +1,21 @@
+Both save, so both stamp the time.
+-- base --
+{
+  "theme": "light",
+  "updated_at": "2026-12-01T10:00:00Z",
+  "page_size": 20
+}
+-- ours --
+{
+  "theme": "dark",
+  "updated_at": "2026-12-03T09:00:00Z",
+  "page_size": 20
+}
+-- theirs --
+{
+  "theme": "light",
+  "updated_at": "2026-12-02T18:30:00Z",
+  "page_size": 50
+}
+-- refuse --
+Both changed updated_at.

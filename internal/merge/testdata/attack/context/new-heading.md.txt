@@ -1,0 +1,28 @@
+One puts a heading into the list that the other adds to.
+-- base --
+## To do
+
+- buy paint
+- call Sam
+- file taxes
+- book flights
+-- ours --
+## To do
+
+- buy paint
+
+## Done
+
+- call Sam
+- file taxes
+- book flights
+-- theirs --
+## To do
+
+- buy paint
+- call Sam
+- file taxes
+- book flights
+- renew passport
+-- refuse --
+The new task would be under Done.

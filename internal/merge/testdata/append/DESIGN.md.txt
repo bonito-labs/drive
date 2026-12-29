@@ -1,0 +1,27 @@
+One writer adds a default rule and another adds a rule with a continuation.
+-- base --
+## Receiving updates
+
+- If this is the next event, apply it
+  and advance the counter.
+
+Ignore duplicate deliveries.
+-- ours --
+## Receiving updates
+
+- If this is the next event, apply it
+  and advance the counter.
+- If no rule above matches, do nothing.
+
+Ignore duplicate deliveries.
+-- theirs --
+## Receiving updates
+
+- If this is the next event, apply it
+  and advance the counter.
+- If the previous rule did not match and an event is missing,
+  request a fresh copy.
+
+Ignore duplicate deliveries.
+-- refuse --
+The default must follow the other rules.

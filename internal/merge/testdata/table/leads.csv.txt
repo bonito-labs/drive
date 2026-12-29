@@ -1,0 +1,17 @@
+Deleted by one, edited by the other.
+-- base --
+id,name,email,plan
+1,Acme,ops@acme.test,free
+2,Birch,hi@birch.test,pro
+3,Cobalt,it@cobalt.test,pro
+-- ours --
+id,name,email,plan
+1,Acme,ops@acme.test,free
+3,Cobalt,it@cobalt.test,pro
+-- theirs --
+id,name,email,plan
+1,Acme,ops@acme.test,free
+2,Birch,sales@birch.test,pro
+3,Cobalt,it@cobalt.test,pro
+-- refuse --
+One removed Birch, the other updated it.

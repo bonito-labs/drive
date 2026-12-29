@@ -1,0 +1,24 @@
+Both changed a row of a table with a total, and neither wrote the new total.
+-- base --
+id,item,eur
+1,a,1
+2,b,2
+3,c,3
+4,d,4
+,Total,10
+-- ours --
+id,item,eur
+1,a,2
+2,b,2
+3,c,3
+4,d,4
+,Total,10
+-- theirs --
+id,item,eur
+1,a,1
+2,b,2
+3,c,3
+4,d,5
+,Total,10
+-- refuse --
+One side changed a total or a count and the other changed what is counted.

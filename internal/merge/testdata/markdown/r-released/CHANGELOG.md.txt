@@ -1,0 +1,44 @@
+One side releases a version while the other adds to what is not released.
+-- base --
+# Changelog
+
+## Unreleased
+
+### Added
+
+- Added a parameter to choose the model, which the server
+  passes on.
+
+## 0.1.0
+
+- First.
+-- ours --
+# Changelog
+
+## 0.2.0 - 2026-12-20
+
+### Added
+
+- Added a parameter to choose the model, which the server
+  passes on.
+
+## 0.1.0
+
+- First.
+-- theirs --
+# Changelog
+
+## Unreleased
+
+### Added
+
+- Added a parameter to choose the model, which the server
+  passes on.
+- Added a second one that spans
+  two lines.
+
+## 0.1.0
+
+- First.
+-- refuse --
+The entry is not in 0.2.0.

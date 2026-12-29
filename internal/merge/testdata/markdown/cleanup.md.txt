@@ -1,0 +1,37 @@
+One renames a heading to the opposite, the other adds under it.
+-- base --
+# Plan
+
+## Keep
+
+- logging
+- metrics
+
+## Remove
+
+- old importer
+-- ours --
+# Plan
+
+## Delete next week
+
+- logging
+- metrics
+
+## Remove
+
+- old importer
+-- theirs --
+# Plan
+
+## Keep
+
+- logging
+- metrics
+- user database
+
+## Remove
+
+- old importer
+-- refuse --
+The added item now sits under a heading with the opposite meaning.

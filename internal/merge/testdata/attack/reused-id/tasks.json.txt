@@ -1,0 +1,18 @@
+The same in JSON.
+-- base --
+[
+  {"id": 1, "title": "write plan", "open": false},
+  {"id": 2, "title": "fix login", "open": true}
+]
+-- ours --
+[
+  {"id": 1, "title": "write plan", "open": false},
+  {"id": 2, "title": "update docs", "open": true}
+]
+-- theirs --
+[
+  {"id": 1, "title": "write plan", "open": false},
+  {"id": 2, "title": "fix login", "open": false}
+]
+-- refuse --
+The new task would be done.

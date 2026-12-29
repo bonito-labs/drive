@@ -1,0 +1,14 @@
+D running balance: both sides computed from 1000; result ends 950, true balance 850.
+-- base --
+date,desc,balance
+2024-01-01,open,1000
+-- ours --
+date,desc,balance
+2024-01-01,open,1000
+2024-02-01,rent -100,900
+-- theirs --
+date,desc,balance
+2024-01-01,open,1000
+2024-02-02,power -50,950
+-- refuse --
+Both added something after row 2.

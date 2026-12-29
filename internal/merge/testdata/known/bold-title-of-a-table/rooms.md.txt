@@ -1,0 +1,31 @@
+A bold line is a title only right above its list.
+-- base --
+**Free rooms**
+
+As of May.
+
+| Room | Floor |
+|---|---|
+| Red | 1 |
+| Blue | 2 |
+-- ours --
+**Closed rooms**
+
+As of May.
+
+| Room | Floor |
+|---|---|
+| Red | 1 |
+| Blue | 2 |
+-- theirs --
+**Free rooms**
+
+As of May.
+
+| Room | Floor |
+|---|---|
+| Red | 1 |
+| Blue | 2 |
+| Grey | 4 |
+-- refuse --
+A person has to look at it.

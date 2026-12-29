@@ -1,0 +1,23 @@
+Last seat: both book it and write Full; two people on one seat.
+-- base --
+1 seat left.
+
+- ann
+- bob
+- cat
+-- ours --
+Full.
+
+- ann
+- dee
+- bob
+- cat
+-- theirs --
+Full.
+
+- ann
+- bob
+- cat
+- eve
+-- refuse --
+Both changed line 1 in the same way, and each added something else.

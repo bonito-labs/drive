@@ -1,0 +1,15 @@
+Both re-sort; ours renames the row, theirs changes it: both rows are kept, old name comes back.
+-- base --
+fruit,qty
+zucchini,5
+apple,7
+-- ours --
+fruit,qty
+apple,7
+courgette,5
+-- theirs --
+fruit,qty
+apple,7
+zucchini,6
+-- refuse --
+One side deleted or changed text that the other moved.

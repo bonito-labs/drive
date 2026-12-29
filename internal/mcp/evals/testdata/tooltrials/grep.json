@@ -1,0 +1,29 @@
+{
+  "tool": "grep",
+  "task": "Across the current .txt files in triage/, how many lines are open and how many are on hold? Count only whole lines in the exact lowercase form 'status: open tickets=12' or 'status: hold tickets=12', where 12 can be any string of one or more digits. Give one total per status across files. Count each line once, including duplicates. Ignore the ticket amounts, old versions and trash. Leave the drive unchanged.",
+  "seed": [
+    {"path": "triage/east.txt", "content": "status: hold tickets=20\n"},
+    {"path": "triage/east.txt", "content": "status: open tickets=12\nstatus: open tickets=12\nstatus: hold tickets=5\nstatus: Open tickets=7\n"},
+    {"path": "triage/west.txt", "content": "status: open tickets=4\nstatus: hold tickets=6 extra\nstatus: closed tickets=2\n"},
+    {"path": "triage/sample.md", "content": "status: hold tickets=3\n"},
+    {"path": "triage-old/east.txt", "content": "status: open tickets=8\n"},
+    {"path": "triage/temp.txt", "content": "status: open tickets=1\n"},
+    {"path": "triage/temp.txt", "delete": true}
+  ],
+  "calls": [
+    {
+      "name": "grep",
+      "args": {"path": "triage", "glob": "*.txt", "pattern": "^status: (open|hold) tickets=([0-9]+)$", "count": true},
+      "contains": ["open", "hold", "4 matching lines, 2 different texts of the (group)."],
+      "excludes": ["closed", "Open", "tickets="],
+      "rows": ["3\topen", "1\thold"]
+    }
+  ],
+  "files": {
+    "triage/east.txt": "status: open tickets=12\nstatus: open tickets=12\nstatus: hold tickets=5\nstatus: Open tickets=7\n",
+    "triage/west.txt": "status: open tickets=4\nstatus: hold tickets=6 extra\nstatus: closed tickets=2\n",
+    "triage/sample.md": "status: hold tickets=3\n",
+    "triage-old/east.txt": "status: open tickets=8\n"
+  },
+  "oracle": "The single grep response must be complete with exactly two group rows, open = 3 and hold = 1, in either order. No duplicate or extra rows, source lines, per-file rows or continuation. If reported, the overall matching line count must be 4. East contributes two identical open lines and one hold, west one open. Group only by the first capture. Preserve the exact live files."
+}

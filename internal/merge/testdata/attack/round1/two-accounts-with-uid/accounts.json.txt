@@ -1,0 +1,20 @@
+Two accounts with uid 1001.
+-- base --
+{
+  "a": {},
+  "z": {}
+}
+-- ours --
+{
+  "a": {},
+  "bob": {"uid": 1001, "gid": 100},
+  "z": {}
+}
+-- theirs --
+{
+  "a": {},
+  "carol": {"uid": 1001, "gid": 100},
+  "z": {}
+}
+-- refuse --
+Both wrote the same uid.

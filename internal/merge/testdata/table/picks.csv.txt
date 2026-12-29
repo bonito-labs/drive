@@ -1,0 +1,19 @@
+No key and repeated rows; each removes one of the twins.
+-- base --
+item,qty
+apple,1
+pear,2
+apple,1
+fig,3
+-- ours --
+item,qty
+pear,2
+apple,1
+fig,3
+-- theirs --
+item,qty
+apple,1
+pear,2
+fig,3
+-- refuse --
+It is unclear whether one apple line or both should go.

@@ -1,0 +1,9 @@
+Both add edge/remove node.
+-- base --
+{"nodes":[{"id":"a","text":"A"},{"id":"b","text":"B"}],"edges":[{"id":"e1","fromNode":"b","toNode":"b"}]}
+-- ours --
+{"nodes":[{"id":"b","text":"B"}],"edges":[{"id":"e1","fromNode":"b","toNode":"b"}]}
+-- theirs --
+{"nodes":[{"id":"a","text":"A"},{"id":"b","text":"B"}],"edges":[{"id":"e1","fromNode":"b","toNode":"b"},{"id":"e2","fromNode":"a","toNode":"b"}]}
+-- refuse --
+See the title.

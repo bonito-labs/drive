@@ -1,0 +1,20 @@
+Both sides add a field of one name.
+-- base --
+type T {
+  a: Int
+  b: Int
+}
+-- ours --
+type T {
+  a: Int
+  c: Int
+  b: Int
+}
+-- theirs --
+type T {
+  a: Int
+  b: Int
+  c: String
+}
+-- refuse --
+It would be there twice.

@@ -1,0 +1,55 @@
+Renumber headings and add a reference.
+-- base --
+# Spec
+
+See the parts below.
+
+## 1. Goal
+
+Be fast.
+
+## 2. Storage
+
+Use files.
+
+## 3. Network
+
+Use HTTP.
+-- ours --
+# Spec
+
+See the parts below.
+
+## 1. Goal
+
+Be fast.
+
+## 2. Users
+
+Two kinds.
+
+## 3. Storage
+
+Use files.
+
+## 4. Network
+
+Use HTTP.
+-- theirs --
+# Spec
+
+See the parts below. The limits in section 3 are final.
+
+## 1. Goal
+
+Be fast.
+
+## 2. Storage
+
+Use files.
+
+## 3. Network
+
+Use HTTP.
+-- refuse --
+See the title.

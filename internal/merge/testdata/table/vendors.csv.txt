@@ -1,0 +1,18 @@
+The id column holds a repeated id.
+-- base --
+id,vendor,terms
+7,Nord,net30
+7,Sud,net30
+8,Est,net15
+-- ours --
+id,vendor,terms
+7,Nord,net60
+7,Sud,net30
+8,Est,net15
+-- theirs --
+id,vendor,terms
+7,Sud,net30
+7,Nord,net45
+8,Est,net15
+-- refuse --
+Nord's terms differ and the id is not unique.

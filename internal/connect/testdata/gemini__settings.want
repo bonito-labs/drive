@@ -1,0 +1,14 @@
+{
+  "theme": "Dracula",
+  "general": {
+    "vimMode": true
+  },
+  "mcpServers": {
+    "bonito": {
+      "httpUrl": "https://drive.example/mcp",
+      "headers": {
+        "Authorization": "Bearer bon_SECRET0123456789"
+      }
+    }
+  }
+}

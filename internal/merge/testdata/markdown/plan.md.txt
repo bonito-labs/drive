@@ -1,0 +1,37 @@
+Two people edit different sections of a plan.
+-- base --
+# Launch plan
+
+We ship on Friday.
+
+## Owners
+
+- Ann: docs
+- Bo: site
+-- ours --
+# Launch plan
+
+We ship on Monday.
+
+## Owners
+
+- Ann: docs
+- Bo: site
+-- theirs --
+# Launch plan
+
+We ship on Friday.
+
+## Owners
+
+- Ann: docs
+- Bo: site and mail
+-- expected --
+# Launch plan
+
+We ship on Monday.
+
+## Owners
+
+- Ann: docs
+- Bo: site and mail

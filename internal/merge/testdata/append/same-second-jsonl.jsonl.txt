@@ -1,0 +1,15 @@
+-- base --
+{"time":"2026-12-24T08:12:05Z","event":"sale"}
+{"time":"2026-12-24T08:13:05Z","event":"sale"}
+-- ours --
+{"time":"2026-12-24T08:12:05Z","event":"sale"}
+{"time":"2026-12-24T08:13:05Z","event":"sale"}
+{"time":"2026-12-24T10:00:00Z","event":"sale"}
+{"time":"2026-12-24T10:00:20Z","event":"sale"}
+-- theirs --
+{"time":"2026-12-24T08:12:05Z","event":"sale"}
+{"time":"2026-12-24T08:13:05Z","event":"sale"}
+{"time":"2026-12-24T10:00:00Z","event":"sale"}
+{"time":"2026-12-24T10:03:00Z","event":"sale"}
+-- refuse --
+The same start time may describe two events.

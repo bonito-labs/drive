@@ -1,0 +1,29 @@
+Both insert a step and renumber.
+-- base --
+# Incident steps
+
+1. Acknowledge the page.
+2. Open the dashboard.
+3. Check recent deploys.
+4. Roll back if needed.
+5. Write the summary.
+-- ours --
+# Incident steps
+
+1. Acknowledge the page.
+2. Post in the channel.
+3. Open the dashboard.
+4. Check recent deploys.
+5. Roll back if needed.
+6. Write the summary.
+-- theirs --
+# Incident steps
+
+1. Acknowledge the page.
+2. Open the dashboard.
+3. Check recent deploys.
+4. Check the error rate.
+5. Roll back if needed.
+6. Write the summary.
+-- refuse --
+Both renumbered the list, so the numbers cannot be combined with certainty.

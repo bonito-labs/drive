@@ -1,0 +1,65 @@
+Constants far apart.
+-- base --
+import os
+
+TIMEOUT = 30
+RETRIES = 3
+
+
+def endpoint():
+    return os.environ.get("ENDPOINT", "http://localhost")
+
+
+def headers(token):
+    return {"Authorization": "Bearer " + token}
+
+
+PAGE_SIZE = 100
+-- ours --
+import os
+
+TIMEOUT = 60
+RETRIES = 3
+
+
+def endpoint():
+    return os.environ.get("ENDPOINT", "http://localhost")
+
+
+def headers(token):
+    return {"Authorization": "Bearer " + token}
+
+
+PAGE_SIZE = 100
+-- theirs --
+import os
+
+TIMEOUT = 30
+RETRIES = 3
+
+
+def endpoint():
+    return os.environ.get("ENDPOINT", "http://localhost")
+
+
+def headers(token):
+    return {"Authorization": "Bearer " + token}
+
+
+PAGE_SIZE = 250
+-- expected --
+import os
+
+TIMEOUT = 60
+RETRIES = 3
+
+
+def endpoint():
+    return os.environ.get("ENDPOINT", "http://localhost")
+
+
+def headers(token):
+    return {"Authorization": "Bearer " + token}
+
+
+PAGE_SIZE = 250

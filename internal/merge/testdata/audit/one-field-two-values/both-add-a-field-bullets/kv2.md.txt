@@ -1,0 +1,23 @@
+Both add a field bullets.
+-- base --
+# Task
+
+- Owner: ann
+
+More.
+-- ours --
+# Task
+
+- Owner: ann
+- Status: done
+
+More.
+-- theirs --
+# Task
+
+- Owner: ann
+- Status: blocked
+
+More.
+-- refuse --
+See the title.

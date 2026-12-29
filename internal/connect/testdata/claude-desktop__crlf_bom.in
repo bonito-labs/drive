@@ -1,0 +1,9 @@
+﻿{
+	"globalShortcut": "",
+	"mcpServers": {
+		"files": {
+			"command": "npx",
+			"args": ["-y", "files-mcp"]
+		}
+	}
+}

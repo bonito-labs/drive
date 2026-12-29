@@ -1,0 +1,30 @@
+One side removes the first document and adds one, the other edits the second.
+-- base --
+name: a
+v: 1
+---
+name: b
+v: 1
+---
+name: c
+v: 1
+-- ours --
+name: b
+v: 1
+---
+name: c
+v: 1
+---
+name: d
+v: 1
+-- theirs --
+name: a
+v: 1
+---
+name: b
+v: 2
+---
+name: c
+v: 1
+-- refuse --
+The edit would land in the other document.

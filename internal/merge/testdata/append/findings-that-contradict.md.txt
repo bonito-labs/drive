@@ -1,0 +1,16 @@
+-- base --
+# Findings
+
+- seed item 0: looks fine
+-- ours --
+# Findings
+
+- seed item 0: looks fine
+- restart the server after the change
+-- theirs --
+# Findings
+
+- seed item 0: looks fine
+- do not restart the server
+-- refuse --
+The list would say both.

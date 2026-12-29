@@ -1,0 +1,37 @@
+Both sides add a setting of one name, to different things.
+-- base --
+resource "x" "y" {
+  a = 1
+}
+
+resource "x" "z" {
+  a = 1
+}
+-- ours --
+resource "x" "y" {
+  a = 1
+  tags = 1
+}
+
+resource "x" "z" {
+  a = 1
+}
+-- theirs --
+resource "x" "y" {
+  a = 1
+}
+
+resource "x" "z" {
+  a = 1
+  tags = 2
+}
+-- expected --
+resource "x" "y" {
+  a = 1
+  tags = 1
+}
+
+resource "x" "z" {
+  a = 1
+  tags = 2
+}

@@ -1,0 +1,13 @@
+-- base --
+{"id":"e1","type":"login","user":"ann"}
+{"id":"e2","type":"logout","user":"ann"}
+-- ours --
+{"id":"e1","type":"login","user":"ann"}
+{"id":"e2","type":"logout","user":"ann"}
+{"id":"e4","type":"login","user":"cy"}
+-- theirs --
+{"id":"e1","type":"login","user":"ann"}
+{"id":"e2","type":"logout","user":"ann"}
+{"id":"e3","type":"login","user":"bo"}
+-- refuse --
+The records have ids and no time, so their order is unknown.

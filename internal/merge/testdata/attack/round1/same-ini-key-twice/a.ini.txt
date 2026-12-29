@@ -1,0 +1,17 @@
+Same ini key twice, differing in case.
+-- base --
+[s]
+a=1
+b=2
+-- ours --
+[s]
+Timeout=10
+a=1
+b=2
+-- theirs --
+[s]
+a=1
+b=2
+timeout=30
+-- refuse --
+Both added "timeout".

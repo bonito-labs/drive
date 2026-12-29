@@ -1,0 +1,42 @@
+Both pick a different release number.
+-- base --
+[package]
+name = "relay"
+version = "0.3.0" # released
+edition = "2021"
+
+[dependencies]
+# Async runtime.
+tokio = { version = "1.38", features = ["rt"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+insta = "1"
+-- ours --
+[package]
+name = "relay"
+version = "0.3.1" # released
+edition = "2021"
+
+[dependencies]
+# Async runtime.
+tokio = { version = "1.38", features = ["rt"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+insta = "1"
+-- theirs --
+[package]
+name = "relay"
+version = "0.4.0" # released
+edition = "2021"
+
+[dependencies]
+# Async runtime.
+tokio = { version = "1.38", features = ["rt"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+insta = "1"
+-- refuse --
+Two different versions.

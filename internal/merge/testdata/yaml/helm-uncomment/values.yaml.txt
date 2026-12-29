@@ -1,0 +1,57 @@
+One bumps the tag, one enables a commented-out block.
+-- base --
+# Default values.
+replicaCount: 1
+
+image:
+  repository: ghcr.io/acme/api
+  tag: "0.9.1" # keep quoted
+
+resources: {}
+  # limits:
+  #   cpu: 500m
+
+# Extra pod labels.
+podLabels:
+-- ours --
+# Default values.
+replicaCount: 1
+
+image:
+  repository: ghcr.io/acme/api
+  tag: "0.10.0" # keep quoted
+
+resources: {}
+  # limits:
+  #   cpu: 500m
+
+# Extra pod labels.
+podLabels:
+-- theirs --
+# Default values.
+replicaCount: 1
+
+image:
+  repository: ghcr.io/acme/api
+  tag: "0.9.1" # keep quoted
+
+resources:
+  limits:
+    cpu: 500m
+
+# Extra pod labels.
+podLabels:
+-- expected --
+# Default values.
+replicaCount: 1
+
+image:
+  repository: ghcr.io/acme/api
+  tag: "0.10.0" # keep quoted
+
+resources:
+  limits:
+    cpu: 500m
+
+# Extra pod labels.
+podLabels:

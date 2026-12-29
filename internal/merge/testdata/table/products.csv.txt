@@ -1,0 +1,23 @@
+One removes a product, the other reprices another.
+-- base --
+sku,title,price
+A1,Mug,9.00
+A2,Tee,19.00
+A3,Cap,14.00
+A4,Bag,24.00
+-- ours --
+sku,title,price
+A1,Mug,9.00
+A3,Cap,14.00
+A4,Bag,24.00
+-- theirs --
+sku,title,price
+A1,Mug,9.00
+A2,Tee,19.00
+A3,Cap,14.00
+A4,Bag,26.00
+-- expected --
+sku,title,price
+A1,Mug,9.00
+A3,Cap,14.00
+A4,Bag,26.00

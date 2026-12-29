@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "a": {"command": "a"}, /* trailing
+       over two lines */
+    "bonito": {
+      "url": "https://drive.example/mcp",
+      "headers": {
+        "Authorization": "Bearer bon_SECRET0123456789"
+      }
+    }
+  }
+}

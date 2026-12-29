@@ -1,0 +1,17 @@
+Same person under two ids.
+-- base --
+id,name,email
+1,ann,a@x.com
+2,bob,b@x.com
+-- ours --
+id,name,email
+1,ann,a@x.com
+2,bob,b@x.com
+3,cid,c@x.com
+-- theirs --
+id,name,email
+1,ann,a@x.com
+2,bob,b@x.com
+4,cid,c@x.com
+-- refuse --
+See the title.

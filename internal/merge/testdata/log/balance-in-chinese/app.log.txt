@@ -1,0 +1,10 @@
+-- base --
+2026-12-26 09:00:00 open 余额100
+-- ours --
+2026-12-26 09:00:00 open 余额100
+2026-12-26 10:00:00 rent 余额90
+-- theirs --
+2026-12-26 09:00:00 open 余额100
+2026-12-26 11:00:00 power 余额95
+-- refuse --
+Each side counted down from the same amount.

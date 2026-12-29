@@ -1,0 +1,18 @@
+The new price is in dollars.
+-- base --
+Item,Cost
+,USD
+Pen,50
+Paper,70
+-- ours --
+Item,Cost
+,EUR
+Pen,50
+Paper,70
+-- theirs --
+Item,Cost
+,USD
+Pen,50
+Paper,90
+-- refuse --
+A person has to look at it.

@@ -1,0 +1,19 @@
+A row inserted in the middle and the ids renumbered.
+-- base --
+id,name,email,plan
+1,Acme,ops@acme.test,free
+2,Birch,hi@birch.test,pro
+3,Cobalt,it@cobalt.test,pro
+-- ours --
+id,name,email,plan
+1,Acme,ops@acme.test,free
+2,Apex,yo@apex.test,free
+3,Birch,hi@birch.test,pro
+4,Cobalt,it@cobalt.test,pro
+-- theirs --
+id,name,email,plan
+1,Acme,ops@acme.test,free
+2,Birch,hi@birch.test,pro
+3,Cobalt,it@cobalt.test,free
+-- refuse --
+Ids no longer name the same people, so the edit to id 3 has no certain home.

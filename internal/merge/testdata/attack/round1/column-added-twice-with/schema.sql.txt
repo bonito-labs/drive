@@ -1,0 +1,33 @@
+Column added twice with two types.
+-- base --
+CREATE TABLE t0 (id int);
+
+CREATE TABLE t1 (id int);
+
+CREATE TABLE t2 (id int);
+
+CREATE TABLE t3 (id int);
+
+-- ours --
+ALTER TABLE t1 ADD COLUMN x int;
+
+CREATE TABLE t0 (id int);
+
+CREATE TABLE t1 (id int);
+
+CREATE TABLE t2 (id int);
+
+CREATE TABLE t3 (id int);
+
+-- theirs --
+CREATE TABLE t0 (id int);
+
+CREATE TABLE t1 (id int);
+
+CREATE TABLE t2 (id int);
+
+CREATE TABLE t3 (id int);
+
+ALTER TABLE t1 ADD COLUMN x text;
+-- refuse --
+Both added "t1 add x".

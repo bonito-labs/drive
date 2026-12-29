@@ -1,0 +1,23 @@
+Ours deletes a line, theirs moves it into the front matter.
+-- base --
+---
+title: Launch
+---
+Owner: ann, until March
+
+Text.
+-- ours --
+---
+title: Launch
+---
+
+Text.
+-- theirs --
+---
+title: Launch
+Owner: ann, until March
+---
+
+Text.
+-- refuse --
+See the title.

@@ -1,0 +1,17 @@
+Two items tagged BUG-14.
+-- base --
+- alpha
+- beta
+- gamma
+-- ours --
+- alpha
+- [BUG-14] fix login
+- beta
+- gamma
+-- theirs --
+- alpha
+- beta
+- gamma
+- [BUG-14] update docs
+-- refuse --
+Both added "bug-14".

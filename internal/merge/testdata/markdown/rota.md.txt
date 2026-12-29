@@ -1,0 +1,21 @@
+One swaps two people, the other edits one of the swapped lines.
+-- base --
+# Rota
+
+- Monday: Ann
+- Tuesday: Bo
+- Wednesday: Cy
+-- ours --
+# Rota
+
+- Monday: Bo
+- Tuesday: Ann
+- Wednesday: Cy
+-- theirs --
+# Rota
+
+- Monday: Ann
+- Tuesday: Dee
+- Wednesday: Cy
+-- refuse --
+Both changed Tuesday.

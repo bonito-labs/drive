@@ -1,0 +1,26 @@
+Both add the same key to TOML at the top.
+-- base --
++++
+title = "a"
+x = 1
++++
+
+Text
+-- ours --
++++
+draft = true
+title = "a"
+x = 1
++++
+
+Text
+-- theirs --
++++
+title = "a"
+x = 1
+draft = false
++++
+
+Text
+-- refuse --
+Is it a draft?

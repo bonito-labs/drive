@@ -1,0 +1,27 @@
+Neighboring table rows.
+-- base --
+# Services
+
+| Service | Owner | Status |
+| ------- | ----- | ------ |
+| api     | Ann   | green  |
+| worker  | Bo    | green  |
+| cron    | Cy    | green  |
+-- ours --
+# Services
+
+| Service | Owner | Status |
+| ------- | ----- | ------ |
+| api     | Ann   | red    |
+| worker  | Bo    | green  |
+| cron    | Cy    | green  |
+-- theirs --
+# Services
+
+| Service | Owner | Status |
+| ------- | ----- | ------ |
+| api     | Ann   | green  |
+| worker  | Dee   | green  |
+| cron    | Cy    | green  |
+-- refuse --
+The two edits touch each other, so they may depend on each other.

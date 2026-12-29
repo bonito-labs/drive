@@ -1,0 +1,28 @@
+One renames a section and the other adds to a part of it.
+-- base --
+# Deploy
+
+## Staging
+
+### Steps
+
+- build
+-- ours --
+# Deploy
+
+## Production
+
+### Steps
+
+- build
+-- theirs --
+# Deploy
+
+## Staging
+
+### Steps
+
+- build
+- drop and reseed the database
+-- refuse --
+The step was meant for staging.

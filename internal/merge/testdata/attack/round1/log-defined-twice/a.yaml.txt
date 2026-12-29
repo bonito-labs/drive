@@ -1,0 +1,25 @@
+LOG defined twice.
+-- base --
+env:
+  - name: A
+    value: '1'
+  - name: B
+    value: '2'
+-- ours --
+env:
+  - name: LOG
+    value: debug
+  - name: A
+    value: '1'
+  - name: B
+    value: '2'
+-- theirs --
+env:
+  - name: A
+    value: '1'
+  - name: B
+    value: '2'
+  - name: LOG
+    value: error
+-- refuse --
+Both wrote the same name.

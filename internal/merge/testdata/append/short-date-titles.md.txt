@@ -1,0 +1,40 @@
+-- base --
+# Meetings
+
+## 14 Dec
+
+We hired Bo.
+
+## 20 Dec
+
+We chose the blue logo.
+-- ours --
+# Meetings
+
+## 14 Dec
+
+We hired Bo.
+
+## 20 Dec
+
+We chose the blue logo.
+
+## 28 Dec
+
+The server moved.
+-- theirs --
+# Meetings
+
+## 14 Dec
+
+We hired Bo.
+
+## 20 Dec
+
+We chose the blue logo.
+
+## 23 Dec
+
+Ana is ill.
+-- refuse --
+The two dates cannot be put in calendar order reliably.

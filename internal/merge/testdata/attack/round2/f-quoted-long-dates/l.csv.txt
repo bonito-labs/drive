@@ -1,0 +1,17 @@
+F quoted long dates out of order.
+-- base --
+date,what
+"March 1, 2024",a
+"March 2, 2024",b
+-- ours --
+date,what
+"March 1, 2024",a
+"March 2, 2024",b
+"March 9, 2024",c
+-- theirs --
+date,what
+"March 1, 2024",a
+"March 2, 2024",b
+"March 5, 2024",d
+-- refuse --
+Both added something after row 3.

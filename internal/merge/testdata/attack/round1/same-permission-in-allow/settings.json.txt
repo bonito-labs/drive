@@ -1,0 +1,50 @@
+Same permission in allow and deny.
+-- base --
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm test:*)",
+      "Read(src/**)"
+    ],
+    "deny": [
+      "Read(.env)"
+    ]
+  },
+  "env": {
+    "DEBUG": "0"
+  }
+}
+-- ours --
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm test:*)",
+      "Read(src/**)",
+      "Bash(git push:*)"
+    ],
+    "deny": [
+      "Read(.env)"
+    ]
+  },
+  "env": {
+    "DEBUG": "0"
+  }
+}
+-- theirs --
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm test:*)",
+      "Read(src/**)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Bash(git push:*)"
+    ]
+  },
+  "env": {
+    "DEBUG": "0"
+  }
+}
+-- refuse --
+Both wrote the same entry.

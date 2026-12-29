@@ -1,0 +1,29 @@
+Csproj same PackageReference twice.
+-- base --
+<Project>
+  <ItemGroup>
+    <PackageReference Include="A" Version="1" />
+    <PackageReference Include="B" Version="1" />
+    <PackageReference Include="C" Version="1" />
+  </ItemGroup>
+</Project>
+-- ours --
+<Project>
+  <ItemGroup>
+    <PackageReference Include="N" Version="1" />
+    <PackageReference Include="A" Version="1" />
+    <PackageReference Include="B" Version="1" />
+    <PackageReference Include="C" Version="1" />
+  </ItemGroup>
+</Project>
+-- theirs --
+<Project>
+  <ItemGroup>
+    <PackageReference Include="A" Version="1" />
+    <PackageReference Include="B" Version="1" />
+    <PackageReference Include="C" Version="1" />
+    <PackageReference Include="N" Version="2" />
+  </ItemGroup>
+</Project>
+-- refuse --
+Both added "PackageReference "N"".

@@ -1,0 +1,15 @@
+The same change by both, plus one more by one of them.
+-- base --
+id,task,status,assignee
+T-1,Login,open,
+T-2,Search,open,
+-- ours --
+id,task,status,assignee
+T-1,Login,done,
+T-2,Search,open,
+-- theirs --
+id,task,status,assignee
+T-1,Login,done,
+T-2,Search,open,Bo
+-- refuse --
+Both changed status in row 2 (id T-1).

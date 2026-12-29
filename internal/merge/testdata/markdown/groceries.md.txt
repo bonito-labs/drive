@@ -1,0 +1,29 @@
+One deletes a parent bullet, the other adds a child under it.
+-- base --
+# Groceries
+
+- Fruit
+  - apples
+- Tools
+  - hammer
+
+Bring bags.
+-- ours --
+# Groceries
+
+- Fruit
+  - apples
+
+Bring bags.
+-- theirs --
+# Groceries
+
+- Fruit
+  - apples
+- Tools
+  - hammer
+  - saw
+
+Bring bags.
+-- refuse --
+The new item's parent was deleted by the other side.

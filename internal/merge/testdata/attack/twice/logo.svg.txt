@@ -1,0 +1,23 @@
+Both add a shape with the same id.
+-- base --
+<svg>
+<rect id="a"/>
+<rect id="b"/>
+<rect id="c"/>
+</svg>
+-- ours --
+<svg>
+<circle id="dot" r="1"/>
+<rect id="a"/>
+<rect id="b"/>
+<rect id="c"/>
+</svg>
+-- theirs --
+<svg>
+<rect id="a"/>
+<rect id="b"/>
+<rect id="c"/>
+<circle id="dot" r="2"/>
+</svg>
+-- refuse --
+An id names one shape.

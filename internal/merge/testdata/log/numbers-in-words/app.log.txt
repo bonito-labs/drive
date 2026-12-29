@@ -1,0 +1,10 @@
+-- base --
+2026-12-26 09:00:00 worker started
+-- ours --
+2026-12-26 09:00:00 worker started
+2026-12-26 10:00:00 took one, three left
+-- theirs --
+2026-12-26 09:00:00 worker started
+2026-12-26 11:00:00 took one, two left
+-- refuse --
+Each side counted down from the same amount.

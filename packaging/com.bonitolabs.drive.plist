@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Replace @BONITO@, @DATA@ and @LOG@ with full paths, save it in ~/Library/LaunchAgents/,
+     then run: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.bonitolabs.drive.plist -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.bonitolabs.drive</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>@BONITO@</string>
+		<string>serve</string>
+		<string>--data</string>
+		<string>@DATA@</string>
+		<string>--listen</string>
+		<string>127.0.0.1:7420</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>Umask</key>
+	<integer>63</integer>
+	<key>StandardOutPath</key>
+	<string>@LOG@</string>
+	<key>StandardErrorPath</key>
+	<string>@LOG@</string>
+</dict>
+</plist>

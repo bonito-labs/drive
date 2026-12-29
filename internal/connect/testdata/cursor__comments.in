@@ -1,0 +1,10 @@
+// my servers
+{
+    "mcpServers": {
+        /* search */
+        "search": {
+            "url": "https://search.example/mcp",
+        }, // keep this one
+    },
+}
+// end

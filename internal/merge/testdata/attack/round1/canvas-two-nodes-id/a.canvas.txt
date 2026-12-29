@@ -1,0 +1,41 @@
+Canvas two nodes id n4.
+-- base --
+{
+	"nodes":[
+		{"id":"n1","type":"text","text":"Start","x":0,"y":0,"width":200,"height":60},
+		{"id":"n2","type":"text","text":"Middle","x":0,"y":100,"width":200,"height":60},
+		{"id":"n3","type":"text","text":"End","x":0,"y":200,"width":200,"height":60}
+	],
+	"edges":[
+		{"id":"e1","fromNode":"n1","toNode":"n2"},
+		{"id":"e2","fromNode":"n2","toNode":"n3"}
+	]
+}
+-- ours --
+{
+	"nodes":[
+		{"id":"n4","type":"text","text":"A","x":300,"y":0,"width":200,"height":60},
+		{"id":"n1","type":"text","text":"Start","x":0,"y":0,"width":200,"height":60},
+		{"id":"n2","type":"text","text":"Middle","x":0,"y":100,"width":200,"height":60},
+		{"id":"n3","type":"text","text":"End","x":0,"y":200,"width":200,"height":60}
+	],
+	"edges":[
+		{"id":"e1","fromNode":"n1","toNode":"n2"},
+		{"id":"e2","fromNode":"n2","toNode":"n3"}
+	]
+}
+-- theirs --
+{
+	"nodes":[
+		{"id":"n1","type":"text","text":"Start","x":0,"y":0,"width":200,"height":60},
+		{"id":"n2","type":"text","text":"Middle","x":0,"y":100,"width":200,"height":60},
+		{"id":"n3","type":"text","text":"End","x":0,"y":200,"width":200,"height":60},
+		{"id":"n4","type":"text","text":"B","x":300,"y":0,"width":200,"height":60}
+	],
+	"edges":[
+		{"id":"e1","fromNode":"n1","toNode":"n2"},
+		{"id":"e2","fromNode":"n2","toNode":"n3"}
+	]
+}
+-- refuse --
+Both wrote the same id.

@@ -1,0 +1,28 @@
+One adds a column, the other adds a row without it.
+-- base --
+# Hardware
+
+| Device | Holder | Returned |
+| ------ | ------ | -------- |
+| laptop | Ann    | no       |
+| phone  | Bo     | no       |
+| camera | Cy     | no       |
+-- ours --
+# Hardware
+
+| Device | Holder | Returned | Due |
+| ------ | ------ | -------- | --- |
+| laptop | Ann    | no       | May |
+| phone  | Bo     | no       | May |
+| camera | Cy     | no       | June |
+-- theirs --
+# Hardware
+
+| Device | Holder | Returned |
+| ------ | ------ | -------- |
+| laptop | Ann    | no       |
+| phone  | Bo     | no       |
+| camera | Cy     | no       |
+| tablet | Dee    | no       |
+-- refuse --
+The new row has no value for the new column.

@@ -1,0 +1,20 @@
+Same task twice in slightly different words.
+-- base --
+- [ ] alpha
+- [ ] beta
+- [ ] gamma
+- [ ] delta
+-- ours --
+- [ ] alpha
+- [ ] Rotate API key
+- [ ] beta
+- [ ] gamma
+- [ ] delta
+-- theirs --
+- [ ] alpha
+- [ ] beta
+- [ ] gamma
+- [ ] delta
+- [ ] rotate the API key
+-- refuse --
+Both added nearly the same text, one at line 2.

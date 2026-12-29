@@ -1,0 +1,20 @@
+The same in JSON.
+-- base --
+{"steps": [
+  {"name": "checkout"},
+  {"name": "build"}
+]}
+-- ours --
+{"steps": [
+  {"name": "checkout"},
+  {"name": "build"},
+  {"name": "publish"}
+]}
+-- theirs --
+{"steps": [
+  {"name": "checkout"},
+  {"name": "build"},
+  {"name": "migrate"}
+]}
+-- refuse --
+Which comes first?

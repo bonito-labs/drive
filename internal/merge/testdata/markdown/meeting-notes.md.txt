@@ -1,0 +1,65 @@
+Edits in separate sections.
+-- base --
+# Weekly sync, 12 June
+
+Attendees: Ann, Bo, Cy
+
+## Decisions
+
+We keep the old billing provider until September.
+
+## Notes
+
+The import job failed twice on Monday.
+
+## Next meeting
+
+Thursday at 10:00.
+-- ours --
+# Weekly sync, 12 June
+
+Attendees: Ann, Bo, Cy, Dee
+
+## Decisions
+
+We keep the old billing provider until September.
+
+## Notes
+
+The import job failed twice on Monday.
+
+## Next meeting
+
+Thursday at 10:00.
+-- theirs --
+# Weekly sync, 12 June
+
+Attendees: Ann, Bo, Cy
+
+## Decisions
+
+We keep the old billing provider until September.
+
+## Notes
+
+The import job failed twice on Monday.
+
+## Next meeting
+
+Friday at 11:00.
+-- expected --
+# Weekly sync, 12 June
+
+Attendees: Ann, Bo, Cy, Dee
+
+## Decisions
+
+We keep the old billing provider until September.
+
+## Notes
+
+The import job failed twice on Monday.
+
+## Next meeting
+
+Friday at 11:00.

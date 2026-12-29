@@ -1,0 +1,26 @@
+The same in HTML.
+-- base --
+<r>
+<div
+a="1"
+b="2"
+/>
+</r>
+-- ours --
+<r>
+<div
+style="x"
+a="1"
+b="2"
+/>
+</r>
+-- theirs --
+<r>
+<div
+a="1"
+b="2"
+style="y"
+/>
+</r>
+-- refuse --
+Which style counts?

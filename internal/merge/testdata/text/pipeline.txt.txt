@@ -1,0 +1,49 @@
+Identical blocks: one deletes a block, the other edits one.
+-- base --
+pipeline
+
+job {
+  retry 3
+  timeout 30
+}
+
+job {
+  retry 3
+  timeout 30
+}
+
+job {
+  retry 3
+  timeout 30
+}
+-- ours --
+pipeline
+
+job {
+  retry 3
+  timeout 30
+}
+
+job {
+  retry 3
+  timeout 30
+}
+-- theirs --
+pipeline
+
+job {
+  retry 3
+  timeout 30
+}
+
+job {
+  retry 5
+  timeout 30
+}
+
+job {
+  retry 3
+  timeout 30
+}
+-- refuse --
+The blocks are identical, so nobody can tell whether the deleted one is the edited one.

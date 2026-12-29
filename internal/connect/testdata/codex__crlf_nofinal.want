@@ -1,0 +1,8 @@
+﻿model = "x"
+
+[tui]
+animations = false
+
+[mcp_servers.bonito]
+url = "https://drive.example/mcp"
+http_headers = { Authorization = "Bearer bon_SECRET0123456789" }

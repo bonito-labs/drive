@@ -1,0 +1,15 @@
+Unit and value.
+-- base --
+limit:
+  value: 60
+  unit: seconds
+-- ours --
+limit:
+  value: 60
+  unit: minutes
+-- theirs --
+limit:
+  value: 90
+  unit: seconds
+-- refuse --
+See the title.

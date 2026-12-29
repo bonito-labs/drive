@@ -1,0 +1,20 @@
+Ours adds sign-off, theirs adds paragraph.
+-- base --
+Dear Bob,
+
+Thanks for the invoice.
+-- ours --
+Dear Bob,
+
+Thanks for the invoice.
+
+Best regards,
+Ann
+-- theirs --
+Dear Bob,
+
+Thanks for the invoice.
+
+We will pay on Monday.
+-- refuse --
+See the title.

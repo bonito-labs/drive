@@ -1,0 +1,21 @@
+Duplicate LaTeX label, does not compile cleanly.
+-- base --
+We study things.
+
+Middle.
+
+Bye.
+-- ours --
+We study things\label{fig:a}.
+
+Middle.
+
+Bye.
+-- theirs --
+We study things.
+
+Middle.
+
+Bye\label{fig:a}.
+-- refuse --
+Both added "fig:a".

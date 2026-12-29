@@ -1,0 +1,25 @@
+Rename section and add key.
+-- base --
+[staging]
+host=a
+port=1
+
+[x]
+y=1
+-- ours --
+[production]
+host=a
+port=1
+
+[x]
+y=1
+-- theirs --
+[staging]
+host=a
+port=1
+debug=true
+
+[x]
+y=1
+-- refuse --
+See the title.

@@ -1,0 +1,24 @@
+Two neighboring checkboxes, one each.
+-- base --
+# Release checklist
+
+- [ ] Tag the build
+- [ ] Update the docs
+- [ ] Email the beta list
+- [ ] Post in the forum
+-- ours --
+# Release checklist
+
+- [ ] Tag the build
+- [x] Update the docs
+- [ ] Email the beta list
+- [ ] Post in the forum
+-- theirs --
+# Release checklist
+
+- [ ] Tag the build
+- [ ] Update the docs
+- [x] Email the beta list
+- [ ] Post in the forum
+-- refuse --
+The two edits touch each other, so they may depend on each other.

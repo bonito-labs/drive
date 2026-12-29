@@ -1,0 +1,23 @@
+Two services given port 8002.
+-- base --
+| Service | Port |
+|---------|------|
+| web | 80 |
+| ssh | 22 |
+| db | 5432 |
+-- ours --
+| Service | Port |
+|---------|------|
+| web | 80 |
+| auth | 8002 |
+| ssh | 22 |
+| db | 5432 |
+-- theirs --
+| Service | Port |
+|---------|------|
+| web | 80 |
+| ssh | 22 |
+| db | 5432 |
+| jobs | 8002 |
+-- refuse --
+Both wrote the same cell.

@@ -1,0 +1,20 @@
+Both sides add a setting of one name.
+-- base --
+resource "x" "y" {
+  a = 1
+  b = 2
+}
+-- ours --
+resource "x" "y" {
+  a = 1
+  tags = { a = 1 }
+  b = 2
+}
+-- theirs --
+resource "x" "y" {
+  a = 1
+  b = 2
+  tags = { b = 1 }
+}
+-- refuse --
+It would be there twice.

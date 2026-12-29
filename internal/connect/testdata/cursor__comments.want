@@ -1,0 +1,16 @@
+// my servers
+{
+    "mcpServers": {
+        /* search */
+        "search": {
+            "url": "https://search.example/mcp",
+        }, // keep this one
+        "bonito": {
+            "url": "https://drive.example/mcp",
+            "headers": {
+                "Authorization": "Bearer bon_SECRET0123456789"
+            }
+        },
+    },
+}
+// end

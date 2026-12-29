@@ -1,0 +1,17 @@
+F DE dates in second column no longer ascending.
+-- base --
+who,datum
+ann,01.03.2024
+bob,02.03.2024
+-- ours --
+who,datum
+ann,01.03.2024
+bob,02.03.2024
+cat,09.03.2024
+-- theirs --
+who,datum
+ann,01.03.2024
+bob,02.03.2024
+dan,05.03.2024
+-- refuse --
+Both added something after row 3.

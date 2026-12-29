@@ -1,0 +1,17 @@
+Both add eggs, at the top and at the bottom.
+-- base --
+- bread
+- jam
+- tea
+-- ours --
+- eggs
+- bread
+- jam
+- tea
+-- theirs --
+- bread
+- jam
+- tea
+- eggs
+-- refuse --
+There would be two.

@@ -1,0 +1,19 @@
+-- base --
+# 2027
+
+- January: design
+- February: build
+-- ours --
+# 2027
+
+- January: design
+- February: build
+- May: launch
+-- theirs --
+# 2027
+
+- January: design
+- February: build
+- March: test
+-- refuse --
+Neither save order nor spelling orders these entries.

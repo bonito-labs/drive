@@ -1,0 +1,53 @@
+Both sides write the day on which they edit.
+-- base --
+---
+updated: 2026-12-01
+---
+# Notes
+
+One.
+
+Between.
+
+Two.
+
+Reviewed on 2026-12-01.
+-- ours --
+---
+updated: 2026-12-02
+---
+# Notes
+
+One more.
+
+Between.
+
+Two.
+
+Reviewed on 2026-12-02.
+-- theirs --
+---
+updated: 2026-12-02
+---
+# Notes
+
+One.
+
+Between.
+
+Two more.
+
+Reviewed on 2026-12-02.
+-- expected --
+---
+updated: 2026-12-02
+---
+# Notes
+
+One more.
+
+Between.
+
+Two more.
+
+Reviewed on 2026-12-02.

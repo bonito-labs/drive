@@ -1,0 +1,26 @@
+Both sides add an item and count it.
+-- base --
+{
+  "count": 1,
+  "items": [
+    {"id": "a"}
+  ]
+}
+-- ours --
+{
+  "count": 2,
+  "items": [
+    {"id": "a"},
+    {"id": "b"}
+  ]
+}
+-- theirs --
+{
+  "count": 2,
+  "items": [
+    {"id": "c"},
+    {"id": "a"}
+  ]
+}
+-- refuse --
+There are three then.

@@ -1,0 +1,18 @@
+Neighbors without ids change on both sides.
+-- base --
+{"skip": [
+  {"reason": "Slow", "paths": ["a", "b"]},
+  {"reason": "Flaky", "paths": ["c"]}
+]}
+-- ours --
+{"skip": [
+  {"reason": "Slow", "paths": ["a", "b", "x"]},
+  {"reason": "Flaky", "paths": ["c"]}
+]}
+-- theirs --
+{"skip": [
+  {"reason": "Slow", "paths": ["a", "b"]},
+  {"reason": "Flaky", "paths": ["c", "d"]}
+]}
+-- refuse --
+Both changed something in skip.

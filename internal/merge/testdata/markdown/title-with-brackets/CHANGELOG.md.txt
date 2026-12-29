@@ -1,0 +1,57 @@
+A title that says the same with brackets does not change what is below it.
+-- base --
+# Changelog
+
+## Unreleased
+
+### Added
+
+- Added a parameter to choose the model, which the server
+  passes on.
+
+## 0.1.0
+
+- First.
+-- ours --
+# Changelog
+
+## [Unreleased]
+
+### Added
+
+- Added a parameter to choose the model, which the server
+  passes on.
+
+## 0.1.0
+
+- First.
+-- theirs --
+# Changelog
+
+## Unreleased
+
+### Added
+
+- Added a parameter to choose the model, which the server
+  passes on.
+- Added a second one that spans
+  two lines.
+
+## 0.1.0
+
+- First.
+-- expected --
+# Changelog
+
+## [Unreleased]
+
+### Added
+
+- Added a parameter to choose the model, which the server
+  passes on.
+- Added a second one that spans
+  two lines.
+
+## 0.1.0
+
+- First.

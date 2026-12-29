@@ -1,0 +1,48 @@
+E/B: ours edits item k1, theirs swaps k1 and k2; the edit lands on k2.
+-- base --
+package x
+
+var a = []Item{
+	{
+		ID: "k1",
+		c: "0",
+		n: "1",
+	},
+	{
+		ID: "k2",
+		c: "0",
+		n: "1",
+	},
+}
+-- ours --
+package x
+
+var a = []Item{
+	{
+		ID: "k1",
+		c: "0",
+		n: "9",
+	},
+	{
+		ID: "k2",
+		c: "0",
+		n: "1",
+	},
+}
+-- theirs --
+package x
+
+var a = []Item{
+	{
+		ID: "k2",
+		c: "0",
+		n: "1",
+	},
+	{
+		ID: "k1",
+		c: "0",
+		n: "1",
+	},
+}
+-- refuse --
+One side sorted or swapped blocks and the other changed the one that started on line 4.

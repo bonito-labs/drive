@@ -1,0 +1,18 @@
+-- base --
+# Production
+api: https://api.example.com
+web: https://example.com
+-- ours --
+# Production
+api: https://api.example.com
+web: https://example.com
+
+# Staging, may be wiped at any time
+staging-api: https://api.stage.example.com
+-- theirs --
+# Production
+api: https://api.example.com
+web: https://example.com
+status: https://status.example.com
+-- refuse --
+The new comment might describe the other addition.

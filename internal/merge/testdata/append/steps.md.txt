@@ -1,0 +1,25 @@
+-- base --
+# Release 2.0
+
+Do these in order:
+
+- stop the server
+- copy the database
+-- ours --
+# Release 2.0
+
+Do these in order:
+
+- stop the server
+- copy the database
+- start the server
+-- theirs --
+# Release 2.0
+
+Do these in order:
+
+- stop the server
+- copy the database
+- run the migration
+-- refuse --
+Changing the order of these steps changes the procedure.

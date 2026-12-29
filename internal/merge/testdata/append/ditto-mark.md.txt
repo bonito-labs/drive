@@ -1,0 +1,19 @@
+-- base --
+| Room | Who | When |
+|---|---|---|
+| Blue | Ana | morning |
+| " | Bo | afternoon |
+-- ours --
+| Room | Who | When |
+|---|---|---|
+| Blue | Ana | morning |
+| " | Bo | afternoon |
+| Red | Dee | morning |
+-- theirs --
+| Room | Who | When |
+|---|---|---|
+| Blue | Ana | morning |
+| " | Bo | afternoon |
+| " | Eli | evening |
+-- refuse --
+Changing the previous row can change what this cell means.

@@ -1,0 +1,15 @@
+Unit and value.
+-- base --
+item,amount,unit
+flour,500,g
+sugar,200,g
+-- ours --
+item,amount,unit
+flour,500,kg
+sugar,200,g
+-- theirs --
+item,amount,unit
+flour,750,g
+sugar,200,g
+-- refuse --
+See the title.

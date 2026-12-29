@@ -1,0 +1,53 @@
+One moves the date, one changes a variable.
+-- base --
+name = "edge-api"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+
+[vars]
+"API.HOST" = 'api.example.com'
+LOG = "warn"
+
+# Sessions.
+[[kv_namespaces]]
+binding = "SESSIONS"
+id = "abc123"
+-- ours --
+name = "edge-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+"API.HOST" = 'api.example.com'
+LOG = "warn"
+
+# Sessions.
+[[kv_namespaces]]
+binding = "SESSIONS"
+id = "abc123"
+-- theirs --
+name = "edge-api"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+
+[vars]
+"API.HOST" = 'api.example.com'
+LOG = "debug"
+
+# Sessions.
+[[kv_namespaces]]
+binding = "SESSIONS"
+id = "abc123"
+-- expected --
+name = "edge-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+"API.HOST" = 'api.example.com'
+LOG = "debug"
+
+# Sessions.
+[[kv_namespaces]]
+binding = "SESSIONS"
+id = "abc123"

@@ -1,0 +1,36 @@
+Both edit one shell script in a literal block.
+-- base --
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -e
+          pg_dump app > app.sql
+          gzip app.sql
+          echo uploading
+          aws s3 cp app.sql.gz s3://backups/
+-- ours --
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -e
+          pg_dump --clean app > app.sql
+          gzip app.sql
+          echo uploading
+          aws s3 cp app.sql.gz s3://backups/
+-- theirs --
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -e
+          pg_dump app > app.sql
+          zstd app.sql
+          echo uploading
+          aws s3 cp app.sql.zst s3://backups/
+-- refuse --
+One script is one value and both changed it.

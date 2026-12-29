@@ -1,0 +1,22 @@
+-- base --
+# Launch
+
+- [ ] Write the text
+- [ ] Ask legal
+- [ ] Check links
+-- ours --
+# Launch
+
+- [ ] Ship it
+- [ ] Write the text
+- [ ] Ask legal
+- [ ] Check links
+-- theirs --
+# Launch
+
+- [ ] Write the text
+- [ ] Ask legal
+- [ ] Check links
+- [x] ship it.
+-- refuse --
+Both added one task, and one side has done it.

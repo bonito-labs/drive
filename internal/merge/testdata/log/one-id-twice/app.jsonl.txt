@@ -1,0 +1,10 @@
+-- base --
+{"id":"a","at":"2026-12-26T09:00:00Z","event":"start"}
+-- ours --
+{"id":"a","at":"2026-12-26T09:00:00Z","event":"start"}
+{"id":"b","at":"2026-12-26T10:00:00Z","event":"login"}
+-- theirs --
+{"id":"a","at":"2026-12-26T09:00:00Z","event":"start"}
+{"id":"b","at":"2026-12-26T11:00:00Z","event":"upload"}
+-- refuse --
+Two records have one id.

@@ -1,0 +1,11 @@
+-- base --
+{"id":"a","at":"2026-12-26T09:00:00Z","user":"ada"}
+-- ours --
+{"id":"a","at":"2026-12-26T09:00:00Z","user":"ada"}
+{"id":"b","at":"2026-12-26T10:00:00Z","user":"bo"}
+{"id":"c","at":"2026-12-26T12:00:00Z","user":"''"}
+-- theirs --
+{"id":"a","at":"2026-12-26T09:00:00Z","user":"ada"}
+{"id":"d","at":"2026-12-26T11:00:00Z","user":"cy"}
+-- refuse --
+A record means the one above it.

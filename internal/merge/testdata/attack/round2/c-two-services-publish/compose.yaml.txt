@@ -1,0 +1,31 @@
+C: two services publish host port 8080.
+-- base --
+services:
+  w:
+    image: w
+  x:
+    image: x
+  y:
+    image: y
+-- ours --
+services:
+  w:
+    image: w
+    ports:
+      - "8080:80"
+  x:
+    image: x
+  y:
+    image: y
+-- theirs --
+services:
+  w:
+    image: w
+  x:
+    image: x
+  y:
+    image: y
+    ports:
+      - "8080:81"
+-- refuse --
+Both wrote the same entry.

@@ -1,0 +1,33 @@
+C: two services with container_name app.
+-- base --
+services:
+  w:
+    image: w
+  x:
+    image: x
+  y:
+    image: y
+-- ours --
+services:
+  w:
+    image: w
+  a:
+    image: a
+    container_name: app
+  x:
+    image: x
+  y:
+    image: y
+-- theirs --
+services:
+  w:
+    image: w
+  x:
+    image: x
+  y:
+    image: y
+  b:
+    image: b
+    container_name: app
+-- refuse --
+Both wrote the same container_name.

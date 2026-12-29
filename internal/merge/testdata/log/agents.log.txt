@@ -1,0 +1,17 @@
+Extra: Two agents write a log with times to the second.
+-- base --
+2026-12-26 09:00:00 worker started
+-- ours --
+2026-12-26 09:00:00 worker started
+2026-12-26 09:10:02 ada pulled the mail
+2026-12-26 09:10:09 ada sent INC-41 to ops
+-- theirs --
+2026-12-26 09:00:00 worker started
+2026-12-26 09:10:02 bo pulled the mail
+2026-12-26 09:10:05 bo closed INC-40
+-- expected --
+2026-12-26 09:00:00 worker started
+2026-12-26 09:10:02 ada pulled the mail
+2026-12-26 09:10:02 bo pulled the mail
+2026-12-26 09:10:05 bo closed INC-40
+2026-12-26 09:10:09 ada sent INC-41 to ops

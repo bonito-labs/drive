@@ -1,0 +1,43 @@
+The name is set again and again already.
+-- base --
+p = commands.add('open')
+p.add_argument('url')
+
+p = commands.add('click')
+p.add_argument('index')
+
+p = commands.add('close')
+-- ours --
+p = commands.add('open')
+p.add_argument('url')
+
+p = commands.add('hover')
+p.add_argument('target')
+
+p = commands.add('click')
+p.add_argument('index')
+
+p = commands.add('close')
+-- theirs --
+p = commands.add('open')
+p.add_argument('url')
+
+p = commands.add('click')
+p.add_argument('index')
+
+p = commands.add('close')
+
+p = commands.add('scroll')
+-- expected --
+p = commands.add('open')
+p.add_argument('url')
+
+p = commands.add('hover')
+p.add_argument('target')
+
+p = commands.add('click')
+p.add_argument('index')
+
+p = commands.add('close')
+
+p = commands.add('scroll')

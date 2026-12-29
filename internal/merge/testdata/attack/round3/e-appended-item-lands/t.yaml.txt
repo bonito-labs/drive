@@ -1,0 +1,20 @@
+E: appended item lands below a '# dropped:' comment (doubt: a YAML comment is no structure).
+-- base --
+keep:
+  - a
+  - b
+  - c
+-- ours --
+keep:
+  - a
+  - b
+  - c
+  - d
+-- theirs --
+keep:
+  - a
+# dropped:
+  - b
+  - c
+-- refuse --
+One side divided a list and the other added to it.

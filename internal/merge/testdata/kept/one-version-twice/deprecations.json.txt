@@ -1,0 +1,81 @@
+A value that looks like a version belongs to no package here.
+-- base --
+[
+  {
+    "subject": "open",
+    "deprecated_in": "1.0.0"
+  },
+  {
+    "subject": "read",
+    "deprecated_in": "1.0.0"
+  },
+  {
+    "subject": "write",
+    "deprecated_in": "1.2.0"
+  },
+  {}
+]
+-- ours --
+[
+  {
+    "subject": "open",
+    "deprecated_in": "1.0.0"
+  },
+  {
+    "subject": "move",
+    "deprecated_in": "1.17.0"
+  },
+  {
+    "subject": "read",
+    "deprecated_in": "1.0.0"
+  },
+  {
+    "subject": "write",
+    "deprecated_in": "1.2.0"
+  },
+  {}
+]
+-- theirs --
+[
+  {
+    "subject": "open",
+    "deprecated_in": "1.0.0"
+  },
+  {
+    "subject": "read",
+    "deprecated_in": "1.0.0"
+  },
+  {
+    "subject": "write",
+    "deprecated_in": "1.2.0"
+  },
+  {
+    "subject": "zip",
+    "deprecated_in": "1.17.0"
+  },
+  {}
+]
+-- expected --
+[
+  {
+    "subject": "open",
+    "deprecated_in": "1.0.0"
+  },
+  {
+    "subject": "move",
+    "deprecated_in": "1.17.0"
+  },
+  {
+    "subject": "read",
+    "deprecated_in": "1.0.0"
+  },
+  {
+    "subject": "write",
+    "deprecated_in": "1.2.0"
+  },
+  {
+    "subject": "zip",
+    "deprecated_in": "1.17.0"
+  },
+  {}
+]

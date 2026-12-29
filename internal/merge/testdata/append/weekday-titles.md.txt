@@ -1,0 +1,40 @@
+-- base --
+# Week 51
+
+## Monday
+
+Paint.
+
+## Tuesday
+
+Build.
+-- ours --
+# Week 51
+
+## Monday
+
+Paint.
+
+## Tuesday
+
+Build.
+
+## Thursday
+
+Pack.
+-- theirs --
+# Week 51
+
+## Monday
+
+Paint.
+
+## Tuesday
+
+Build.
+
+## Wednesday
+
+Test.
+-- refuse --
+Neither save order nor spelling orders these entries.

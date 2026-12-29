@@ -1,0 +1,22 @@
+-- base --
+# FAQ
+
+- **Q:** Is there parking?
+- **A:** Yes, behind the house.
+- **Q:** May I bring a dog?
+-- ours --
+# FAQ
+
+- **Q:** Is there parking?
+- **A:** Yes, behind the house.
+- **Q:** May I bring a dog?
+- **Q:** Is there wifi?
+-- theirs --
+# FAQ
+
+- **Q:** Is there parking?
+- **A:** Yes, behind the house.
+- **Q:** May I bring a dog?
+- **A:** No, sorry.
+-- refuse --
+Two questions would have only one answer.

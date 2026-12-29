@@ -1,0 +1,18 @@
+No key: one sorts by amount, the other corrects a row.
+-- base --
+date,category,amount
+2026-12-01,food,12
+2026-12-01,food,8
+2026-12-02,food,20
+-- ours --
+date,category,amount
+2026-12-01,food,8
+2026-12-01,food,12
+2026-12-02,food,20
+-- theirs --
+date,category,amount
+2026-12-01,food,12
+2026-12-01,food,9
+2026-12-02,food,20
+-- refuse --
+Rows have no names, so a sort and an edit cannot be joined for certain.

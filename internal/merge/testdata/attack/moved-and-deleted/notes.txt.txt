@@ -1,0 +1,25 @@
+The same with plain lines.
+-- base --
+pay invoice 12
+
+call Bo tomorrow
+
+book a room
+
+the end
+-- ours --
+call Bo tomorrow
+
+book a room
+
+the end
+-- theirs --
+call Bo tomorrow
+
+book a room
+
+pay invoice 12 today
+
+the end
+-- refuse --
+The deleted line would be back.

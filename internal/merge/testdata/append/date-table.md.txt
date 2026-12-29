@@ -1,0 +1,19 @@
+-- base --
+| Date | Milestone |
+|---|---|
+| 14 December | design done |
+| 20 December | build ready |
+-- ours --
+| Date | Milestone |
+|---|---|
+| 14 December | design done |
+| 20 December | build ready |
+| 15 January | launch |
+-- theirs --
+| Date | Milestone |
+|---|---|
+| 14 December | design done |
+| 20 December | build ready |
+| 5 January | beta |
+-- refuse --
+The two dates cannot be put in calendar order reliably.

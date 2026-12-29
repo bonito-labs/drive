@@ -1,0 +1,65 @@
+A line with # in a code block is not a title.
+-- base --
+# Guide
+
+## Use
+
+```python
+context = Context()
+
+# Read the messages
+messages = context.messages
+```
+
+## Notes
+
+- One thing to know is that the server
+  has to run.
+-- ours --
+# Guide
+
+## Use
+
+```python
+context = Context()
+```
+
+## Notes
+
+- One thing to know is that the server
+  has to run.
+-- theirs --
+# Guide
+
+## Use
+
+```python
+context = Context()
+
+# Read the messages
+messages = context.messages
+```
+
+## Notes
+
+- Another thing is that ports are free
+  to choose.
+
+- One thing to know is that the server
+  has to run.
+-- expected --
+# Guide
+
+## Use
+
+```python
+context = Context()
+```
+
+## Notes
+
+- Another thing is that ports are free
+  to choose.
+
+- One thing to know is that the server
+  has to run.

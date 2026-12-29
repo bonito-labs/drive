@@ -1,0 +1,27 @@
+Same import in two places.
+-- base --
+import { a } from "a";
+import { b } from "b";
+import { c } from "c";
+
+run(a, b, c);
+-- ours --
+import { log } from "log";
+import { x1 } from "x1";
+import { x2 } from "x2";
+import { a } from "a";
+import { b } from "b";
+import { c } from "c";
+
+run(a, b, c);
+-- theirs --
+import { a } from "a";
+import { b } from "b";
+import { c } from "c";
+import { log } from "log";
+import { y1 } from "y1";
+import { y2 } from "y2";
+
+run(a, b, c);
+-- refuse --
+See the title.

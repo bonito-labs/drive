@@ -1,0 +1,20 @@
+A key may have spaces.
+-- base --
+[db]
+host = a
+port = 1
+user = me
+-- ours --
+[db]
+max connections = 5
+host = a
+port = 1
+user = me
+-- theirs --
+[db]
+host = a
+port = 1
+user = me
+max connections = 50
+-- refuse --
+5 or 50?

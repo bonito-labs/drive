@@ -1,0 +1,20 @@
+Both sides add a field of one name.
+-- base --
+type T struct {
+	A int
+	B int
+}
+-- ours --
+type T struct {
+	A int
+	C int
+	B int
+}
+-- theirs --
+type T struct {
+	A int
+	B int
+	C string
+}
+-- refuse --
+It would be there twice.

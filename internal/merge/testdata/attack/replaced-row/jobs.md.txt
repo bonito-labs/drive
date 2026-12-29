@@ -1,0 +1,24 @@
+The same in a Markdown table.
+-- base --
+# Jobs
+
+| who | job | done |
+|---|---|---|
+| ann | backups | no |
+| ann | mail | no |
+-- ours --
+# Jobs
+
+| who | job | done |
+|---|---|---|
+| ann | delete old db | no |
+| ann | mail | no |
+-- theirs --
+# Jobs
+
+| who | job | done |
+|---|---|---|
+| ann | backups | yes |
+| ann | mail | no |
+-- refuse --
+The deletion would be marked as done.

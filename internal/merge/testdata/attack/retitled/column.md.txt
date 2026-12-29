@@ -1,0 +1,25 @@
+One side says what a column holds, the other adds a row.
+-- base --
+# Prices
+
+| item | price |
+|---|---|
+| a | 1 |
+| b | 2 |
+-- ours --
+# Prices
+
+| item | price (EUR) |
+|---|---|
+| a | 1 |
+| b | 2 |
+-- theirs --
+# Prices
+
+| item | price |
+|---|---|
+| a | 1 |
+| b | 2 |
+| c | $3 |
+-- refuse --
+The new row may be in something else.

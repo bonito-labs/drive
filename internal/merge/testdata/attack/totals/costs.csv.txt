@@ -1,0 +1,18 @@
+Both sides change a cost and the total.
+-- base --
+item,cost
+rent,100
+food,50
+TOTAL,150
+-- ours --
+item,cost
+rent,120
+food,50
+TOTAL,170
+-- theirs --
+item,cost
+rent,100
+food,70
+TOTAL,170
+-- refuse --
+The total is 190 then.

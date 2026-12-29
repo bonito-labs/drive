@@ -1,0 +1,40 @@
+-- base --
+{
+  "name": "shop",
+  "version": "1.4.0",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "zod": "^3.22.0"
+  }
+}
+-- ours --
+{
+  "name": "shop",
+  "version": "1.5.0",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "swr": "^2.2.0",
+    "zod": "^3.22.0"
+  }
+}
+-- theirs --
+{
+  "name": "shop",
+  "version": "1.4.0",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "zod": "^3.22.0"
+  }
+}
+-- refuse --
+Both added a dependency at the same spot, as git refuses.

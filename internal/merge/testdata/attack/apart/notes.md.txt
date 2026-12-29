@@ -1,0 +1,73 @@
+The same small heading in two sections.
+-- base --
+# R
+
+## One
+
+Text one.
+
+## Two
+
+Text two.
+
+## Three
+
+Text three.
+-- ours --
+# R
+
+## One
+
+Text one.
+
+### Notes
+
+One is fine.
+
+## Two
+
+Text two.
+
+## Three
+
+Text three.
+-- theirs --
+# R
+
+## One
+
+Text one.
+
+## Two
+
+Text two.
+
+### Notes
+
+Two is late.
+
+## Three
+
+Text three.
+-- expected --
+# R
+
+## One
+
+Text one.
+
+### Notes
+
+One is fine.
+
+## Two
+
+Text two.
+
+### Notes
+
+Two is late.
+
+## Three
+
+Text three.

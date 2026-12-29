@@ -1,0 +1,18 @@
+The shift was meant for Tuesday, which is now Wednesday.
+-- base --
+Staff,Week 1,Week 2
+Name,Mon,Tue
+Jo,,
+Lee,,
+-- ours --
+Staff,Week 1,Week 2
+Name,Tue,Wed
+Jo,,
+Lee,,
+-- theirs --
+Staff,Week 1,Week 2
+Name,Mon,Tue
+Jo,,
+Lee,,x
+-- refuse --
+A person has to look at it.

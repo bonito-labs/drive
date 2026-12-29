@@ -1,0 +1,85 @@
+Two new functions may share a line.
+-- base --
+package a
+
+func A() error {
+	one()
+	return nil
+}
+
+func B() {
+	two()
+}
+
+func C() {
+	three()
+}
+-- ours --
+package a
+
+func A() error {
+	one()
+	return nil
+}
+
+func X() error {
+	ten()
+	eleven()
+	return nope
+}
+
+func B() {
+	two()
+}
+
+func C() {
+	three()
+}
+-- theirs --
+package a
+
+func A() error {
+	one()
+	return nil
+}
+
+func B() {
+	two()
+}
+
+func Y() error {
+	twelve()
+	thirteen()
+	return nope
+}
+
+func C() {
+	three()
+}
+-- expected --
+package a
+
+func A() error {
+	one()
+	return nil
+}
+
+func X() error {
+	ten()
+	eleven()
+	return nope
+}
+
+func B() {
+	two()
+}
+
+func Y() error {
+	twelve()
+	thirteen()
+	return nope
+}
+
+func C() {
+	three()
+}

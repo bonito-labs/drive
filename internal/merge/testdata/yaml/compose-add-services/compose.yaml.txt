@@ -1,0 +1,29 @@
+Both add a different service at the end.
+-- base --
+services:
+  api:
+    build: .
+    ports:
+    - "3000:3000"
+-- ours --
+services:
+  api:
+    build: .
+    ports:
+    - "3000:3000"
+
+  worker:
+    build: .
+    command: ["node", "worker.js"]
+-- theirs --
+services:
+  api:
+    build: .
+    ports:
+    - "3000:3000"
+
+  # Sessions live here.
+  cache:
+    image: redis:7
+-- refuse --
+Both changed something in services.

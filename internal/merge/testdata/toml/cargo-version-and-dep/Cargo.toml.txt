@@ -1,0 +1,55 @@
+One releases, one adds a dependency.
+-- base --
+[package]
+name = "relay"
+version = "0.3.0" # released
+edition = "2021"
+
+[dependencies]
+# Async runtime.
+tokio = { version = "1.38", features = ["rt"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+insta = "1"
+-- ours --
+[package]
+name = "relay"
+version = "0.4.0" # released
+edition = "2021"
+
+[dependencies]
+# Async runtime.
+tokio = { version = "1.38", features = ["rt"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+insta = "1"
+-- theirs --
+[package]
+name = "relay"
+version = "0.3.0" # released
+edition = "2021"
+
+[dependencies]
+# Async runtime.
+tokio = { version = "1.38", features = ["rt"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+insta = "1"
+tempfile = "3"
+-- expected --
+[package]
+name = "relay"
+version = "0.4.0" # released
+edition = "2021"
+
+[dependencies]
+# Async runtime.
+tokio = { version = "1.38", features = ["rt"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+insta = "1"
+tempfile = "3"

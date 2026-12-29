@@ -1,0 +1,27 @@
+Neighbouring strings are corrected by different people.
+-- base --
+fr:
+  "cart.title": "Panier"
+  "cart.empty": 'Votre panier est vide'
+  "cart.total": "Total : %{amount}"
+  checkout:
+    pay: Payer
+    cancel:
+-- ours --
+fr:
+  "cart.title": "Mon panier"
+  "cart.empty": 'Votre panier est vide'
+  "cart.total": "Total : %{amount}"
+  checkout:
+    pay: Payer
+    cancel:
+-- theirs --
+fr:
+  "cart.title": "Panier"
+  "cart.empty": 'Votre panier est vide.'
+  "cart.total": "Total : %{amount}"
+  checkout:
+    pay: Payer
+    cancel: Annuler
+-- refuse --
+Both changed something in fr.

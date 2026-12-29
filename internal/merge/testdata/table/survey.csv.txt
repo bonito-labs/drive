@@ -1,0 +1,20 @@
+-- base --
+response_id,team,rating,comment
+r1,"Design, Brand",4,"Good, but slow"
+r2,Sales,2,"Too many meetings.
+Please fewer."
+r3,Support,5,"She said ""great"""
+-- ours --
+response_id,team,rating,comment
+r1,"Design, Brand",4,"Good, but slow"
+r2,Sales,2,"Too many meetings.
+Please, far fewer."
+r3,Support,5,"She said ""great"""
+-- theirs --
+response_id,team,rating,comment
+r1,"Design, Brand",3,"Good, but slow"
+r2,Sales,2,"Too many meetings.
+Please fewer."
+r3,Support,4,"She said ""great"""
+-- refuse --
+Both changed rows at one place, as git refuses.

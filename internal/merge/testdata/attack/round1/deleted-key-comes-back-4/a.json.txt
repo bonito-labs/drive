@@ -1,0 +1,20 @@
+Deleted key comes back (json).
+-- base --
+{
+  "port": 80,
+  "host": "a",
+  "z": 0
+}
+-- ours --
+{
+  "host": "a",
+  "port": 81,
+  "z": 0
+}
+-- theirs --
+{
+  "host": "a",
+  "z": 0
+}
+-- refuse --
+One side renamed or removed a field and the other used it.

@@ -1,0 +1,93 @@
+One cell's code changed two ways.
+-- base --
+{
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "id": "intro",
+   "metadata": {},
+   "source": ["# Sales"]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "load",
+   "metadata": {},
+   "outputs": [],
+   "source": ["df = read('a.csv')"]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "sum",
+   "metadata": {},
+   "outputs": [],
+   "source": ["df.total.sum()"]
+  }
+ ],
+ "metadata": {},
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
+-- ours --
+{
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "id": "intro",
+   "metadata": {},
+   "source": ["# Sales"]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "load",
+   "metadata": {},
+   "outputs": [],
+   "source": ["df = read('a.csv')"]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "sum",
+   "metadata": {},
+   "outputs": [],
+   "source": ["df.total.max()"]
+  }
+ ],
+ "metadata": {},
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
+-- theirs --
+{
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "id": "intro",
+   "metadata": {},
+   "source": ["# Sales"]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "load",
+   "metadata": {},
+   "outputs": [],
+   "source": ["df = read('a.csv')"]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "sum",
+   "metadata": {},
+   "outputs": [],
+   "source": ["df.total.min()"]
+  }
+ ],
+ "metadata": {},
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
+-- refuse --
+The cell has two versions.

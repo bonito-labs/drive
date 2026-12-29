@@ -1,0 +1,26 @@
+Both give a tag the same new attribute.
+-- base --
+<r>
+<server
+a="1"
+b="2"
+/>
+</r>
+-- ours --
+<r>
+<server
+timeout="5"
+a="1"
+b="2"
+/>
+</r>
+-- theirs --
+<r>
+<server
+a="1"
+b="2"
+timeout="60"
+/>
+</r>
+-- refuse --
+It would not parse.

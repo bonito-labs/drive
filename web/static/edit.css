@@ -1,0 +1,16 @@
+.file.editing:not(.wide) > .editor { grid-column: 1; }
+.editor > .notice { flex: none; }
+.editor textarea { flex: 1; width: 100%; min-height: 160px; margin: 0; border: 0; resize: none; background: var(--paper); color: var(--ink); font-size: 16px; line-height: 1.6; tab-size: 4; }
+.editor textarea:focus-visible { outline: 0; box-shadow: inset 3px 0 0 var(--steel); }
+.editor-text { padding: 22px max(38px, calc(100% - 782px)) 72px 38px; font-family: var(--sans); }
+.editor-code { padding: 12px 24px 40px 38px; font-family: var(--mono); white-space: pre; }
+.editor .prose { flex: none; }
+.editing > .bar { position: relative; }
+.save-state:empty { display: none; }
+.file-body .edit-choices { flex: 0 1 auto; display: flex; flex-wrap: wrap; gap: 8px; }
+.compare { max-height: 50vh; overflow: auto; margin-top: 12px; border: 1px solid var(--line); border-radius: 6px; }
+.compare .fold { padding-inline: 12px; }
+
+@media (max-width: 860px) {
+  .editor-text, .editor-code { padding-inline: 18px; }
+}

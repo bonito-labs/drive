@@ -1,0 +1,10 @@
+-- base --
+2026-12-14 09:00:01 CET deploy started
+-- ours --
+2026-12-14 09:00:01 CET deploy started
+2026-12-14 08:12:00 UTC rolled back
+-- theirs --
+2026-12-14 09:00:01 CET deploy started
+2026-12-14 09:10:00 CET deploy failed
+-- refuse --
+The existing entries and the additions do not share one ascending order.

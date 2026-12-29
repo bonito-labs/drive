@@ -1,0 +1,21 @@
+The shift was meant for Monday, which is now Tuesday.
+-- base --
+Team,Day 1,Day 2
+East,,
+Name,Mon,Tue
+Jo,,
+Lee,,
+-- ours --
+Team,Day 1,Day 2
+West,,
+Name,Tue,Mon
+Jo,,
+Lee,,
+-- theirs --
+Team,Day 1,Day 2
+East,,
+Name,Mon,Tue
+Jo,,
+Lee,x,
+-- refuse --
+A person has to look at it.

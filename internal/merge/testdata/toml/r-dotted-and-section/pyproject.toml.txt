@@ -1,0 +1,16 @@
+One adds a dotted key, one the same key in a section.
+-- base --
+[tool.ruff]
+line-length = 88
+-- ours --
+[tool.ruff]
+line-length = 88
+lint.select = ["E"]
+-- theirs --
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+select = ["F"]
+-- refuse --
+Both set the lint rules differently; the joined file defines them twice.

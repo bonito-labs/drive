@@ -1,0 +1,23 @@
+Both sides add a variable of one name.
+-- base --
+function f() {
+  one();
+  two();
+  three();
+}
+-- ours --
+function f() {
+  one();
+  const b = 1;
+  two();
+  three();
+}
+-- theirs --
+function f() {
+  one();
+  two();
+  const b = 2;
+  three();
+}
+-- refuse --
+It would be there twice.

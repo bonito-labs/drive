@@ -1,0 +1,21 @@
+Bo writes in another column than the day that Ann changed.
+-- base --
+Name,Day off,Note
+Ann,Mon,
+Bo,,
+Cy,,
+-- ours --
+Name,Day off,Note
+Ann,Tue,
+Bo,,
+Cy,,
+-- theirs --
+Name,Day off,Note
+Ann,Mon,
+Bo,,
+Cy,,late
+-- expected --
+Name,Day off,Note
+Ann,Tue,
+Bo,,
+Cy,,late

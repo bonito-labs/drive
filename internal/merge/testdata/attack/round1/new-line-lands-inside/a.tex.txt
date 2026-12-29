@@ -1,0 +1,24 @@
+New line lands inside a commented-out block and vanishes from output.
+-- base --
+alpha
+beta
+gamma
+delta
+epsilon
+-- ours --
+alpha
+beta
+\iffalse
+gamma
+delta
+\fi
+epsilon
+-- theirs --
+alpha
+beta
+gamma
+new result
+delta
+epsilon
+-- refuse --
+One side renamed, moved or removed a title and the other changed what is under it.

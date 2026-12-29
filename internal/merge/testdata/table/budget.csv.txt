@@ -1,0 +1,18 @@
+One adds a column, the other changes a figure.
+-- base --
+code,line,q1,q2
+R1,Rent,3000,3000
+S1,Salaries,42000,42000
+T1,Travel,1500,2000
+-- ours --
+code,line,q1,q2,owner
+R1,Rent,3000,3000,Ann
+S1,Salaries,42000,42000,Bo
+T1,Travel,1500,2000,Cy
+-- theirs --
+code,line,q1,q2
+R1,Rent,3000,3000
+S1,Salaries,42000,42000
+T1,Travel,1500,2600
+-- refuse --
+Both changed rows 1 to 4.

@@ -1,0 +1,27 @@
+Both sides change a cost and the total.
+-- base --
+# Budget
+
+- Rent: 100
+- Food: 50
+- Fun: 10
+
+Total: 160 EUR
+-- ours --
+# Budget
+
+- Rent: 120
+- Food: 50
+- Fun: 10
+
+Total: 180 EUR
+-- theirs --
+# Budget
+
+- Rent: 100
+- Food: 70
+- Fun: 10
+
+Total: 180 EUR
+-- refuse --
+The total is 200 then.

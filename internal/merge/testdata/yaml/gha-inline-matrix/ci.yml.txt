@@ -1,0 +1,81 @@
+One bumps checkout and notes why, one extends the matrix.
+-- base --
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        go: ["1.22", "1.23"]
+    steps:
+      - uses: actions/checkout@v3
+      - name: Test
+        run: |
+          go vet ./...
+
+          go test ./...
+-- ours --
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        go: ["1.22", "1.23"]
+    steps:
+      - uses: actions/checkout@v4 # node20
+      - name: Test
+        run: |
+          go vet ./...
+
+          go test ./...
+-- theirs --
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        go: ["1.22", "1.23", "1.24"]
+    steps:
+      - uses: actions/checkout@v3
+      - name: Test
+        run: |
+          go vet ./...
+
+          go test ./...
+-- expected --
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        go: ["1.22", "1.23", "1.24"]
+    steps:
+      - uses: actions/checkout@v4 # node20
+      - name: Test
+        run: |
+          go vet ./...
+
+          go test ./...

@@ -1,0 +1,21 @@
+The other day stays.
+-- base --
+Staff,Week 1,Week 2
+Name,Mon,Tue
+Jo,,
+Lee,,
+-- ours --
+Staff,Week 1,Week 2
+Name,Tue,Tue
+Jo,,
+Lee,,
+-- theirs --
+Staff,Week 1,Week 2
+Name,Mon,Tue
+Jo,,
+Lee,,x
+-- expected --
+Staff,Week 1,Week 2
+Name,Tue,Tue
+Jo,,
+Lee,,x

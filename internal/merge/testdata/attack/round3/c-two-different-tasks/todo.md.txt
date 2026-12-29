@@ -1,0 +1,29 @@
+C: two different tasks get id T-3 in two sections (same in tables, ADR-, #n, numbered lists, CSV).
+-- base --
+## Todo
+
+- [ ] T-1 alpha
+
+## Done
+
+- [x] T-2 bravo
+-- ours --
+## Todo
+
+- [ ] T-1 alpha
+- [ ] T-3 kilo
+
+## Done
+
+- [x] T-2 bravo
+-- theirs --
+## Todo
+
+- [ ] T-1 alpha
+
+## Done
+
+- [x] T-2 bravo
+- [x] T-3 lima
+-- refuse --
+Both wrote the same number T-1.

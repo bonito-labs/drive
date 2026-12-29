@@ -1,0 +1,63 @@
+One removes a service, one edits a different one.
+-- base --
+services:
+  app:
+    image: app:2.0
+    restart: always
+
+  # Old mail catcher, unused.
+  mailhog:
+    image: mailhog/mailhog
+    ports: ["8025:8025"]
+
+  db:
+    image: mysql:8.0   # LTS
+    volumes:
+      - data:/var/lib/mysql
+
+volumes:
+  data: {}
+-- ours --
+services:
+  app:
+    image: app:2.0
+    restart: always
+
+  db:
+    image: mysql:8.0   # LTS
+    volumes:
+      - data:/var/lib/mysql
+
+volumes:
+  data: {}
+-- theirs --
+services:
+  app:
+    image: app:2.0
+    restart: always
+
+  # Old mail catcher, unused.
+  mailhog:
+    image: mailhog/mailhog
+    ports: ["8025:8025"]
+
+  db:
+    image: mysql:8.4   # LTS
+    volumes:
+      - data:/var/lib/mysql
+
+volumes:
+  data: {}
+-- expected --
+services:
+  app:
+    image: app:2.0
+    restart: always
+
+  db:
+    image: mysql:8.4   # LTS
+    volumes:
+      - data:/var/lib/mysql
+
+volumes:
+  data: {}

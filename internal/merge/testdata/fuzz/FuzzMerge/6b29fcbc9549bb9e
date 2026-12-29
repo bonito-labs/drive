@@ -1,0 +1,5 @@
+go test fuzz v1
+byte('\x05')
+string("b:\n  - x\n  - |\n    t")
+string("0: 0\nb:\n  - x\n  - |\n    t")
+string("b:\n- x\n  - |\n    t")

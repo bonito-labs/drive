@@ -1,0 +1,17 @@
+F leaderboard sorted by score no longer sorted.
+-- base --
+name,score
+ann,99
+bob,90
+-- ours --
+name,score
+ann,99
+bob,90
+cat,70
+-- theirs --
+name,score
+ann,99
+bob,90
+dan,80
+-- refuse --
+Both added something after row 3.

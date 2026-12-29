@@ -1,0 +1,39 @@
+A helper removed while a test that uses it is added (browser_use, tests/ci/test_login.py, shortened).
+-- base --
+import warnings
+
+
+def test_login():
+    warnings.simplefilter("error")
+    assert login("ana")
+
+
+def test_logout():
+    assert logout("ana")
+-- ours --
+
+
+def test_login():
+    assert login("ana")
+
+
+def test_logout():
+    assert logout("ana")
+-- theirs --
+import warnings
+
+
+def test_login():
+    warnings.simplefilter("error")
+    assert login("ana")
+
+
+def test_logout():
+    assert logout("ana")
+
+
+def test_refresh():
+    with warnings.catch_warnings():
+        assert refresh("ana")
+-- refuse --
+See the title.

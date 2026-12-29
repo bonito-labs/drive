@@ -1,0 +1,280 @@
+/* basecoat-css 1.5.2, dist/basecoat-nova.cdn.css. Native Select and Switch
+   only. Keep the explicit class selectors and omit automatic .field styling.
+   Source lines 2694-2711, 3544-3584, 6420-6529 and 8154-8261. */
+select.select {
+  min-width: 0px;
+  appearance: none;
+  --tw-outline-style: none;
+  outline-style: none;
+  -webkit-user-select: none;
+  user-select: none;
+  &:disabled {
+    cursor: not-allowed;
+  }
+  &:disabled {
+    opacity: 50%;
+  }
+  option, optgroup {
+    background-color: Canvas;
+    color: CanvasText;
+  }
+}
+.input[type='checkbox'][role='switch'] {
+  display: inline-flex;
+  flex-shrink: 0;
+  appearance: none;
+  align-items: center;
+  transition-property: all;
+  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+  transition-duration: var(--tw-duration, var(--default-transition-duration));
+  --tw-outline-style: none;
+  outline-style: none;
+  &:disabled {
+    cursor: not-allowed;
+  }
+  &:disabled {
+    opacity: 50%;
+  }
+  &::before {
+    content: var(--tw-content);
+    pointer-events: none;
+  }
+  &::before {
+    content: var(--tw-content);
+    display: block;
+  }
+  &::before {
+    content: var(--tw-content);
+    --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(0px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  &::before {
+    content: var(--tw-content);
+    transition-property: transform, translate, scale, rotate;
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+  }
+  &::before {
+    content: var(--tw-content);
+    --tw-content: '';
+    content: var(--tw-content);
+  }
+}
+select.select {
+  height: calc(var(--spacing) * 8);
+  width: fit-content;
+  border-radius: var(--radius-lg);
+  border-style: var(--tw-border-style);
+  border-width: 1px;
+  border-color: var(--color-input);
+  background-color: transparent;
+  padding-block: var(--spacing);
+  padding-inline-start: calc(var(--spacing) * 2.5);
+  padding-inline-end: calc(var(--spacing) * 8);
+  font-size: var(--text-base);
+  line-height: var(--tw-leading, var(--text-base--line-height));
+  transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;
+  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+  transition-duration: var(--tw-duration, var(--default-transition-duration));
+  & *::selection {
+    background-color: var(--color-primary);
+  }
+  &::selection {
+    background-color: var(--color-primary);
+  }
+  & *::selection {
+    color: var(--color-primary-foreground);
+  }
+  &::selection {
+    color: var(--color-primary-foreground);
+  }
+  &::placeholder {
+    color: var(--color-muted-foreground);
+  }
+  &:focus-visible {
+    border-color: var(--color-ring);
+  }
+  &:focus-visible {
+    --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  &:focus-visible {
+    --tw-ring-color: var(--color-ring);
+    @supports (color: color-mix(in lab, red, red)) {
+      --tw-ring-color: color-mix(in oklab, var(--color-ring) 50%, transparent);
+    }
+  }
+  &[aria-invalid="true"] {
+    border-color: var(--color-destructive);
+  }
+  &[aria-invalid="true"] {
+    --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  &[aria-invalid="true"] {
+    --tw-ring-color: var(--color-destructive);
+    @supports (color: color-mix(in lab, red, red)) {
+      --tw-ring-color: color-mix(in oklab, var(--color-destructive) 20%, transparent);
+    }
+  }
+  &[data-size="sm"] {
+    height: calc(var(--spacing) * 7);
+  }
+  &[data-size="sm"] {
+    border-radius: min(var(--radius-md), 10px);
+  }
+  &[data-size="sm"] {
+    padding-block: calc(var(--spacing) * 0.5);
+  }
+  @media (width >= 48rem) {
+    font-size: var(--text-sm);
+    line-height: var(--tw-leading, var(--text-sm--line-height));
+  }
+  &:is(html.dark *) {
+    background-color: var(--color-input);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-input) 30%, transparent);
+    }
+  }
+  &:is(html.dark *) {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--color-input);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--color-input) 50%, transparent);
+        }
+      }
+    }
+  }
+  &:is(html.dark *) {
+    &[aria-invalid="true"] {
+      border-color: var(--color-destructive);
+      @supports (color: color-mix(in lab, red, red)) {
+        border-color: color-mix(in oklab, var(--color-destructive) 50%, transparent);
+      }
+    }
+  }
+  &:is(html.dark *) {
+    &[aria-invalid="true"] {
+      --tw-ring-color: var(--color-destructive);
+      @supports (color: color-mix(in lab, red, red)) {
+        --tw-ring-color: color-mix(in oklab, var(--color-destructive) 40%, transparent);
+      }
+    }
+  }
+  background-image: var(--chevron-down-icon-50);
+  background-size: 1rem;
+  background-position: center right 0.625rem;
+  background-repeat: no-repeat;
+}
+:is(select.select):dir(rtl) {
+  background-position: center left 0.625rem;
+}
+.input[type='checkbox'][role='switch'] {
+  border-radius: calc(infinity * 1px);
+  border-style: var(--tw-border-style);
+  border-width: 1px;
+  border-color: transparent;
+  &:not(*:checked) {
+    background-color: var(--color-input);
+  }
+  &:checked {
+    background-color: var(--color-primary);
+  }
+  &:focus-visible {
+    border-color: var(--color-ring);
+  }
+  &:focus-visible {
+    --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  &:focus-visible {
+    --tw-ring-color: var(--color-ring);
+    @supports (color: color-mix(in lab, red, red)) {
+      --tw-ring-color: color-mix(in oklab, var(--color-ring) 50%, transparent);
+    }
+  }
+  &[aria-invalid="true"] {
+    border-color: var(--color-destructive);
+  }
+  &[aria-invalid="true"] {
+    --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  &[aria-invalid="true"] {
+    --tw-ring-color: var(--color-destructive);
+    @supports (color: color-mix(in lab, red, red)) {
+      --tw-ring-color: color-mix(in oklab, var(--color-destructive) 20%, transparent);
+    }
+  }
+  &:is(html.dark *) {
+    &:not(*:checked) {
+      background-color: var(--color-input);
+      @supports (color: color-mix(in lab, red, red)) {
+        background-color: color-mix(in oklab, var(--color-input) 80%, transparent);
+      }
+    }
+  }
+  &:is(html.dark *) {
+    &[aria-invalid="true"] {
+      border-color: var(--color-destructive);
+      @supports (color: color-mix(in lab, red, red)) {
+        border-color: color-mix(in oklab, var(--color-destructive) 50%, transparent);
+      }
+    }
+  }
+  &:is(html.dark *) {
+    &[aria-invalid="true"] {
+      --tw-ring-color: var(--color-destructive);
+      @supports (color: color-mix(in lab, red, red)) {
+        --tw-ring-color: color-mix(in oklab, var(--color-destructive) 40%, transparent);
+      }
+    }
+  }
+}
+:is(.input[type='checkbox'][role='switch']):not([data-size='sm']) {
+  height: 18.4px;
+  width: 32px;
+}
+:is(.input[type='checkbox'][role='switch'])[data-size='sm'] {
+  height: 14px;
+  width: 24px;
+}
+:is(.input[type='checkbox'][role='switch']):before {
+  border-radius: calc(infinity * 1px);
+  background-color: var(--color-background);
+}
+html.dark :is(.input[type='checkbox'][role='switch']):not(:checked):before {
+  background-color: var(--color-foreground);
+}
+html.dark :is(.input[type='checkbox'][role='switch']):checked:before {
+  background-color: var(--color-primary-foreground);
+}
+:is(.input[type='checkbox'][role='switch']):not([data-size='sm']):before {
+  width: calc(var(--spacing) * 4);
+  height: calc(var(--spacing) * 4);
+}
+:is(.input[type='checkbox'][role='switch'])[data-size='sm']:before {
+  width: calc(var(--spacing) * 3);
+  height: calc(var(--spacing) * 3);
+}
+:is(.input[type='checkbox'][role='switch']):checked:not([data-size='sm']):before {
+  --tw-translate-x: calc(100% - 2px);
+  translate: var(--tw-translate-x) var(--tw-translate-y);
+}
+:is(.input[type='checkbox'][role='switch']):checked[data-size='sm']:before {
+  --tw-translate-x: calc(100% - 2px);
+  translate: var(--tw-translate-x) var(--tw-translate-y);
+}
+:is(.input[type='checkbox'][role='switch']):dir(rtl):checked:not([data-size='sm']):before {
+  --tw-translate-x: calc(calc(100% - 2px) * -1);
+  translate: var(--tw-translate-x) var(--tw-translate-y);
+}
+:is(.input[type='checkbox'][role='switch']):dir(rtl):checked[data-size='sm']:before {
+  --tw-translate-x: calc(calc(100% - 2px) * -1);
+  translate: var(--tw-translate-x) var(--tw-translate-y);
+}
+:is(.input[type='checkbox'][role='switch']):not(:checked):before {
+  --tw-translate-x: 0px;
+  translate: var(--tw-translate-x) var(--tw-translate-y);
+}

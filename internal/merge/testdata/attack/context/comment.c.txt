@@ -1,0 +1,20 @@
+One comments out what the other fixes.
+-- base --
+a();
+b();
+c();
+d();
+-- ours --
+/*
+a();
+b();
+c();
+*/
+d();
+-- theirs --
+a();
+b(1);
+c();
+d();
+-- refuse --
+The fix would do nothing.

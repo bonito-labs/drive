@@ -1,0 +1,20 @@
+Same task id at end.
+-- base --
+# Tasks
+
+- T1: write spec
+- T2: review spec
+-- ours --
+# Tasks
+
+- T1: write spec
+- T2: review spec
+- T3: ship beta
+-- theirs --
+# Tasks
+
+- T1: write spec
+- T2: review spec
+- T3: call customers
+-- refuse --
+See the title.

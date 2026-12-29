@@ -1,0 +1,29 @@
+Anchors make edits reach further than they look.
+-- base --
+defaults: &defaults
+  adapter: postgres
+  pool: 5
+development:
+  <<: *defaults
+  database: dev
+-- ours --
+defaults: &defaults
+  adapter: postgres
+  pool: 20
+development:
+  <<: *defaults
+  database: dev
+-- theirs --
+defaults: &defaults
+  adapter: postgres
+  pool: 5
+development:
+  <<: *defaults
+  database: dev_local
+-- expected --
+defaults: &defaults
+  adapter: postgres
+  pool: 20
+development:
+  <<: *defaults
+  database: dev_local

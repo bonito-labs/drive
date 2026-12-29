@@ -1,0 +1,19 @@
+-- base --
+# Orders
+
+- 20 chairs from Ikea
+- a projector
+-- ours --
+# Orders
+
+- 20 chairs from Ikea
+- a projector
+- a coffee machine
+-- theirs --
+# Orders
+
+- 20 chairs from Ikea
+- a projector
+- Cancel the last one, we already have it.
+-- refuse --
+The new entry refers to its predecessor.

@@ -1,0 +1,47 @@
+Both sides add a method of one name.
+-- base --
+class A {
+  int a;
+
+  void one() {
+    a = 1;
+  }
+
+  void two() {
+    a = 2;
+  }
+}
+-- ours --
+class A {
+  int a;
+
+  int size() {
+    return a;
+  }
+
+  void one() {
+    a = 1;
+  }
+
+  void two() {
+    a = 2;
+  }
+}
+-- theirs --
+class A {
+  int a;
+
+  void one() {
+    a = 1;
+  }
+
+  int size() {
+    return 7;
+  }
+
+  void two() {
+    a = 2;
+  }
+}
+-- refuse --
+It would be there twice.

@@ -1,0 +1,18 @@
+One drops a label while the other adds one.
+-- base --
+{
+  "title": "Login fails",
+  "labels": ["bug", "auth", "triage"]
+}
+-- ours --
+{
+  "title": "Login fails",
+  "labels": ["bug", "auth"]
+}
+-- theirs --
+{
+  "title": "Login fails",
+  "labels": ["bug", "auth", "triage", "urgent"]
+}
+-- refuse --
+Both changed something in labels.

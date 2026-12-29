@@ -1,0 +1,11 @@
+G same pair swapped is refused.
+-- base --
+- write report
+-- ours --
+- write report
+- Later:
+-- theirs --
+- write report
+- call bank
+-- refuse --
+Both added something after line 1.

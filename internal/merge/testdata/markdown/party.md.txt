@@ -1,0 +1,29 @@
+Both add the same bullet at different places.
+-- base --
+# Party
+
+- Send invites
+- Order the cake
+- Pick a playlist
+- Buy drinks
+- Clean the hall
+-- ours --
+# Party
+
+- Send invites
+- Book the venue
+- Order the cake
+- Pick a playlist
+- Buy drinks
+- Clean the hall
+-- theirs --
+# Party
+
+- Send invites
+- Order the cake
+- Pick a playlist
+- Buy drinks
+- Clean the hall
+- Book the venue
+-- refuse --
+Keeping both doubles the item.

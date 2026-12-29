@@ -1,0 +1,22 @@
+C: two list entries with id 9.
+-- base --
+- v: 1
+- v: 2
+- v: 3
+- v: 4
+-- ours --
+- v: 1
+- id: 9
+  s: a
+- v: 2
+- v: 3
+- v: 4
+-- theirs --
+- v: 1
+- v: 2
+- v: 3
+- id: 9
+  s: b
+- v: 4
+-- refuse --
+Both wrote the same id.

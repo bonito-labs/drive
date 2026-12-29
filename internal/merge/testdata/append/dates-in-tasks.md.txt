@@ -1,0 +1,19 @@
+-- base --
+# Tasks
+
+- [ ] 2026-12-14 review the contract
+- [ ] 2026-12-20 order new chairs
+-- ours --
+# Tasks
+
+- [ ] 2026-12-14 review the contract
+- [ ] 2026-12-20 order new chairs
+- [ ] 2027-01-15 paint every wall
+-- theirs --
+# Tasks
+
+- [ ] 2026-12-14 review the contract
+- [ ] 2026-12-20 order new chairs
+- [ ] 2026-12-28 call the plumber
+-- refuse --
+Both added a task. Only logs, records and rows with ids are joined.

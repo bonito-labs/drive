@@ -1,0 +1,39 @@
+Each side raises one package, and one adds another at the end.
+-- base --
+[project]
+dependencies = [
+    "httpx>=0.27", # HTTP
+    "mcp==1.26.0",
+    "pypdf==6.9.1",
+    "reportlab==4.4.9",
+    "pillow==12.1.1"
+]
+-- ours --
+[project]
+dependencies = [
+    "httpx>=0.27", # HTTP
+    "mcp==1.26.0",
+    "pypdf==6.10.2",
+    "reportlab==4.4.9",
+    "pillow==12.1.1"
+]
+-- theirs --
+[project]
+dependencies = [
+    "httpx>=0.27", # HTTP
+    "mcp==1.26.0",
+    "pypdf==6.9.1",
+    "reportlab==4.4.9",
+    "pillow==12.2.0",
+    "typer"
+]
+-- expected --
+[project]
+dependencies = [
+    "httpx>=0.27", # HTTP
+    "mcp==1.26.0",
+    "pypdf==6.10.2",
+    "reportlab==4.4.9",
+    "pillow==12.2.0",
+    "typer"
+]

@@ -1,0 +1,28 @@
+-- base --
+{
+  "name": "x",
+  "exports": {
+    "browser": "./web.js",
+    "deno": "./deno.js"
+  }
+}
+-- ours --
+{
+  "name": "x",
+  "exports": {
+    "browser": "./web.js",
+    "deno": "./deno.js",
+    "default": "./index.js"
+  }
+}
+-- theirs --
+{
+  "name": "x",
+  "exports": {
+    "browser": "./web.js",
+    "deno": "./deno.js",
+    "react-native": "./native.js"
+  }
+}
+-- refuse --
+A default condition would hide another export.

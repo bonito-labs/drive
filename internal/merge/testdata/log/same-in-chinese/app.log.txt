@@ -1,0 +1,11 @@
+-- base --
+2026-12-26 09:00:00 worker started
+-- ours --
+2026-12-26 09:00:00 worker started
+2026-12-26 10:00:00 ada opened a ticket
+2026-12-26 10:20:00 同上
+-- theirs --
+2026-12-26 09:00:00 worker started
+2026-12-26 10:10:00 bo went home
+-- refuse --
+A line means the one above it.

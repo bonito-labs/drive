@@ -1,0 +1,18 @@
+An object replaced by a string while the other edits inside it.
+-- base --
+{
+  "database": {"host": "db.local", "port": 5432},
+  "debug": false
+}
+-- ours --
+{
+  "database": "postgres://db.local:5432",
+  "debug": false
+}
+-- theirs --
+{
+  "database": {"host": "db.local", "port": 6432},
+  "debug": false
+}
+-- refuse --
+The new port would be lost.

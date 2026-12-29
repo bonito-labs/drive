@@ -1,0 +1,19 @@
+One side adds to a branch, the other turns its condition around.
+-- base --
+if [ -n "$CI" ]; then
+  make build
+  make test
+fi
+-- ours --
+if [ -n "$CI" ]; then
+  make build
+  make test
+  make deploy
+fi
+-- theirs --
+if [ -z "$CI" ]; then
+  make build
+  make test
+fi
+-- refuse --
+It would deploy when it should not.

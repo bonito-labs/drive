@@ -1,0 +1,86 @@
+import { expect, link, rename, row, test } from "./helpers.js";
+
+const help = (page) => page.getByRole("main", { name: "Keyboard shortcuts" });
+const account = (page) => page.getByRole("button", { name: /^You are / });
+const shortcuts = (page) => page.getByRole("menuitem", { name: /^Keyboard shortcuts/ });
+const done = (page) => help(page).getByRole("button", { name: "Done" });
+
+test("shortcut help preserves keyboard navigation and leaves typing alone", async ({ page, client, signIn }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "MacIntel" }));
+  const drive = await client.drive({ "a.txt": "one", "b.txt": "two" });
+  await signIn();
+  await page.goto(drive.url());
+  await expect(link(page, "b.txt")).toBeVisible();
+  await page.keyboard.press("End");
+  const active = row(page, "b.txt");
+  await expect(active).toBeFocused();
+  await page.keyboard.press("Shift+Slash");
+  await expect(help(page)).toBeVisible();
+  await expect(help(page)).toContainText("Space");
+  await expect(help(page)).toContainText("Cmd + Up");
+  await page.keyboard.press("Escape");
+  await expect(active).toBeFocused();
+  await expect(active).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Space");
+  const look = page.getByRole("dialog", { name: "Quick look at b.txt" });
+  await expect(look).toBeVisible();
+  await page.keyboard.press("Shift+Slash");
+  await expect(look).toHaveJSProperty("open", true);
+  await expect(help(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("F2");
+  await expect(rename(page)).toBeFocused();
+  await page.keyboard.press("Shift+Slash");
+  await expect(rename(page)).toHaveValue(/\?/);
+  await expect(help(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(drive.url("b.txt"));
+  await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Source" })).toContainText("two");
+  await page.keyboard.press("Shift+Slash");
+  await expect(help(page)).toContainText("Cmd + E");
+  await expect(help(page)).toContainText("Cmd + S");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Meta+e");
+  const editor = page.getByRole("textbox", { name: "Text of b.txt" });
+  await expect(editor).toBeFocused();
+  await page.keyboard.press("Shift+Slash");
+  await expect(editor).toHaveValue("?two");
+  await expect(help(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+  await page.keyboard.press("Meta+s");
+  await expect.poll(() => drive.read("b.txt")).toBe("?two");
+});
+
+test("the account menu shows Windows keys and returns focus when done", async ({ page, signIn }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "Win32" }));
+  await signIn();
+  await account(page).press("Enter");
+  await shortcuts(page).press("Enter");
+  await expect(help(page)).toContainText("Ctrl + K");
+  await expect(help(page)).toContainText("Ctrl + S");
+  await expect(help(page)).not.toContainText("Cmd");
+  await done(page).click();
+  await expect(account(page)).toBeFocused();
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("searchbox", { name: "Search this drive" });
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Shift+Slash");
+  await expect(search).toHaveValue("?");
+  await expect(help(page)).toHaveCount(0);
+});
+
+test("a narrow window shows the same shortcut help from its sidebar", async ({ page, signIn }) => {
+  await page.setViewportSize({ width: 640, height: 568 });
+  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "MacIntel" }));
+  await signIn();
+  await account(page).click();
+  await shortcuts(page).click();
+  await expect(help(page)).toContainText("Cmd + A");
+  await expect(help(page)).toContainText("Search this drive");
+  await expect(help(page).getByRole("heading", { name: "Keyboard shortcuts" })).toBeInViewport();
+  expect(await help(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await done(page).click();
+  await expect(help(page)).toHaveCount(0);
+});

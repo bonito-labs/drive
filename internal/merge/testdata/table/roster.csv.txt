@@ -1,0 +1,15 @@
+Both add a column of one name with different values.
+-- base --
+id,name
+1,Ann
+2,Bo
+-- ours --
+id,name,team
+1,Ann,red
+2,Bo,blue
+-- theirs --
+id,name,team
+1,Ann,red
+2,Bo,green
+-- refuse --
+Bo's team is two different things.

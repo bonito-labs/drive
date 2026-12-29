@@ -1,0 +1,14 @@
+Deleted key comes back (ini).
+-- base --
+[s]
+port=80
+host=a
+-- ours --
+[s]
+host=a
+port=81
+-- theirs --
+[s]
+host=a
+-- refuse --
+One side deleted or changed text that the other moved.

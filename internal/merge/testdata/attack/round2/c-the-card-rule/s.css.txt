@@ -1,0 +1,68 @@
+C: the .card rule is defined twice with different colors.
+-- base --
+.c00 { color: red; }
+.c01 { color: red; }
+.c02 { color: red; }
+.c03 { color: red; }
+.c04 { color: red; }
+.c05 { color: red; }
+.c06 { color: red; }
+.c07 { color: red; }
+.c08 { color: red; }
+.c09 { color: red; }
+.c10 { color: red; }
+.c11 { color: red; }
+.c12 { color: red; }
+.c13 { color: red; }
+.c14 { color: red; }
+.c15 { color: red; }
+.c16 { color: red; }
+.c17 { color: red; }
+.c18 { color: red; }
+.c19 { color: red; }
+-- ours --
+.c00 { color: red; }
+.c01 { color: red; }
+.card { color: red; }
+.c02 { color: red; }
+.c03 { color: red; }
+.c04 { color: red; }
+.c05 { color: red; }
+.c06 { color: red; }
+.c07 { color: red; }
+.c08 { color: red; }
+.c09 { color: red; }
+.c10 { color: red; }
+.c11 { color: red; }
+.c12 { color: red; }
+.c13 { color: red; }
+.c14 { color: red; }
+.c15 { color: red; }
+.c16 { color: red; }
+.c17 { color: red; }
+.c18 { color: red; }
+.c19 { color: red; }
+-- theirs --
+.c00 { color: red; }
+.c01 { color: red; }
+.c02 { color: red; }
+.c03 { color: red; }
+.c04 { color: red; }
+.c05 { color: red; }
+.c06 { color: red; }
+.c07 { color: red; }
+.c08 { color: red; }
+.c09 { color: red; }
+.c10 { color: red; }
+.c11 { color: red; }
+.c12 { color: red; }
+.c13 { color: red; }
+.c14 { color: red; }
+.c15 { color: red; }
+.card { color: blue; }
+.c16 { color: red; }
+.c17 { color: red; }
+.c18 { color: red; }
+.c19 { color: red; }
+-- refuse --
+Both added "rule .card".

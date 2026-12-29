@@ -1,0 +1,12 @@
+-- base --
+item
+red
+blue
+-- ours --
+-- theirs --
+red
+item
+blue
+bluw
+-- refuse --
+One side emptied the table that the other changed.

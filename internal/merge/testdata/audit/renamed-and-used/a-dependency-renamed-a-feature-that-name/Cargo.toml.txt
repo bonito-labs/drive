@@ -1,0 +1,25 @@
+A dependency renamed, a feature that names it added (turso, bindings/rust/Cargo.toml, shortened).
+-- base --
+[features]
+default = []
+
+[dependencies]
+limbo_core = { workspace = true, features = ["io_uring"] }
+thiserror = "2.0.9"
+-- ours --
+[features]
+default = []
+index_experimental = ["limbo_core/index_experimental"]
+
+[dependencies]
+limbo_core = { workspace = true, features = ["io_uring"] }
+thiserror = "2.0.9"
+-- theirs --
+[features]
+default = []
+
+[dependencies]
+turso_core = { workspace = true, features = ["io_uring"] }
+thiserror = "2.0.9"
+-- refuse --
+See the title.

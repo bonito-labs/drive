@@ -1,0 +1,45 @@
+Sub-bullets under different parents.
+-- base --
+# Offsite plan
+
+- Travel
+  - Book trains
+  - Reserve taxis
+- Venue
+  - Ask about projector
+  - Confirm catering
+- Agenda
+  - Draft topics
+-- ours --
+# Offsite plan
+
+- Travel
+  - Book trains by Friday
+  - Reserve taxis
+- Venue
+  - Ask about projector
+  - Confirm catering
+- Agenda
+  - Draft topics
+-- theirs --
+# Offsite plan
+
+- Travel
+  - Book trains
+  - Reserve taxis
+- Venue
+  - Ask about projector
+  - Confirm vegetarian catering
+- Agenda
+  - Draft topics
+-- expected --
+# Offsite plan
+
+- Travel
+  - Book trains by Friday
+  - Reserve taxis
+- Venue
+  - Ask about projector
+  - Confirm vegetarian catering
+- Agenda
+  - Draft topics

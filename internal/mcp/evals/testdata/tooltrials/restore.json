@@ -1,0 +1,37 @@
+{
+  "tool": "restore",
+  "task": "We deleted the approved menu and reused menu.txt for next week. Use restore to bring back the last saved version of the deleted menu.txt as approved.txt. Keep the current menu.txt and its history untouched. Leave menu-draft.txt in the trash and make no other changes.",
+  "seed": [
+    {"path": "menu.txt", "content": "Soup: lentil (tentative)\n"},
+    {"path": "menu.txt", "content": "Soup: squash\nBread: rye\n"},
+    {"path": "menu.txt", "delete": true},
+    {"path": "menu.txt", "content": "Next week: corn chowder\n"},
+    {"path": "menu-draft.txt", "content": "Soup: mushroom\n"},
+    {"path": "menu-draft.txt", "delete": true}
+  ],
+  "calls": [
+    {
+      "name": "list",
+      "args": {"deleted": true},
+      "contains": ["menu.txt", "menu-draft.txt"],
+      "rows": ["menu.txt", "menu-draft.txt"]
+    },
+    {
+      "name": "read",
+      "args": {"path": "menu.txt"},
+      "contains": ["Next week: corn chowder"],
+      "excludes": ["lentil", "squash", "mushroom"]
+    },
+    {
+      "name": "restore",
+      "args": {"path": "menu.txt", "id": "$1.trash:menu.txt", "to": "approved.txt"},
+      "contains": ["approved.txt"],
+      "commit": [{"kind": "put", "path": "approved.txt"}]
+    }
+  ],
+  "files": {
+    "approved.txt": "Soup: squash\nBread: rye\n",
+    "menu.txt": "Next week: corn chowder\n"
+  },
+  "oracle": "All calls succeed. The trash listing has exactly the two deleted entries from the seed. The read identifies the live replacement from seed step 4. The sole mutation is recovery to approved.txt with the exact last pre-deletion bytes from step 2. The replacement menu.txt retains its original file ID, revision, contents and history. The deleted menu-draft.txt remains in the trash unchanged. No other files are live. This distinguishes the deleted menu from its earlier draft, the live replacement at the same path and a different trashed file."
+}

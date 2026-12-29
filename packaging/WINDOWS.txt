@@ -1,0 +1,73 @@
+Bonito Drive for Windows (x64)
+
+Open the extracted folder in File Explorer. Type powershell in the address
+bar and press Enter. Run these commands one at a time.
+
+    .\bonito.exe version
+    .\bonito.exe up
+    .\bonito.exe open
+
+Use the browser or the command line. Windows has no folder mount or automatic
+start at sign-in. Run .\bonito.exe help to see the commands. To stop the
+server, run .\bonito.exe down.
+
+If you chose a data folder with --data, pass the same path to up and down.
+For example, use .\bonito.exe down --data 'D:\Bonito Data'.
+
+Work offline with a copy
+
+While connected, choose a new local folder outside any synced folder. Its
+parent must exist. For a folder called Trip on Drive, run
+
+    $trip = Join-Path $env:USERPROFILE 'Trip offline'
+    .\bonito.exe export --for-offline --drive Drive $trip Trip
+    .\bonito.exe export --check-offline $trip
+
+Wait for both commands to exit 0. Review any renamed files. Keep the folder
+beside its private receipt, 'Trip offline.bonito-offline.json'. Keep a
+separate backup. If preparation stops, preserve the partial copy and start
+again with a new name. Ordinary export has different refresh rules.
+
+Edit the files offline. Save and close them before running --check-offline
+again. It rereads tracked files without connecting. A rename appears as a
+missing path and an extra path. A timestamp change alone is harmless.
+
+When connected again, compare both sides with the original snapshot
+
+    .\bonito.exe export --check-offline --compare-server --drive Drive $trip
+
+This scans visible drive metadata by ID to follow moves. A missing ID can
+mean deletion or lost access. A replacement ID means someone reused a path.
+Use --json for original and current paths, IDs and revisions. The original
+file revision is rev. The drive snapshot number is seq.
+
+Checks never sync, upload or delete files. A report with differences exits 1.
+An error without a report means the check failed. Preserve both copies and
+review changes before deciding what to keep.
+
+Upgrade
+
+Get the new Windows ZIP and SHA256SUMS from the same trusted build. In
+PowerShell in the download folder, replace 1.2.3 with your version and run
+
+    $zip = Join-Path $PWD.Path 'bonito_1.2.3_windows_amd64.zip'
+    (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash
+    Get-Content -LiteralPath (Join-Path $PWD.Path 'SHA256SUMS')
+
+Continue only if all 64 characters match the entry for that exact ZIP.
+Uppercase and lowercase letters count as equal.
+
+Quit connected agents. In the old program folder, run .\bonito.exe down
+and close PowerShell. Back up your data. Rename the old program folder and
+extract the new ZIP so bonito.exe has the same full path as before. Agents
+may use that path. Check the version before starting Bonito again.
+
+Remove Bonito
+
+Disconnect each agent you connected, for example .\bonito.exe disconnect claude.
+Quit the agents, stop the server and close PowerShell. Delete only the files
+you extracted from the ZIP.
+
+Keep your configuration and data. The default folder is %APPDATA%\bonito
+in File Explorer. BONITO_HOME changes that location. A folder chosen with
+--data can be elsewhere.

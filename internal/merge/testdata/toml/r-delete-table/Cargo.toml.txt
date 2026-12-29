@@ -1,0 +1,50 @@
+One removes a table that the other edits.
+-- base --
+[package]
+name = "relay"
+version = "0.3.0" # released
+edition = "2021"
+
+[dependencies]
+# Async runtime.
+tokio = { version = "1.38", features = ["rt"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+insta = "1"
+
+[profile.release]
+lto = false
+strip = true
+-- ours --
+[package]
+name = "relay"
+version = "0.3.0" # released
+edition = "2021"
+
+[dependencies]
+# Async runtime.
+tokio = { version = "1.38", features = ["rt"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+insta = "1"
+-- theirs --
+[package]
+name = "relay"
+version = "0.3.0" # released
+edition = "2021"
+
+[dependencies]
+# Async runtime.
+tokio = { version = "1.38", features = ["rt"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+insta = "1"
+
+[profile.release]
+lto = true
+strip = true
+-- refuse --
+One removed the profile that the other tuned.

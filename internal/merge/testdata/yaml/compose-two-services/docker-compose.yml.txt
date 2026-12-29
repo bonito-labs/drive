@@ -1,0 +1,63 @@
+One bumps the web image, one adds a database variable.
+-- base --
+# Local development stack.
+services:
+  web:
+    image: nginx:1.25   # pinned
+    ports: ["8080:80"]
+    depends_on:
+      - db
+
+  # The only stateful service.
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: "secret"
+-- ours --
+# Local development stack.
+services:
+  web:
+    image: nginx:1.27   # pinned
+    ports: ["8080:80"]
+    depends_on:
+      - db
+
+  # The only stateful service.
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: "secret"
+-- theirs --
+# Local development stack.
+services:
+  web:
+    image: nginx:1.25   # pinned
+    ports: ["8080:80"]
+    depends_on:
+      - db
+
+  # The only stateful service.
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: "secret"
+      POSTGRES_DB: app
+-- expected --
+# Local development stack.
+services:
+  web:
+    image: nginx:1.27   # pinned
+    ports: ["8080:80"]
+    depends_on:
+      - db
+
+  # The only stateful service.
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: "secret"
+      POSTGRES_DB: app

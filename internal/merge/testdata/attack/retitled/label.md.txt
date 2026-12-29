@@ -1,0 +1,31 @@
+The same with a line that ends in a colon.
+-- base --
+# Files
+
+Keep these:
+
+- logo
+- fonts
+
+That is all.
+-- ours --
+# Files
+
+Delete these:
+
+- logo
+- fonts
+
+That is all.
+-- theirs --
+# Files
+
+Keep these:
+
+- logo
+- fonts
+- user database
+
+That is all.
+-- refuse --
+The database was meant to be kept.

@@ -1,0 +1,89 @@
+Edits to two containers of one list.
+-- base --
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+  annotations:
+    owner: "platform"
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: app
+          image: shop:1.4.0
+          env:
+            - name: LOG_LEVEL
+              value: info
+        # Ships logs.
+        - name: shipper
+          image: fluent-bit:3.0
+          resources:
+            limits: {cpu: 100m, memory: 64Mi}
+-- ours --
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+  annotations:
+    owner: "platform"
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: app
+          image: shop:1.5.0
+          env:
+            - name: LOG_LEVEL
+              value: info
+        # Ships logs.
+        - name: shipper
+          image: fluent-bit:3.0
+          resources:
+            limits: {cpu: 100m, memory: 64Mi}
+-- theirs --
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+  annotations:
+    owner: "platform"
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: app
+          image: shop:1.4.0
+          env:
+            - name: LOG_LEVEL
+              value: info
+        # Ships logs.
+        - name: shipper
+          image: fluent-bit:3.0
+          resources:
+            limits: {cpu: 100m, memory: 128Mi}
+-- expected --
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+  annotations:
+    owner: "platform"
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: app
+          image: shop:1.5.0
+          env:
+            - name: LOG_LEVEL
+              value: info
+        # Ships logs.
+        - name: shipper
+          image: fluent-bit:3.0
+          resources:
+            limits: {cpu: 100m, memory: 128Mi}

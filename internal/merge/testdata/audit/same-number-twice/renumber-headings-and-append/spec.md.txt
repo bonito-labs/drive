@@ -1,0 +1,53 @@
+Renumber headings and append.
+-- base --
+# Spec
+
+## 1. Goal
+
+Be fast.
+
+## 2. Storage
+
+Use files.
+
+## 3. Network
+
+Use HTTP.
+-- ours --
+# Spec
+
+## 1. Goal
+
+Be fast.
+
+## 2. Users
+
+Two kinds.
+
+## 3. Storage
+
+Use files.
+
+## 4. Network
+
+Use HTTP.
+-- theirs --
+# Spec
+
+## 1. Goal
+
+Be fast.
+
+## 2. Storage
+
+Use files.
+
+## 3. Network
+
+Use HTTP.
+
+## 4. Security
+
+Use TLS.
+-- refuse --
+See the title.

@@ -1,0 +1,40 @@
+-- base --
+# Notes
+
+## Week 50
+
+Wrote tests.
+
+## Week 51
+
+Fixed the build.
+-- ours --
+# Notes
+
+## Week 50
+
+Wrote tests.
+
+## Week 51
+
+Fixed the build.
+
+## Week 1
+
+Plan for 2027.
+-- theirs --
+# Notes
+
+## Week 50
+
+Wrote tests.
+
+## Week 51
+
+Fixed the build.
+
+## Week 52
+
+Party.
+-- refuse --
+The existing entries and the additions do not share one ascending order.

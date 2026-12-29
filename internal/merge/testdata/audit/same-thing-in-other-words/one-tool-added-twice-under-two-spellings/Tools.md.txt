@@ -1,0 +1,31 @@
+One tool added twice under two spellings (crewAI, docs/core-concepts/Tools.md, shortened).
+-- base --
+| Tool | Description |
+|---|---|
+| **CodeDocsSearchTool** | Search code docs. |
+| **CSVSearchTool** | Search in CSV files. |
+| **DirectorySearchTool** | Search in directories. |
+| **WebsiteSearchTool** | Search a website. |
+| **YoutubeSearchTool** | Search in videos. |
+-- ours --
+| Tool | Description |
+|---|---|
+| **CodeDocsSearchTool** | Search code docs. |
+| **CSVSearchTool** | Search in CSV files. |
+| **DirectorySearchTool** | Search in directories. |
+| **WebsiteSearchTool** | Search a website. |
+| **YoutubeSearchTool** | Search in videos. |
+| **BrowserbaseTool** | A tool for interacting with and extracting data from web browsers. |
+| **ExaSearchTool** | A tool designed for performing exhaustive searches across various data sources. |
+-- theirs --
+| Tool | Description |
+|---|---|
+| **BrowserbaseLoadTool** | A tool for interacting with and extracting data from web browsers. |
+| **CodeDocsSearchTool** | Search code docs. |
+| **CSVSearchTool** | Search in CSV files. |
+| **EXASearchTool** | A tool designed for performing exhaustive searches across various data sources. |
+| **DirectorySearchTool** | Search in directories. |
+| **WebsiteSearchTool** | Search a website. |
+| **YoutubeSearchTool** | Search in videos. |
+-- refuse --
+See the title.

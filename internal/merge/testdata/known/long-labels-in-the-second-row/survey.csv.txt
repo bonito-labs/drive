@@ -1,0 +1,27 @@
+An answer in years ends up under a label that says months.
+-- base --
+id,q1,q2
+id,"Age,
+in years","Height,
+in cm"
+a,30,180
+b,41,175
+c,52,169
+-- ours --
+id,q1,q2
+id,"Age,
+in months","Height,
+in cm"
+a,30,180
+b,41,175
+c,52,169
+-- theirs --
+id,q1,q2
+id,"Age,
+in years","Height,
+in cm"
+a,30,180
+b,41,175
+c,53,169
+-- refuse --
+A person has to look at it.

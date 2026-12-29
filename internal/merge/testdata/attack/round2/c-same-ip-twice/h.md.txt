@@ -1,0 +1,17 @@
+C same IP twice (ip:port form).
+-- base --
+| Host | IP |
+|---|---|
+| web-1 | 10.0.0.1 |
+-- ours --
+| Host | IP |
+|---|---|
+| web-1 | 10.0.0.1 |
+| db-1 | 10.0.0.2 |
+-- theirs --
+| Host | IP |
+|---|---|
+| web-1 | 10.0.0.1 |
+| db-2 | 10.0.0.2:22 |
+-- refuse --
+Both added something after line 3.

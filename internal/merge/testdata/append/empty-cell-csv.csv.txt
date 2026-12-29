@@ -1,0 +1,16 @@
+-- base --
+id,room,who
+1,Blue,Ana
+2,,Bo
+-- ours --
+id,room,who
+1,Blue,Ana
+2,,Bo
+3,Red,Dee
+-- theirs --
+id,room,who
+1,Blue,Ana
+2,,Bo
+4,,Eli
+-- refuse --
+Changing the previous row can change what this cell means.

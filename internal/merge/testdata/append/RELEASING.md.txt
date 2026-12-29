@@ -1,0 +1,32 @@
+Concurrent additions at the end of a table inside a longer document.
+-- base --
+## Release notes
+
+| Type | Section |
+|---|---|
+| `fix` | Repairs |
+| `docs` | Guides |
+
+Review the notes before publishing.
+-- ours --
+## Release notes
+
+| Type | Section |
+|---|---|
+| `fix` | Repairs |
+| `docs` | Guides |
+| Any other type | Miscellaneous |
+
+Review the notes before publishing.
+-- theirs --
+## Release notes
+
+| Type | Section |
+|---|---|
+| `fix` | Repairs |
+| `docs` | Guides |
+| `test`, `build` | Excluded |
+
+Review the notes before publishing.
+-- refuse --
+A catch-all row before the exclusions would hide them.

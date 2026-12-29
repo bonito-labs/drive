@@ -1,0 +1,11 @@
+Either order can be read as what happened, and the lines do not say which it was.
+-- base --
+{"writer":"seed","n":0,"event":"deploy started"}
+-- ours --
+{"writer":"seed","n":0,"event":"deploy started"}
+{"writer":"A","n":0,"event":"server stopped"}
+-- theirs --
+{"writer":"seed","n":0,"event":"deploy started"}
+{"writer":"B","n":0,"event":"server started"}
+-- refuse --
+It is not known whether the server runs.

@@ -1,0 +1,10 @@
+-- base --
+- If local, retry.
+-- ours --
+- If local, retry.
+- If remote, wait.
+-- theirs --
+- If local, retry.
+- Otherwise, stop.
+-- refuse --
+The new entry refers to its predecessor.

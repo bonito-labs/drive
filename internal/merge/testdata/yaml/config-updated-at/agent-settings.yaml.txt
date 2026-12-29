@@ -1,0 +1,24 @@
+Same timeout change by both, different update times.
+-- base --
+updated_at: 2026-11-01T10:00:00Z
+agent:
+  model: standard
+  timeout: 30 # seconds
+
+  retries: 2
+-- ours --
+updated_at: 2026-11-03T09:00:00Z
+agent:
+  model: large
+  timeout: 60 # seconds
+
+  retries: 2
+-- theirs --
+updated_at: 2026-11-02T18:30:00Z
+agent:
+  model: standard
+  timeout: 60 # seconds
+
+  retries: 5
+-- refuse --
+Both changed updated_at.

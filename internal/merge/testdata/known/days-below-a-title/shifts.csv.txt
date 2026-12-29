@@ -1,0 +1,18 @@
+The title has no separators, so the labels are not known.
+-- base --
+Shifts
+Name,Mon,Tue
+Jo,,
+Lee,,
+-- ours --
+Shifts
+Name,Tue,Mon
+Jo,,
+Lee,,
+-- theirs --
+Shifts
+Name,Mon,Tue
+Jo,,
+Lee,x,
+-- refuse --
+The shift was meant for Monday, which is now Tuesday.

@@ -1,0 +1,29 @@
+Order matters and both insert at the same place.
+-- base --
+{
+  "steps": [
+    "checkout",
+    "build",
+    "deploy"
+  ]
+}
+-- ours --
+{
+  "steps": [
+    "checkout",
+    "build",
+    "test",
+    "deploy"
+  ]
+}
+-- theirs --
+{
+  "steps": [
+    "checkout",
+    "build",
+    "migrate",
+    "deploy"
+  ]
+}
+-- refuse --
+Nobody can tell whether test or migrate runs first.

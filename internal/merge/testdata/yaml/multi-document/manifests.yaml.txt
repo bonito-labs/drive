@@ -1,0 +1,43 @@
+Two documents in one file.
+-- base --
+kind: Service
+metadata:
+  name: web
+---
+kind: ConfigMap
+metadata:
+  name: web
+data:
+  mode: "a"
+-- ours --
+kind: Service
+apiVersion: v1
+metadata:
+  name: web
+---
+kind: ConfigMap
+metadata:
+  name: web
+data:
+  mode: "a"
+-- theirs --
+kind: Service
+metadata:
+  name: web
+---
+kind: ConfigMap
+metadata:
+  name: web
+data:
+  mode: "b"
+-- expected --
+kind: Service
+apiVersion: v1
+metadata:
+  name: web
+---
+kind: ConfigMap
+metadata:
+  name: web
+data:
+  mode: "b"

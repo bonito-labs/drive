@@ -1,0 +1,21 @@
+Both append to a command's arguments.
+-- base --
+command:
+  - ffmpeg
+  - -i
+  - in.mp4
+-- ours --
+command:
+  - ffmpeg
+  - -i
+  - in.mp4
+  - -vf
+  - scale=640:-1
+-- theirs --
+command:
+  - ffmpeg
+  - -i
+  - in.mp4
+  - -an
+-- refuse --
+Argument order matters and both appended at the end.

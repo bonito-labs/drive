@@ -1,0 +1,26 @@
+One key is written bare by one and quoted by the other.
+-- base --
+[package]
+name = "relay"
+
+[dependencies]
+log = "0.4"
+serde = "1"
+-- ours --
+[package]
+name = "relay"
+
+[dependencies]
+rand = "0.8"
+log = "0.4"
+serde = "1"
+-- theirs --
+[package]
+name = "relay"
+
+[dependencies]
+log = "0.4"
+serde = "1"
+"rand" = "0.9"
+-- refuse --
+Both added rand with different versions; the joined file defines it twice.

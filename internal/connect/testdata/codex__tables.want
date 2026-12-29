@@ -1,0 +1,20 @@
+# Codex
+model = "gpt"
+approval_policy = 'on-request'
+
+[mcp_servers.context7]
+command = "npx"
+args = ["-y", "@upstash/context7-mcp"] # pinned later
+
+[mcp_servers.context7.env]
+KEY = "v"
+
+[[hooks.PreToolUse]]
+matcher = "^Bash$"
+
+[projects."/Users/sam/my.project"]
+trust_level = "trusted"
+
+[mcp_servers.bonito]
+url = "https://drive.example/mcp"
+http_headers = { Authorization = "Bearer bon_SECRET0123456789" }

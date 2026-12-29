@@ -1,0 +1,17 @@
+A space may stand for the equals sign.
+-- base --
+a 1
+b 2
+c 3
+-- ours --
+timeout 5
+a 1
+b 2
+c 3
+-- theirs --
+a 1
+b 2
+c 3
+timeout 60
+-- refuse --
+5 or 60?

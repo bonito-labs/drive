@@ -1,0 +1,13 @@
+﻿{
+	"globalShortcut": "",
+	"mcpServers": {
+		"files": {
+			"command": "npx",
+			"args": ["-y", "files-mcp"]
+		},
+		"bonito": {
+			"command": "/usr/local/bin/bonito",
+			"args": ["mcp", "--agent", "x"]
+		}
+	}
+}

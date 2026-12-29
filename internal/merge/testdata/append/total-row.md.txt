@@ -1,0 +1,19 @@
+-- base --
+| Item | Who pays |
+|---|---|
+| hall | Ana |
+| band | Bo |
+-- ours --
+| Item | Who pays |
+|---|---|
+| hall | Ana |
+| band | Bo |
+| Total | see sheet two |
+-- theirs --
+| Item | Who pays |
+|---|---|
+| hall | Ana |
+| band | Bo |
+| food | Chen |
+-- refuse --
+The closing entry must stay last.

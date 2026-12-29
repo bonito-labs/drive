@@ -1,0 +1,13 @@
+-- base --
+22:10 rounds done
+23:05 door B open
+-- ours --
+22:10 rounds done
+23:05 door B open
+00:40 door B closed
+-- theirs --
+22:10 rounds done
+23:05 door B open
+23:50 alarm in hall 2
+-- refuse --
+The existing entries and the additions do not share one ascending order.

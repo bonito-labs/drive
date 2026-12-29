@@ -1,0 +1,29 @@
+Two bin targets with one name (toml array of tables).
+-- base --
+[[bin]]
+name = "a"
+
+[[bin]]
+name = "b"
+-- ours --
+[[bin]]
+name = "z"
+path = "x"
+
+[[bin]]
+name = "a"
+
+[[bin]]
+name = "b"
+-- theirs --
+[[bin]]
+name = "a"
+
+[[bin]]
+name = "b"
+
+[[bin]]
+name = "z"
+path = "y"
+-- refuse --
+Both wrote the same name.

@@ -1,0 +1,41 @@
+Both write a function with the same name.
+-- base --
+import json
+
+
+def a():
+    pass
+
+
+def b():
+    pass
+-- ours --
+import json
+
+
+def load(path):
+    return open(path)
+
+
+def a():
+    pass
+
+
+def b():
+    pass
+-- theirs --
+import json
+
+
+def a():
+    pass
+
+
+def b():
+    pass
+
+
+def load(url, retries):
+    return fetch(url)
+-- refuse --
+The later one would win.

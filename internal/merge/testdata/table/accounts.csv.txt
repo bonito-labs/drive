@@ -1,0 +1,18 @@
+Same cell changed two ways.
+-- base --
+id,name,email,plan
+1,Acme,ops@acme.test,free
+2,Birch,hi@birch.test,pro
+3,Cobalt,it@cobalt.test,pro
+-- ours --
+id,name,email,plan
+1,Acme,ops@acme.test,pro
+2,Birch,hi@birch.test,pro
+3,Cobalt,it@cobalt.test,pro
+-- theirs --
+id,name,email,plan
+1,Acme,ops@acme.test,enterprise
+2,Birch,hi@birch.test,pro
+3,Cobalt,it@cobalt.test,pro
+-- refuse --
+Acme's plan is two different things.

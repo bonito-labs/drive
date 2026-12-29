@@ -1,0 +1,33 @@
+The same line reworded two ways.
+-- base --
+Proposal
+
+We will rewrite the sync client in the next quarter.
+
+The server stays as it is for now.
+
+We need two engineers for three months.
+
+Risks are listed in the appendix.
+-- ours --
+Proposal
+
+We will rewrite the sync client before June.
+
+The server stays as it is for now.
+
+We need two engineers for three months.
+
+Risks are listed in the appendix.
+-- theirs --
+Proposal
+
+We will replace the sync client in the next quarter.
+
+The server stays as it is for now.
+
+We need two engineers for three months.
+
+Risks are listed in the appendix.
+-- refuse --
+Both changed the same sentence differently.

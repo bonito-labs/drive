@@ -1,0 +1,13 @@
+Extra: Records with a time and no id.
+-- base --
+{"at":"2026-12-26T09:00:00.123Z","event":"start"}
+-- ours --
+{"at":"2026-12-26T09:00:00.123Z","event":"start"}
+{"at":"2026-12-26T10:00:00.5Z","event":"upload"}
+-- theirs --
+{"at":"2026-12-26T09:00:00.123Z","event":"start"}
+{"at":"2026-12-26T10:00:00.45Z","event":"login"}
+-- expected --
+{"at":"2026-12-26T09:00:00.123Z","event":"start"}
+{"at":"2026-12-26T10:00:00.45Z","event":"login"}
+{"at":"2026-12-26T10:00:00.5Z","event":"upload"}

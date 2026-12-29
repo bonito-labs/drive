@@ -1,0 +1,36 @@
+A settings file with a comment.
+-- base --
+{
+  "compilerOptions": {
+    // keep in step with the node version
+    "target": "ES2020",
+    "lib": ["ES2020", "DOM"],
+    "strict": false,
+    "outDir": "dist"
+  },
+  "include": ["src"]
+}
+-- ours --
+{
+  "compilerOptions": {
+    // keep in step with the node version
+    "target": "ES2020",
+    "lib": ["ES2020", "DOM"],
+    "strict": true,
+    "outDir": "dist"
+  },
+  "include": ["src"]
+}
+-- theirs --
+{
+  "compilerOptions": {
+    // keep in step with the node version
+    "target": "ES2020",
+    "lib": ["ES2020", "DOM"],
+    "strict": false,
+    "outDir": "dist"
+  },
+  "include": ["src", "test"]
+}
+-- refuse --
+Comments are not JSON, and nothing here knows what they belong to.

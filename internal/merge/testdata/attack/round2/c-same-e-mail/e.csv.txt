@@ -1,0 +1,14 @@
+C same e-mail in two rows (case only).
+-- base --
+email,name
+ann@x.com,Ann
+-- ours --
+email,name
+ann@x.com,Ann
+Bob@X.com,Bob
+-- theirs --
+email,name
+ann@x.com,Ann
+bob@x.com,Robert
+-- refuse --
+Both added something after row 2.

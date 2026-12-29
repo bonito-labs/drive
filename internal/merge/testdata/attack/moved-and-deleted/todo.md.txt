@@ -1,0 +1,20 @@
+One deletes a bullet that the other ticks and moves to the end.
+-- base --
+# To do
+
+- pay invoice 12
+- call Bo
+- book room
+-- ours --
+# To do
+
+- call Bo
+- book room
+-- theirs --
+# To do
+
+- call Bo
+- book room
+- [x] pay invoice 12
+-- refuse --
+The deleted bullet would be back.

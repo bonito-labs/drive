@@ -1,0 +1,23 @@
+CJK count 4, list has 5.
+-- base --
+出席人员（3人）：
+
+- 王
+- 李
+- 张
+-- ours --
+出席人员（4人）：
+
+- 王
+- 赵
+- 李
+- 张
+-- theirs --
+出席人员（4人）：
+
+- 王
+- 李
+- 张
+- 钱
+-- refuse --
+Both changed the number on line 1 in the same way.

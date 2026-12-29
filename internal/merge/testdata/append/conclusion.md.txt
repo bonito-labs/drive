@@ -1,0 +1,40 @@
+-- base --
+# Study
+
+## Method
+
+We asked 40 people.
+
+## Results
+
+Most said yes.
+-- ours --
+# Study
+
+## Method
+
+We asked 40 people.
+
+## Results
+
+Most said yes.
+
+## Conclusion
+
+It works.
+-- theirs --
+# Study
+
+## Method
+
+We asked 40 people.
+
+## Results
+
+Most said yes.
+
+## Limits
+
+All were students.
+-- refuse --
+The closing entry must stay last.

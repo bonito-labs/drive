@@ -1,0 +1,31 @@
+Steps with ids.
+-- base --
+jobs:
+  x:
+    steps:
+      - id: checkout
+        run: a
+      - id: build
+        run: b
+-- ours --
+jobs:
+  x:
+    steps:
+      - id: checkout
+        run: a
+      - id: build
+        run: b
+      - id: test
+        run: c
+-- theirs --
+jobs:
+  x:
+    steps:
+      - id: checkout
+        run: a
+      - id: build
+        run: b
+      - id: deploy
+        run: d
+-- refuse --
+See the title.

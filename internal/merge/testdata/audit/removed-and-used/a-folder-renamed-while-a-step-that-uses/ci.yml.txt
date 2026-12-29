@@ -1,0 +1,30 @@
+A folder renamed while a step that uses it is added (turso, .github/workflows/c-compat.yml, shortened).
+-- base --
+steps:
+  - name: Build
+    working-directory: bindings/c
+    run: make
+  - name: Test
+    working-directory: bindings/c/tests
+    run: make test
+-- ours --
+steps:
+  - name: Build
+    working-directory: sdks/c
+    run: make
+  - name: Test
+    working-directory: sdks/c/tests
+    run: make test
+-- theirs --
+steps:
+  - name: Build
+    working-directory: bindings/c
+    run: make
+  - name: Test
+    working-directory: bindings/c/tests
+    run: make test
+  - name: Test on Windows
+    working-directory: bindings/c/tests
+    run: make test-windows
+-- refuse --
+See the title.

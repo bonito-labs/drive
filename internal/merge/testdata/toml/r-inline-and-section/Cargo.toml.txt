@@ -1,0 +1,16 @@
+One adds a dependency inline, one as its own table.
+-- base --
+[dependencies]
+log = "0.4"
+-- ours --
+[dependencies]
+log = "0.4"
+tokio = { version = "1.38" }
+-- theirs --
+[dependencies]
+log = "0.4"
+
+[dependencies.tokio]
+version = "1.40"
+-- refuse --
+Both added tokio; an inline table cannot be defined again as a section.

@@ -1,0 +1,17 @@
+A key removed by one and edited by the other.
+-- base --
+{
+  "database": {"host": "db.local", "port": 5432},
+  "debug": false
+}
+-- ours --
+{
+  "debug": false
+}
+-- theirs --
+{
+  "database": {"host": "db.prod", "port": 5432},
+  "debug": false
+}
+-- refuse --
+One removed the database, the other moved it.

@@ -1,0 +1,40 @@
+-- base --
+# Contract
+
+## Rent
+
+500 € a month.
+
+## Deposit
+
+Two months of rent.
+-- ours --
+# Contract
+
+## Rent
+
+500 € a month.
+
+## Deposit
+
+Two months of rent.
+
+## Pets
+
+Allowed.
+-- theirs --
+# Contract
+
+## Rent
+
+500 € a month.
+
+## Deposit
+
+Two months of rent.
+
+## Exception
+
+The section above does not apply to people who already live here.
+-- refuse --
+The new entry refers to its predecessor.

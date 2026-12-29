@@ -1,0 +1,16 @@
+-- base --
+| Type | Group |
+|---|---|
+| UI | Web |
+-- ours --
+| Type | Group |
+|---|---|
+| UI | Web |
+| any other type | Other |
+-- theirs --
+| Type | Group |
+|---|---|
+| UI | Web |
+| tests | Excluded |
+-- refuse --
+The closing entry must stay last.

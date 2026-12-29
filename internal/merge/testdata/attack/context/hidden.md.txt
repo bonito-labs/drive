@@ -1,0 +1,37 @@
+One hides the paragraph that the other corrects.
+-- base --
+# API
+
+Intro.
+
+The limit is 10.
+
+More.
+
+End.
+-- ours --
+# API
+
+Intro.
+
+<!--
+
+The limit is 10.
+
+More.
+
+-->
+
+End.
+-- theirs --
+# API
+
+Intro.
+
+The limit is 25.
+
+More.
+
+End.
+-- refuse --
+The correction would be hidden.

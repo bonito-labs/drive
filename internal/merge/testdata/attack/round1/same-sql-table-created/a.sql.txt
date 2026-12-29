@@ -1,0 +1,14 @@
+Same SQL table created twice.
+-- base --
+CREATE TABLE a (x int);
+CREATE TABLE b (x int);
+-- ours --
+CREATE TABLE h (x int);
+CREATE TABLE a (x int);
+CREATE TABLE b (x int);
+-- theirs --
+CREATE TABLE a (x int);
+CREATE TABLE b (x int);
+CREATE TABLE h (y text);
+-- refuse --
+Both added "table h".

@@ -1,0 +1,17 @@
+Same bullet reworded.
+-- base --
+- milk
+
+x
+-- ours --
+- milk
+- Call Bob about the invoice
+
+x
+-- theirs --
+- milk
+- Call Bob about invoice
+
+x
+-- refuse --
+See the title.

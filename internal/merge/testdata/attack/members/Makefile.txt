@@ -1,0 +1,36 @@
+Both sides add a target of one name.
+-- base --
+build:
+	go build
+
+test:
+	go test
+
+clean:
+	rm x
+-- ours --
+build:
+	go build
+
+lint:
+	go vet
+
+test:
+	go test
+
+clean:
+	rm x
+-- theirs --
+build:
+	go build
+
+test:
+	go test
+
+lint:
+	staticcheck
+
+clean:
+	rm x
+-- refuse --
+It would be there twice.

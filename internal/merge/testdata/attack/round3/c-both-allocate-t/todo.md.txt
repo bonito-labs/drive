@@ -1,0 +1,35 @@
+C: both allocate T-3 from a written next-id and bump it identically.
+-- base --
+Next: T-3
+
+## Todo
+
+- [ ] T-1 alpha
+
+## Done
+
+- [x] T-2 bravo
+-- ours --
+Next: T-4
+
+## Todo
+
+- [ ] T-1 alpha
+- [ ] T-3 kilo
+
+## Done
+
+- [x] T-2 bravo
+-- theirs --
+Next: T-4
+
+## Todo
+
+- [ ] T-1 alpha
+
+## Done
+
+- [x] T-2 bravo
+- [x] T-3 lima
+-- refuse --
+Both wrote the same number T-3.

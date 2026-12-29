@@ -1,0 +1,9 @@
+Dates.
+-- base --
+{"trip": {"start": "2026-01-02", "end": "2026-01-10"}}
+-- ours --
+{"trip": {"start": "2026-01-08", "end": "2026-01-10"}}
+-- theirs --
+{"trip": {"start": "2026-01-02", "end": "2026-01-05"}}
+-- refuse --
+See the title.

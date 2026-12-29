@@ -1,0 +1,14 @@
+Both pin same package.
+-- base --
+pytest==8.0
+ruff==0.5
+-- ours --
+pytest==8.0
+ruff==0.5
+black==24.1
+-- theirs --
+pytest==8.0
+ruff==0.5
+black==24.4
+-- refuse --
+See the title.

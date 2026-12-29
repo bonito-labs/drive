@@ -1,0 +1,41 @@
+Rename heading and add below.
+-- base --
+= Doc
+
+== Groceries
+
+milk
+
+bread
+
+== Work
+
+report
+-- ours --
+= Doc
+
+== Hardware
+
+milk
+
+bread
+
+== Work
+
+report
+-- theirs --
+= Doc
+
+== Groceries
+
+milk
+
+bread
+
+eggs
+
+== Work
+
+report
+-- refuse --
+See the title.

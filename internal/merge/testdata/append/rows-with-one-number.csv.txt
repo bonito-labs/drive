@@ -1,0 +1,14 @@
+Two writers append to one table, each with the next free number.
+-- base --
+writer,n,note
+seed,0,checked
+-- ours --
+writer,n,note
+seed,0,checked
+A,1,paid from the last 20 EUR
+-- theirs --
+writer,n,note
+seed,0,checked
+B,1,paid from the last 20 EUR
+-- refuse --
+The money was spent twice.

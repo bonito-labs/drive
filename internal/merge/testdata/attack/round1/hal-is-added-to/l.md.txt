@@ -1,0 +1,21 @@
+Hal is added to the invite list but lands under Cancelled.
+-- base --
+- ann
+- bob
+- cat
+- dan
+-- ours --
+- ann
+- bob
+
+**Cancelled**
+- cat
+- dan
+-- theirs --
+- ann
+- bob
+- cat
+- dan
+- hal (invite!)
+-- refuse --
+One side renamed, moved or removed a title and the other changed what is under it.

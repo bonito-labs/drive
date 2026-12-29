@@ -1,0 +1,46 @@
+A bold line is a title only right above its list.
+-- base --
+# Vendors
+
+**Approved vendors**
+
+Checked by legal in May.
+
+- Acme
+- Birch
+- Cobalt
+
+**Contacts**
+
+Ask Kim.
+-- ours --
+# Vendors
+
+**Blocked vendors**
+
+Checked by legal in May.
+
+- Acme
+- Birch
+- Cobalt
+
+**Contacts**
+
+Ask Kim.
+-- theirs --
+# Vendors
+
+**Approved vendors**
+
+Checked by legal in May.
+
+- Acme
+- Birch
+- Cobalt
+- Dune
+
+**Contacts**
+
+Ask Kim.
+-- refuse --
+A person has to look at it.

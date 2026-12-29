@@ -1,0 +1,15 @@
+A column renamed by one and edited by the other.
+-- base --
+sku,name,price
+A1,Mug,9
+A2,Tee,19
+-- ours --
+sku,name,price_eur
+A1,Mug,9
+A2,Tee,19
+-- theirs --
+sku,name,price
+A1,Mug,9
+A2,Tee,21
+-- refuse --
+The new price may be in another currency than the renamed column.

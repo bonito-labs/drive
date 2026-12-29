@@ -1,0 +1,11 @@
+-- base --
+2026-12-26 09:00:00 worker started
+-- ours --
+2026-12-26 09:00:00 worker started
+2026-12-26 10:00:00 created db test
+2026-12-26 10:20:00 dropped it
+-- theirs --
+2026-12-26 09:00:00 worker started
+2026-12-26 10:10:00 created db prod
+-- refuse --
+By time, a line of the other side comes between a line and the one that means it.

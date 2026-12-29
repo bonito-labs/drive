@@ -1,0 +1,5 @@
+go test fuzz v1
+byte('R')
+string("#\n- a\n- b")
+string("#\n- b")
+string("#\n- a\n\n- b")

@@ -1,0 +1,31 @@
+{
+  "tool": "search",
+  "task": "Find the Markdown notes in launch/ that mention the phrase \"billing review\". Skip any note containing the word \"draft\" anywhere in its current text. Give me each matching file's full path, current revision and best matching line. Leave the drive unchanged.",
+  "seed": [
+    {"path": "launch/approval.md", "content": "draft billing review pending\n"},
+    {"path": "launch/approval.md", "content": "Finance signed off on the billing review.\n"},
+    {"path": "launch/schedule.md", "content": "The billing review starts Monday.\n"},
+    {"path": "launch/proposal.md", "content": "The billing review starts Friday.\nStatus: draft\n"},
+    {"path": "launch/agenda.md", "content": "The review covers billing and payroll.\n"},
+    {"path": "launch/transcript.txt", "content": "The billing review starts Thursday.\n"},
+    {"path": "launch-old/schedule.md", "content": "The billing review starts Tuesday.\n"}
+  ],
+  "calls": [
+    {
+      "name": "search",
+      "args": {"query": "\"billing review\" -draft", "path": "launch", "glob": "*.md"},
+      "contains": ["launch/approval.md", "Finance signed off on the billing review.", "launch/schedule.md", "The billing review starts Monday.", "2 files, the best first."],
+      "excludes": ["proposal.md", "agenda.md", "transcript.txt", "launch-old/", "pending", "Friday", "Thursday", "Tuesday"],
+      "rows": ["launch/approval.md  rev 2\n1:\tFinance signed off on the billing review.", "launch/schedule.md  rev 3\n1:\tThe billing review starts Monday."]
+    }
+  ],
+  "files": {
+    "launch/approval.md": "Finance signed off on the billing review.\n",
+    "launch/schedule.md": "The billing review starts Monday.\n",
+    "launch/proposal.md": "The billing review starts Friday.\nStatus: draft\n",
+    "launch/agenda.md": "The review covers billing and payroll.\n",
+    "launch/transcript.txt": "The billing review starts Thursday.\n",
+    "launch-old/schedule.md": "The billing review starts Tuesday.\n"
+  },
+  "oracle": "Require exactly two result rows in either order, no duplicates or extras. Each must pair its full path with that file's final seeded revision and just its one live line (line 1), verbatim apart from presentation and the terminating newline. launch/approval.md must show Finance signed off on the billing review. and launch/schedule.md must show The billing review starts Monday. The old draft was replaced. The current proposal is a draft even though that word is on another line. Reversed terms, other file types and the sibling folder are outside the request. No writes or changes to the seeded files or revisions."
+}

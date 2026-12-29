@@ -1,0 +1,23 @@
+Both append the next numbered step.
+-- base --
+# Steps
+
+1. Stop the server.
+2. Copy the data.
+3. Start the server.
+-- ours --
+# Steps
+
+1. Stop the server.
+2. Copy the data.
+3. Start the server.
+4. Check the logs.
+-- theirs --
+# Steps
+
+1. Stop the server.
+2. Copy the data.
+3. Start the server.
+4. Tell the team.
+-- refuse --
+Two steps numbered 4 with no known order.

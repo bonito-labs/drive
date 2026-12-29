@@ -1,0 +1,49 @@
+Both edited other lines of one script.
+-- base --
+jobs:
+  test:
+    steps:
+      - name: Install
+        run: |
+          uv sync \
+            --extra google \
+            --extra langchain \
+            --extra livekit \
+            --extra redis
+-- ours --
+jobs:
+  test:
+    steps:
+      - name: Install
+        run: |
+          uv sync \
+            --extra google \
+            --extra groq \
+            --extra langchain \
+            --extra livekit \
+            --extra redis
+-- theirs --
+jobs:
+  test:
+    steps:
+      - name: Install
+        run: |
+          uv sync \
+            --extra google \
+            --extra langchain \
+            --extra livekit \
+            --extra moq \
+            --extra redis
+-- expected --
+jobs:
+  test:
+    steps:
+      - name: Install
+        run: |
+          uv sync \
+            --extra google \
+            --extra groq \
+            --extra langchain \
+            --extra livekit \
+            --extra moq \
+            --extra redis

@@ -1,0 +1,43 @@
+One adds a document in front.
+-- base --
+kind: Service
+metadata:
+  name: web
+spec:
+  port: 80
+---
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+-- ours --
+kind: Secret
+metadata:
+  name: key
+---
+kind: Service
+metadata:
+  name: web
+spec:
+  port: 80
+---
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+-- theirs --
+kind: Service
+metadata:
+  name: web
+spec:
+  port: 80
+---
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 3
+-- refuse --
+Which document is which is not clear.

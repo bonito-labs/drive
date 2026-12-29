@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bonito-drive"
+version = "0.1.0"
+description = "Python client for Bonito Drive, a shared drive for teams and AI agents"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+bonito_drive = ["py.typed"]
+
+[tool.mypy]
+strict = true
+mypy_path = ["$MYPY_CONFIG_FILE_DIR/examples/job_review", "$MYPY_CONFIG_FILE_DIR/examples/report_review"]

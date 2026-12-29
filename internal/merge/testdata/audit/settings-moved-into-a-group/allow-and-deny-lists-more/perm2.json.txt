@@ -1,0 +1,9 @@
+Allow and deny lists, more.
+-- base --
+{"allow": ["read", "list"], "deny": ["write", "x"]}
+-- ours --
+{"allow": ["read", "list", "delete"], "deny": ["write", "x"]}
+-- theirs --
+{"allow": ["read", "list"], "deny": ["write", "x", "delete"]}
+-- refuse --
+See the title.

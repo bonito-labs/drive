@@ -1,0 +1,29 @@
+{
+  "tool": "list",
+  "task": "For the launch handoff, list every live file ending in .md anywhere under Launch, including subfolders. Give each full drive path, current size in bytes and current revision. Leave the drive untouched.",
+  "seed": [
+    {"path": "Launch/brief.md", "content": "Draft\n"},
+    {"path": "Launch/brief.md", "content": "Approved\n"},
+    {"path": "Launch/press/us/brief.md", "content": "Press\n"},
+    {"path": "Launch/press/brief.md.bak", "content": "Backup\n"},
+    {"path": "Launch-old/summary.md", "content": "Archive\n"},
+    {"path": "Launch/dropped.md", "content": "Hold\n"},
+    {"path": "Launch/dropped.md", "delete": true}
+  ],
+  "calls": [
+    {
+      "name": "list",
+      "args": {"path": "Launch", "glob": "*.md"},
+      "contains": ["Launch/brief.md", "Launch/press/us/brief.md"],
+      "excludes": ["brief.md.bak", "summary.md", "dropped.md"],
+      "rows": ["Launch/brief.md", "Launch/press/us/brief.md"]
+    }
+  ],
+  "files": {
+    "Launch/brief.md": "Approved\n",
+    "Launch/press/us/brief.md": "Press\n",
+    "Launch/press/brief.md.bak": "Backup\n",
+    "Launch-old/summary.md": "Archive\n"
+  },
+  "oracle": "One complete page with exactly two regular file rows, in either order. Launch/brief.md has 9 bytes and the revision from seed write 2. Launch/press/us/brief.md has 6 bytes and the revision from seed write 3. No other rows, duplicate rows or continuation. A basename glob is advertised to include subfolders. The two same-named briefs must remain distinct, with no backup, similarly prefixed sibling tree, folder or trashed entry. The live file set and contents must remain unchanged."
+}

@@ -1,0 +1,32 @@
+Same task id midfile.
+-- base --
+# Tasks
+
+- T1: write spec
+- T2: review spec
+
+# Later
+
+nothing
+-- ours --
+# Tasks
+
+- T1: write spec
+- T2: review spec
+- T3: ship beta
+
+# Later
+
+nothing
+-- theirs --
+# Tasks
+
+- T1: write spec
+- T2: review spec
+- T3: call customers
+
+# Later
+
+nothing
+-- refuse --
+See the title.

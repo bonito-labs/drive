@@ -1,0 +1,18 @@
+One side has an unclosed quote.
+-- base --
+id,note
+1,"hello"
+2,"world"
+3,"again"
+-- ours --
+id,note
+1,"hello"
+2,"world
+3,"again"
+-- theirs --
+id,note
+1,"hello"
+2,"world"
+3,"once more"
+-- refuse --
+The rows of ours cannot be told apart.

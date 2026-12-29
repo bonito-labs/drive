@@ -1,0 +1,48 @@
+A section is moved while the other person edits it.
+-- base --
+# Runbook
+
+## Restart
+
+Drain the node first.
+Then restart the service and watch the logs.
+
+## Backup
+
+Backups run nightly at 02:00.
+
+## Contacts
+
+Page the on-call engineer.
+-- ours --
+# Runbook
+
+## Backup
+
+Backups run nightly at 02:00.
+
+## Contacts
+
+Page the on-call engineer.
+
+## Restart
+
+Drain the node first.
+Then restart the service and watch the logs.
+-- theirs --
+# Runbook
+
+## Restart
+
+Drain the node and wait five minutes.
+Then restart the service and watch the logs.
+
+## Backup
+
+Backups run nightly at 02:00.
+
+## Contacts
+
+Page the on-call engineer.
+-- refuse --
+The edit is inside a section that the other side moved.

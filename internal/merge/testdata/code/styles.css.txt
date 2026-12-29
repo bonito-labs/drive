@@ -1,0 +1,53 @@
+Different rules.
+-- base --
+body {
+  margin: 0;
+  font-family: sans-serif;
+}
+
+.header {
+  height: 64px;
+}
+
+.footer {
+  padding: 16px;
+}
+-- ours --
+body {
+  margin: 0;
+  font-family: sans-serif;
+}
+
+.header {
+  height: 56px;
+}
+
+.footer {
+  padding: 16px;
+}
+-- theirs --
+body {
+  margin: 0;
+  font-family: sans-serif;
+}
+
+.header {
+  height: 64px;
+}
+
+.footer {
+  padding: 24px;
+}
+-- expected --
+body {
+  margin: 0;
+  font-family: sans-serif;
+}
+
+.header {
+  height: 56px;
+}
+
+.footer {
+  padding: 24px;
+}

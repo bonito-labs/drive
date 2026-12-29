@@ -1,0 +1,7 @@
+# sum of the quickstart, date, person or agent, and ok or the wrong turn the text caused
+503111264-2408 2026-12-25 agent ok
+503111264-2408 2026-12-25 agent ok
+503111264-2408 2026-12-25 agent ok
+3374915864-2480 2026-12-25 agent ok
+3374915864-2480 2026-12-25 agent ok
+3374915864-2480 2026-12-25 agent ok

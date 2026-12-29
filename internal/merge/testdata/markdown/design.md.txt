@@ -1,0 +1,36 @@
+Neighboring front matter keys.
+-- base --
+---
+title: Storage design
+status: draft
+owner: ann
+reviewers: 2
+---
+
+# Storage design
+
+Blobs live in one bucket per region.
+-- ours --
+---
+title: Storage design
+status: review
+owner: ann
+reviewers: 2
+---
+
+# Storage design
+
+Blobs live in one bucket per region.
+-- theirs --
+---
+title: Storage design
+status: draft
+owner: bo
+reviewers: 2
+---
+
+# Storage design
+
+Blobs live in one bucket per region.
+-- refuse --
+The two edits touch each other, so they may depend on each other.

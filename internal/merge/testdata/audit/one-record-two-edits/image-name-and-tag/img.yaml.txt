@@ -1,0 +1,15 @@
+Image name and tag.
+-- base --
+image:
+  repository: nginx
+  tag: "1.25"
+-- ours --
+image:
+  repository: caddy
+  tag: "1.25"
+-- theirs --
+image:
+  repository: nginx
+  tag: "1.27"
+-- refuse --
+See the title.

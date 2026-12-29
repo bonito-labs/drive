@@ -1,0 +1,17 @@
+D running balance, markdown table.
+-- base --
+| date | amt | balance |
+|---|---|---|
+| 2024-01-01 | | 1000 |
+-- ours --
+| date | amt | balance |
+|---|---|---|
+| 2024-01-01 | | 1000 |
+| 2024-02-01 | -100 | 900 |
+-- theirs --
+| date | amt | balance |
+|---|---|---|
+| 2024-01-01 | | 1000 |
+| 2024-02-02 | -50 | 950 |
+-- refuse --
+Both added something after line 3.

@@ -1,0 +1,17 @@
+E: new attendee lands under the full-width-colon label 请假： (on leave); the ASCII colon 请假: is refused.
+-- base --
+- 张伟
+- 王芳
+- 李娜
+-- ours --
+- 张伟
+- 王芳
+- 李娜
+- 赵强
+-- theirs --
+- 张伟
+请假：
+- 王芳
+- 李娜
+-- refuse --
+One side renamed, moved or removed a title and the other changed what is under it.

@@ -1,0 +1,71 @@
+One rewrites a folded description, one adds a response.
+-- base --
+openapi: 3.1.0
+paths:
+  /users:
+    get:
+      description: >
+        Returns every user.
+        Results are not paged.
+      responses:
+        "200":
+          description: OK
+  /health:
+    get:
+      responses:
+        "200":
+          description: OK
+-- ours --
+openapi: 3.1.0
+paths:
+  /users:
+    get:
+      description: >
+        Returns every user.
+        Results are paged,
+        fifty at a time.
+      responses:
+        "200":
+          description: OK
+  /health:
+    get:
+      responses:
+        "200":
+          description: OK
+-- theirs --
+openapi: 3.1.0
+paths:
+  /users:
+    get:
+      description: >
+        Returns every user.
+        Results are not paged.
+      responses:
+        "200":
+          description: OK
+  /health:
+    get:
+      responses:
+        "200":
+          description: OK
+        "503":
+          description: Unavailable
+-- expected --
+openapi: 3.1.0
+paths:
+  /users:
+    get:
+      description: >
+        Returns every user.
+        Results are paged,
+        fifty at a time.
+      responses:
+        "200":
+          description: OK
+  /health:
+    get:
+      responses:
+        "200":
+          description: OK
+        "503":
+          description: Unavailable

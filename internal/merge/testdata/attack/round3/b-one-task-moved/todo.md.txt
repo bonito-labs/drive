@@ -1,0 +1,42 @@
+B: one task moved to Done by one and to Doing by the other, both rewording it, is now there twice.
+-- base --
+## Todo
+
+- [ ] T-1 alpha
+- [ ] T-2 fix login
+
+## Doing
+
+- [ ] T-3 c
+
+## Done
+
+- [x] T-4 d
+-- ours --
+## Todo
+
+- [ ] T-1 alpha
+
+## Doing
+
+- [ ] T-3 c
+
+## Done
+
+- [x] T-4 d
+- [x] T-2 SSO redirect solved
+-- theirs --
+## Todo
+
+- [ ] T-1 alpha
+
+## Doing
+
+- [ ] T-3 c
+- [ ] T-2 checking tokens
+
+## Done
+
+- [x] T-4 d
+-- refuse --
+Both wrote the same number T-1.

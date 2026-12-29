@@ -1,0 +1,40 @@
+One deletes a service that the other edits.
+-- base --
+# Local development stack.
+services:
+  web:
+    image: nginx:1.25   # pinned
+    ports: ["8080:80"]
+    depends_on:
+      - db
+
+  # The only stateful service.
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: "secret"
+-- ours --
+# Local development stack.
+services:
+  web:
+    image: nginx:1.25   # pinned
+    ports: ["8080:80"]
+-- theirs --
+# Local development stack.
+services:
+  web:
+    image: nginx:1.25   # pinned
+    ports: ["8080:80"]
+    depends_on:
+      - db
+
+  # The only stateful service.
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: "secret"
+      POSTGRES_DB: app
+-- refuse --
+One removed the database service and the other configured it further.

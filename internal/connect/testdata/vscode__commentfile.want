@@ -1,0 +1,13 @@
+// nothing here yet
+{
+  "mcpServers": {
+    "bonito": {
+      "type": "http",
+      "url": "https://drive.example/mcp",
+      "headers": {
+        "Authorization": "Bearer bon_SECRET0123456789"
+      },
+      "tools": ["*"]
+    }
+  }
+}

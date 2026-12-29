@@ -1,0 +1,51 @@
+One adds an import, the other appends a function.
+-- base --
+import { db } from "./db";
+
+export async function getUser(id: string) {
+  return db.users.find(id);
+}
+
+export async function listUsers() {
+  return db.users.all();
+}
+-- ours --
+import { db } from "./db";
+import { log } from "./log";
+
+export async function getUser(id: string) {
+  return db.users.find(id);
+}
+
+export async function listUsers() {
+  return db.users.all();
+}
+-- theirs --
+import { db } from "./db";
+
+export async function getUser(id: string) {
+  return db.users.find(id);
+}
+
+export async function listUsers() {
+  return db.users.all();
+}
+
+export async function countUsers() {
+  return db.users.count();
+}
+-- expected --
+import { db } from "./db";
+import { log } from "./log";
+
+export async function getUser(id: string) {
+  return db.users.find(id);
+}
+
+export async function listUsers() {
+  return db.users.all();
+}
+
+export async function countUsers() {
+  return db.users.count();
+}
