@@ -106,6 +106,47 @@ func (b *Bucket) Get(ctx context.Context, hash string, offset, length int64) (io
 	if length <= 0 {
 		return io.NopCloser(bytes.NewReader(nil)), nil
 	}
+	body, err := b.from(ctx, hash, offset, length)
+	if err != nil {
+		return nil, err
+	}
+	return &download{ReadCloser: body, b: b, ctx: ctx, hash: hash, offset: offset, length: length, tries: bucketTries}, nil
+}
+
+// download asks for the rest when the connection breaks in the middle.
+type download struct {
+	io.ReadCloser
+	b              *Bucket
+	ctx            context.Context
+	hash           string
+	offset, length int64 // of what is still to come
+	tries          int
+}
+
+func (d *download) Read(p []byte) (int, error) {
+	for {
+		n, err := d.ReadCloser.Read(p)
+		d.offset, d.length = d.offset+int64(n), d.length-int64(n)
+		if n > 0 && err != io.EOF {
+			return n, nil
+		} else if err == nil || err == io.EOF {
+			return n, err
+		} else if d.ctx.Err() != nil {
+			return 0, d.ctx.Err()
+		}
+		if d.tries--; d.tries == 0 || d.length <= 0 {
+			return 0, fmt.Errorf("%w: %w", errBucket, err)
+		}
+		rest, err := d.b.from(d.ctx, d.hash, d.offset, d.length)
+		if err != nil {
+			return 0, err
+		}
+		d.ReadCloser.Close()
+		d.ReadCloser = rest
+	}
+}
+
+func (b *Bucket) from(ctx context.Context, hash string, offset, length int64) (io.ReadCloser, error) {
 	res, err := b.ask(ctx, http.MethodGet, hash, nil, nil, fmt.Sprintf("bytes=%d-%d", offset, offset+length-1))
 	if err != nil {
 		return nil, err

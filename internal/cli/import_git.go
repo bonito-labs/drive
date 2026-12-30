@@ -37,6 +37,7 @@ type gitNode struct {
 	kids   map[string]*gitNode // by folded name; nil for a file
 	rev    int64
 	git    string // the path it has in git, if that is known
+	cid    string // the content it had on the drive, until this import writes it
 }
 
 func (n *gitNode) path() string {
@@ -156,7 +157,12 @@ func (g *gitImport) attach(n *gitNode, p string) {
 	at.kids[names.Fold(n.name)] = n
 }
 
-func (g *gitImport) emit(op gitOp) { g.ops = append(g.ops, op) }
+func (g *gitImport) emit(op gitOp) {
+	if op.kind == api.OpPut {
+		op.node.cid = ""
+	}
+	g.ops = append(g.ops, op)
+}
 
 func (g *gitImport) delete(n *gitNode) {
 	g.emit(gitOp{kind: api.OpDelete, node: n, from: n.path()})
@@ -529,6 +535,70 @@ func (g *gitImport) content(ctx context.Context, blobs *catFile, blob string, li
 	return content, false, err
 }
 
+// unchanged refuses a commit that would replace or delete a file someone changed
+// on the drive after an earlier import. What a stopped import already did of
+// this commit is fine.
+func (g *gitImport) unchanged(c gitio.LogCommit, limit int64, blobs *catFile) error {
+	const tooLarge = "too large"
+	ids := map[string]string{}
+	var buf []byte
+	id := func(mode, blob string) (string, error) {
+		if !strings.HasPrefix(mode, "100") {
+			return "", nil
+		}
+		if id, ok := ids[blob]; ok {
+			return id, nil
+		}
+		r, size, err := blobs.open(blob)
+		if err != nil {
+			return "", err
+		}
+		id := tooLarge
+		if limit <= 0 || size <= limit {
+			if buf == nil {
+				buf = make([]byte, api.BlockSize)
+			}
+			if id, err = blobContentID(r, size, buf); err != nil {
+				return "", err
+			}
+		}
+		ids[blob] = id
+		return id, blobs.end(r)
+	}
+	for _, f := range c.Files {
+		before := cmp.Or(f.From, f.Path)
+		for _, p := range slices.Compact([]string{before, f.Path}) {
+			n := g.file(p)
+			if n == nil || n.cid == "" {
+				continue
+			}
+			old, err := id(f.OldMode, f.OldBlob)
+			if err != nil {
+				return err
+			}
+			// The drive kept an earlier version, as it could not take this one.
+			ours := old == n.cid || p == before && old == tooLarge
+			for i := -1; i < len(c.Files) && !ours; i++ {
+				other := f
+				if i >= 0 {
+					other = c.Files[i]
+				}
+				for _, side := range [][2]string{{other.Mode, other.Blob}, {other.OldMode, other.OldBlob}} {
+					have, err := id(side[0], side[1])
+					if err != nil {
+						return err
+					}
+					ours = ours || have == n.cid
+				}
+			}
+			if !ours {
+				return api.Errorf(api.CodeExists, "%s has changes on the drive that did not come from this repository, and commit %.10s changes it too. Give the file another name on the drive to keep both.", oneLine(join(g.target, n.path())), c.ID)
+			}
+		}
+	}
+	return nil
+}
+
 // send makes the planned operations of one git commit into one drive commit, or
 // into several if there are too many.
 func (g *gitImport) send(ctx context.Context, c gitio.LogCommit, message, session string, limit int64, blobs *catFile) (parts int, err error) {
@@ -604,7 +674,7 @@ func (g *gitImport) send(ctx context.Context, c gitio.LogCommit, message, sessio
 func (g *gitImport) load(ctx context.Context) (files int, err error) {
 	err = eachEntry(ctx, g.d, api.ListOptions{Folder: g.target, Recursive: true}, func(entries []api.Entry) error {
 		for _, e := range entries {
-			n := &gitNode{rev: e.Rev}
+			n := &gitNode{rev: e.Rev, cid: e.CID}
 			if e.Kind == api.Folder {
 				n.kids = map[string]*gitNode{}
 			} else {
@@ -768,27 +838,24 @@ func (c *fileCall) importGit(ctx context.Context, repo, arg string, dry bool) er
 func (g *gitImport) replay(ctx context.Context, c *fileCall, repo string, ids []string, next int, limit int64, dry bool, s *gitImportSummary, done *atomic.Int64) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	blobs := &catFile{}
-	if !dry {
-		cat := gitCommand(ctx, repo, "cat-file", "--batch")
-		in, err := cat.StdinPipe()
-		if err != nil {
-			return err
-		}
-		out, err := cat.StdoutPipe()
-		if err != nil {
-			return err
-		}
-		if err := cat.Start(); err != nil {
-			return gitError(err, "")
-		}
-		defer func() {
-			in.Close()
-			cancel()
-			_ = cat.Wait()
-		}()
-		blobs.ask, blobs.said = in, bufio.NewReaderSize(out, 1<<16)
+	cat := gitCommand(ctx, repo, "cat-file", "--batch")
+	in, err := cat.StdinPipe()
+	if err != nil {
+		return err
 	}
+	contents, err := cat.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cat.Start(); err != nil {
+		return gitError(err, "")
+	}
+	defer func() {
+		in.Close()
+		cancel()
+		_ = cat.Wait()
+	}()
+	blobs := &catFile{ask: in, said: bufio.NewReaderSize(contents, 1<<16)}
 	span := ids[len(ids)-1]
 	if next > 0 {
 		span = ids[next-1] + ".." + span
@@ -805,6 +872,9 @@ func (g *gitImport) replay(ctx context.Context, c *fileCall, repo string, ids []
 	}
 	err = gitio.ReadLog(out, func(commit gitio.LogCommit) error {
 		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := g.unchanged(commit, limit, blobs); err != nil {
 			return err
 		}
 		g.plan(commit.Files)

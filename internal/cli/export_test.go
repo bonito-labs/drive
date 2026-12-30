@@ -31,6 +31,35 @@ func needGit(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 }
 
+// A slow export reports progress on stderr even when all went well.
+// Reject warnings and errors, including those mixed in with progress.
+func onlyGitProgress(stderr string) bool {
+	for line := range strings.Lines(stderr) {
+		if line == "Checking the export folder\n" {
+			continue
+		}
+		digits, ok := strings.CutSuffix(line, " commits written\n")
+		n, err := strconv.Atoi(strings.ReplaceAll(digits, ",", ""))
+		if !ok || err != nil || n < 0 || digits != count(n) {
+			return false
+		}
+	}
+	return true
+}
+
+func TestOnlyGitProgress(t *testing.T) {
+	for _, good := range []string{"", "4 commits written\n", "Checking the export folder\n0 commits written\n1,200 commits written\n"} {
+		if !onlyGitProgress(good) {
+			t.Errorf("unexpected diagnostic in %q", good)
+		}
+	}
+	for _, bad := range []string{"warning\n", "4 commits written\nwarning\n", "4 commits written", "4,2 commits written\n"} {
+		if onlyGitProgress(bad) {
+			t.Errorf("ignored diagnostic in %q", bad)
+		}
+	}
+}
+
 func gitRun(t *testing.T, repo string, args ...string) string {
 	t.Helper()
 	all := append([]string{"-C", repo, "-c", "user.name=Ann Person", "-c", "user.email=ann@example.com", "-c", "commit.gpgsign=false"}, args...)
@@ -305,7 +334,7 @@ func TestExportGitRandomDays(t *testing.T) {
 					}
 					r.drive = e.d
 					status, out, errOut := r.cli("", append([]string{"export", "--git", dirs[e.name]}, e.args...)...)
-					if status != 0 || errOut != "" {
+					if status != 0 || !onlyGitProgress(errOut) {
 						t.Fatalf("seed %d, %s, round %d: %d %q %q", seed, e.name, round, status, out, errOut)
 					}
 					checkTrees(t, dirs[e.name], e.d, whole, e.part, r.seq())
@@ -462,7 +491,7 @@ func TestExportGitFilesLeftBehind(t *testing.T) {
 	}
 	gitRun(t, dir, "checkout-index", "a")
 	for range 2 {
-		if status, s, errOut := export(); status != 0 || s.Behind != "" || errOut != "" {
+		if status, s, errOut := export(); status != 0 || s.Behind != "" || !onlyGitProgress(errOut) {
 			t.Fatalf("out of the way: %d %+v %q", status, s, errOut)
 		}
 	}
@@ -483,7 +512,7 @@ func TestExportGitLongPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(t.TempDir(), "repo")
-	if status, out, errOut := r.cli("", "export", "--git", dir); status != 0 || errOut != "" {
+	if status, out, errOut := r.cli("", "export", "--git", dir); status != 0 || !onlyGitProgress(errOut) {
 		t.Fatalf("%d %q %q", status, out, errOut)
 	}
 	if got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(long))); err != nil || string(got) != "x" {
@@ -712,7 +741,7 @@ func TestImportGit(t *testing.T) {
 	mv("x", "tmp")
 	mv("y", "x")
 	mv("tmp", "y")
-	commit("swap")
+	commit("swap\n\nBonito-Commit: 7") // Part of the message, not an export trailer.
 	mv("y", "y2")
 	write("y/inside", long("in"))
 	commit("a file becomes a folder")
@@ -798,7 +827,9 @@ func TestImportGit(t *testing.T) {
 			out := gitRun(t, repo, "log", "--first-parent", "-z", "--date=raw", "--format=%an <%ae> %ad|%B", "HEAD")
 			for _, commit := range strings.Split(strings.Trim(out, "\x00"), "\x00") {
 				who, message, _ := strings.Cut(commit, "|")
-				message, _ = gitio.Strip(message)
+				if repo == dst {
+					message, _ = gitio.Strip(message)
+				}
 				if message = strings.TrimRight(message, "\n"); message != "nothing" {
 					all = append(all, who+"|"+message)
 				}
@@ -814,6 +845,91 @@ func TestImportGit(t *testing.T) {
 	commit("later")
 	if status, out, errOut = r.cli("", "import", "--git", src, "in"); past != nil && (status != 0 || !strings.Contains(out, "Imported 1 commit ")) {
 		t.Fatalf("later: %d %q %q", status, out, errOut)
+	}
+}
+
+func TestImportGitAgainKeepsChangesOnTheDrive(t *testing.T) {
+	needGit(t)
+	writeFiles := func(t *testing.T, dir string, files map[string]string) {
+		t.Helper()
+		for p, text := range files {
+			if err := os.WriteFile(filepath.Join(dir, p), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, tt := range []struct {
+		name   string
+		change func(r *rig, src string)
+		file   string // that the second commit changes too, or empty
+	}{
+		{"edited in both", func(r *rig, src string) {
+			r.write("a.md", "theirs")
+			writeFiles(t, src, map[string]string{"a.md": "two"})
+		}, "a.md"},
+		{"deleted in git", func(r *rig, src string) {
+			r.write("a.md", "theirs")
+			gitRun(t, src, "rm", "-q", "a.md")
+		}, "a.md"},
+		{"renamed in git", func(r *rig, src string) {
+			r.write("a.md", "theirs")
+			gitRun(t, src, "mv", "a.md", "b.md")
+		}, "a.md"},
+		{"new in both", func(r *rig, src string) {
+			r.write("new.md", "theirs")
+			writeFiles(t, src, map[string]string{"new.md": "two"})
+		}, "new.md"},
+		{"the same change in both", func(r *rig, src string) {
+			r.write("a.md", "two")
+			r.write("other.md", "theirs")
+			writeFiles(t, src, map[string]string{"a.md": "two"})
+		}, ""},
+		{"another file", func(r *rig, src string) {
+			r.write("other.md", "theirs")
+			writeFiles(t, src, map[string]string{"a.md": "two", "empty": "", "new.md": "new"})
+			gitRun(t, src, "rm", "-q", "was-empty")
+		}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			src := t.TempDir()
+			gitRun(t, src, "init", "-q", "-b", "main")
+			commit := func(message string) {
+				t.Helper()
+				gitRun(t, src, "add", "-A")
+				gitRun(t, src, "commit", "-q", "-m", message)
+			}
+			writeFiles(t, src, map[string]string{"a.md": "one", "other.md": "one", "empty": "x", "was-empty": ""})
+			commit("one")
+			r := newRig(t)
+			if status, out, errOut := r.cli("", "import", "--git", src); status != 0 {
+				t.Fatalf("first: %d %q %q", status, out, errOut)
+			}
+			tt.change(r, src)
+			commit("two")
+			if tt.file == "" {
+				if status, out, errOut := r.cli("", "import", "--git", src); status != 0 || r.read("a.md") != "two" || r.read("other.md") != "theirs" {
+					t.Fatalf("again: %d %q %q", status, out, errOut)
+				}
+				return
+			}
+			before := r.seq()
+			for _, args := range [][]string{{"import", "--git", src, "--dry-run"}, {"import", "--git", src}} {
+				status, out, errOut := r.cli("", args...)
+				if status != ExitConflict || out != "" || !strings.Contains(errOut, tt.file+" has changes on the drive") || !strings.Contains(errOut, "1 of 2 commits were imported") {
+					t.Errorf("%q: %d %q %q", args, status, out, errOut)
+				}
+				if got := r.read(tt.file); got != "theirs" || r.seq() != before {
+					t.Fatalf("%q left %q, seq %d after %d", args, got, r.seq(), before)
+				}
+			}
+			// What the message says to do works.
+			if status, _, errOut := r.cli("", "mv", tt.file, "mine.md"); status != 0 {
+				t.Fatal(errOut)
+			}
+			if status, out, errOut := r.cli("", "import", "--git", src); status != 0 || r.read("mine.md") != "theirs" {
+				t.Errorf("after the rename: %d %q %q", status, out, errOut)
+			}
+		})
 	}
 }
 

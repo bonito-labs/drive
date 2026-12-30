@@ -3,12 +3,12 @@ import { localOnly, serverNow } from "./api.js";
 import { checkName, commitBatches, freeName, mkdir, move, putText, rename, restoreDeleted, trash } from "./ops.js";
 import { onThisComputer } from "./clients.js";
 import { lostOnClose, tabOnly, useDraft } from "./draft.js";
-import { midSentence, plural, shareReferences, visibleName, when } from "./format.js";
+import { midSentence, plural, shareReferences, size, visibleName, when } from "./format.js";
 import { pickFolder } from "./folder-picker.js";
 import { navigate, urlFor } from "./router.js";
 import { appleKeys } from "./shortcuts.js";
 import { useChanges } from "./store.js";
-import { Button, Name, Select, ask, copyText, openDialog, reason, toast, toastError, undoable, useLoad } from "./ui.js";
+import { Button, Loading, Name, Select, ask, copyText, openDialog, reason, toast, toastError, undoable, useLoad } from "./ui.js";
 
 export { pickFolder };
 
@@ -114,12 +114,21 @@ export function renameEntry(store, entry) {
   });
 }
 
+/** Undo must not take what was put in the folder since. */
+async function removeNewFolder(store, id) {
+  const folder = await store.api.statID(id);
+  if (folder.deleted) return;
+  const { entries, snapshot } = await store.api.list({ folder: folder.path, limit: 1 });
+  if (entries.length) throw new Error(`${visibleName(folder.name)} is no longer empty, so it stays.`);
+  await store.api.commit([trash(folder, snapshot.seq)]);
+}
+
 /** Makes a folder under a free name. The list then lets the person type over it. */
 export async function newFolder(store, folder, taken) {
   const name = freeName("New folder", taken);
   try {
     const [{ entry }] = (await store.api.commit([mkdir(folder ? `${folder}/${name}` : name)])).results;
-    undoable(() => store.api.commit([trash(entry, store.seq)]).then(() => toast("The new folder is gone again."), toastError));
+    undoable(() => removeNewFolder(store, entry.id).then(() => toast("The new folder is gone again."), toastError));
     return entry;
   } catch (error) {
     toastError(error);
@@ -180,23 +189,28 @@ const samePlace = (op, current) => (current && !current.deleted && current.path 
 const DAY = 86_400;
 const LASTS = [[3600, "1 hour"], [DAY, "1 day"], [7 * DAY, "7 days"]];
 
+const linkScope = (link) => link.rev ? `Version ${link.rev} only` : "Includes future edits";
+
 function LinkRow({ link, reference, above, multiple, busy, stop }) {
   const creator = link.by?.name || "Someone";
   const until = new Date(link.expires).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replaceAll(" ", "\u00a0");
   return html`<li class="link-row">
-    <span><${Name}>${creator}<//> <code>${reference}</code><br />
+    <span><${Name}>${creator}<//> <code>${reference}</code> · ${linkScope(link)}<br />
       <span class="muted">${above ? "The link above works\u00a0until" : `Made ${midSentence(when(link.created))} · Ends`} ${until}</span></span>
     <${Button} disabled=${busy} aria-label=${multiple ? `Stop link ${reference} by ${visibleName(creator)}` : "Stop link"} onClick=${() => stop(link)}>Stop link<//>
   </li>`;
 }
 
 /** Makes a link to one file for someone who is not in the drive, and shows those it already has. */
-export function linkTo(store, entry) {
-  const title = `Share ${visibleName(entry.name)}`;
+export function linkTo(store, entry, { version, manage = false } = {}) {
+  // Capture at review. A save while this dialog is open must not change the selection.
+  const { id, rev, name, size: bytes } = version ?? entry;
+  const historical = Boolean(version);
+  const title = `${manage ? "Links for" : "Share"} ${visibleName(name)}`;
   return openDialog(({ close }) => {
     const [lasts, setLasts] = useState(DAY);
     const [busy, setBusy] = useState(false);
-    const [state, show] = useState({ links: [] });
+    const [state, show] = useState({ links: [], loading: true });
     const { links, made, failed, copied, ended } = state;
     const reference = shareReferences(links);
     const form = useRef();
@@ -204,11 +218,16 @@ export function linkTo(store, entry) {
     const latest = useRef(0);
     const [error, setError] = useState("");
     const draft = useDraft(store, entry);
-    const { data: local } = useLoad(async (signal) => store.me.user.admin && localOnly(signal), [store]);
+    const { data: local } = useLoad(async (signal) => !manage && store.me.user.admin && localOnly(signal), [store]);
     const here = made ? onThisComputer(made.url) : local;
+    const [live, setLive] = useState(false);
+    const [changed, setChanged] = useState(false);
     const [empty, setEmpty] = useState(entry.size === 0);
     useChanges(store, (changes) => {
-      for (const change of changes) if (change.entry.id === entry.id) setEmpty(change.entry.size === 0);
+      for (const change of changes) if (change.entry.id === id) {
+        setEmpty(change.entry.size === 0);
+        if (change.entry.rev > rev && !change.entry.deleted) setChanged(true);
+      }
     });
     const display = (list, target, copied) => {
       const active = list.filter((link) => Date.parse(link.expires) > serverNow());
@@ -224,7 +243,10 @@ export function linkTo(store, entry) {
       let active;
       try {
         // A trashed file may still have links listed until they expire.
-        if (target) await store.api.statID(entry.id);
+        if (target) {
+          const file = await store.api.statID(entry.id);
+          if (file.deleted) throw new Error("This file is in the trash.");
+        }
         if (!current()) return;
         active = (await store.api.links()).filter((link) => link.drive === store.info.id && link.entry === entry.id)
           .sort((a, b) => Date.parse(b.created) - Date.parse(a.created));
@@ -298,7 +320,16 @@ export function linkTo(store, entry) {
     };
     const make = (event) => {
       event.preventDefault();
-      if (!made && !failed) act(() => store.api.createLink(entry.id, lasts), true);
+      if (manage || made || failed) return;
+      act(async () => {
+        if (id !== entry.id || !Number.isSafeInteger(rev) || rev < 1) throw new Error("Reopen the file to check its version.");
+        const target = await store.api.createLink(id, lasts, live ? undefined : rev);
+        if (target.drive !== store.info.id || target.entry !== id || (target.rev ?? 0) !== (live ? 0 : rev)) {
+          await refresh(null);
+          throw new Error("The link did not match your selection. Nothing was copied. Check the links below.");
+        }
+        return target;
+      }, true);
     };
     const stop = (link) => act(async () => {
       try {
@@ -308,10 +339,31 @@ export function linkTo(store, entry) {
       }
       return made?.id === link.id ? null : made;
     });
+    const rows = links.length > 0 && html`<ul aria-label=${manage ? "Unexpired links" : "Links that work now"}>${links.map((link) => html`<${LinkRow}
+      key=${link.id} link=${link} above=${made?.id === link.id} reference=${reference(link.id)} multiple=${links.length > 1} busy=${busy} stop=${stop} />`)}</ul>`;
+    if (manage) return html`<div class="choices" ref=${form}>
+      <h2>${title}</h2>
+      <p>Unexpired links can work again when this file is put back. Stop any you want to end.</p>
+      ${state.loading ? html`<${Loading} label="Checking links" />`
+        : failed ? html`<p role="alert">Could not check links. <button class="link" type="button" onClick=${() => refresh()}>Try again</button></p>`
+        : rows || html`<p role="status">No unexpired links you can manage.</p>`}
+      ${error && html`<p class="field-error" role="alert">${error}</p>`}
+      <div class="actions"><${Button} onClick=${() => close()}>Done<//></div>
+    </div>`;
     return html`<form ref=${form} onSubmit=${make}>
       <h2>${title}</h2>
-      <p>Anyone with the link can read this file, including future edits.${here ? " This link only works on this computer." : ""}</p>
-      ${draft && html`<div><p role="status">${empty && html`<strong>The saved file is empty.</strong> `}${tabOnly(draft) ? lostOnClose : "Unsaved changes stay in this browser."}</p>
+      <p>Anyone with the link can read this file.${here ? " This link only works on this computer." : ""}</p>
+      ${historical && name !== entry.name && html`<p>The link shows the earlier name <${Name}>${name}<//>. The file is now called <${Name}>${entry.name}<//>.</p>`}
+      ${made || historical ? html`<p><strong>${linkScope(made ?? { rev })}</strong>${!live && ` · ${size(bytes)}`}</p>`
+        : html`<fieldset class="choices" disabled=${busy}>
+          <legend>What can they see?</legend>
+          <label><input type="radio" name="scope" checked=${!live} onChange=${() => setLive(false)} />
+            <span><strong>This version only</strong><br /><span class="muted">Version ${rev} · ${size(bytes)}</span></span></label>
+          <label><input type="radio" name="scope" checked=${live} onChange=${() => setLive(true)} />
+            <span><strong>Include future edits</strong><br /><span class="muted">Each visit shows the latest save, including agent edits.</span></span></label>
+        </fieldset>`}
+      ${changed && !live && !historical && html`<p role="status">A newer version was saved. This link still shares version ${rev}.</p>`}
+      ${draft && !historical && html`<div><p role="status">${(live ? empty : bytes === 0) && html`<strong>The saved file is empty.</strong> `}${tabOnly(draft) ? lostOnClose : "Unsaved changes stay in this browser."}</p>
         ${store.info.write && html`<button type="button" class="link" disabled=${busy} onClick=${resume}>Continue editing</button>`}
       </div>`}
       ${made ? !failed && html`<div class="paste"><pre ref=${address} tabindex="0" role="group" aria-label="Link">${made.url}</pre>
@@ -322,8 +374,8 @@ export function linkTo(store, entry) {
       ${ended && html`<p role="alert">Link <code>${ended}</code> is no longer active.</p>`}
       ${error && html`<p class="field-error" role="alert">${error}</p>`}
       ${failed && html`<p role="alert">${made ? "Could not check this link." : "Could not load active links."} <button type="button" class="link" disabled=${busy} onClick=${() => refresh()}>Try again</button></p>`}
-      ${links.length > 0 && html`<ul aria-label="Links that work now">${links.map((link) => html`<${LinkRow} key=${link.id} link=${link} above=${made?.id === link.id}
-        reference=${reference(link.id)} multiple=${links.length > 1} busy=${busy} stop=${stop} />`)}</ul>`}
+      ${rows && html`<p class="muted">${!live && links.some((link) => !link.rev) && html`<strong>Other links can still show future edits. </strong>`}Stop links separately. Trashing the file only pauses them.</p>`}
+      ${rows}
       <div class="actions"><${Button} onClick=${() => close()}>${made ? "Done" : "Cancel"}<//>
         ${!made && html`<${Button} type="submit" tone="primary" busy=${busy} disabled=${failed}>${ended ? "Copy new link" : "Copy link"}<//>`}</div>
     </form>`;

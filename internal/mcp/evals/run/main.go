@@ -137,26 +137,36 @@ func pick(names []string, way string) ([]evals.Task, error) {
 }
 
 func runAll(ctx context.Context, c config, tasks []evals.Task, out io.Writer, stdout io.Writer) error {
+	return schedule(ctx, c, tasks, out, stdout, func(t evals.Task, n int) result {
+		return one(ctx, c, t, n)
+	})
+}
+
+func schedule(ctx context.Context, c config, tasks []evals.Task, out, stdout io.Writer, runOne func(evals.Task, int) result) error {
 	var mu sync.Mutex
-	var blocked string
+	var blocked error
 	var errs []error
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, c.parallel)
+submit:
 	for n := range c.runs {
 		for _, t := range tasks {
 			select {
 			case slots <- struct{}{}:
 			case <-ctx.Done():
+				break submit
 			}
+			// A run may have been blocked or canceled while we waited for a slot.
 			mu.Lock()
-			stop := blocked != "" || ctx.Err() != nil
+			stop := blocked != nil || ctx.Err() != nil
 			mu.Unlock()
 			if stop {
-				break
+				<-slots
+				break submit
 			}
 			wg.Go(func() {
 				defer func() { <-slots }()
-				r := one(ctx, c, t, n+1)
+				r := runOne(t, n+1)
 				if ctx.Err() != nil {
 					return // a run cut short says nothing about the agent
 				}
@@ -168,7 +178,7 @@ func runAll(ctx context.Context, c config, tasks []evals.Task, out io.Writer, st
 				}
 				errs = append(errs, err)
 				if r.Blocked {
-					blocked = r.Why
+					blocked = fmt.Errorf("stopped: %s cannot be used now: %s", c.agent, r.Why)
 				}
 				word := "ok  "
 				if !r.OK {
@@ -183,8 +193,5 @@ func runAll(ctx context.Context, c config, tasks []evals.Task, out io.Writer, st
 		}
 	}
 	wg.Wait()
-	if blocked != "" {
-		errs = append(errs, fmt.Errorf("stopped: %s cannot be used now: %s", c.agent, blocked))
-	}
-	return errors.Join(append(errs, ctx.Err())...)
+	return errors.Join(append(errs, blocked, ctx.Err())...)
 }

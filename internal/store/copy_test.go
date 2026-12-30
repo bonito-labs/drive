@@ -842,6 +842,52 @@ func TestCopyOfABlockThatGoesOrIsLost(t *testing.T) {
 	}
 }
 
+// A restore of a damaged backup leaves out what it cannot read, and someone may
+// send that again while another computer already follows.
+func TestCopyOfABlockThatIsRepaired(t *testing.T) {
+	t.Parallel()
+	l := lead(t)
+	data := noise(80 << 10)
+	kept := save(t, l.d, "kept.bin", 0, send(t, l.d, data))
+	save(t, l.d, "later.bin", 0, send(t, l.d, noise(70<<10)))
+	backup, restored := t.TempDir(), t.TempDir()
+	if _, err := l.s.Backup(bg, backup, false); err != nil {
+		t.Fatal(err)
+	}
+	damaged, err := NewDisk(filepath.Join(backup, "blocks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := damaged.Delete(bg, api.HashBlock(data)); err != nil {
+		t.Fatal(err)
+	}
+	if lost, err := Restore(bg, backup, restored, RestoreOptions{Damaged: true}); err != nil || lost != 1 {
+		t.Fatal(lost, err)
+	}
+	s := open(t, restored)
+	defer s.Close()
+	l = &leader{t: t, s: s, d: openAs(t, s, l.secret, "Work"), secret: l.secret}
+
+	r := replica(t, t.TempDir(), ReplicaOptions{})
+	k := connect(t, l.s, r, nil, quick)
+	l.caughtUp(k, r)
+	if r.State().Missing != 1 || k.copy.State().Missing != 1 {
+		t.Error("nobody is told that a block is missing:", r.State().Missing, k.copy.State().Missing)
+	}
+	save(t, l.d, "again.bin", 0, send(t, l.d, data))
+	reads(t, l.d, kept.ID, 0, data)
+	rounds := k.copy.State().Rounds
+	k.rounds(rounds + 2)
+	l.caughtUp(k, r)
+	k.stop()
+	if err := r.TakeOver(bg, Settings{}); err != nil {
+		t.Fatal(err)
+	}
+	next := open(t, r.dir)
+	defer next.Close()
+	reads(t, openAs(t, next, l.secret, "Work"), kept.ID, 0, data)
+}
+
 func TestCopyRefusesAnotherServer(t *testing.T) {
 	t.Parallel()
 	l := lead(t)

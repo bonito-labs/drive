@@ -47,6 +47,7 @@ func openExportFolder(folder string, create bool) (*os.Root, error) {
 			}
 		}
 	}
+	abs = longParent(abs)
 	base := filepath.VolumeName(abs) + string(filepath.Separator)
 	root, err := os.OpenRoot(base)
 	if err != nil || len(abs) <= len(base) {

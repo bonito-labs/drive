@@ -74,6 +74,25 @@ func TestUndoHoles(t *testing.T) {
 			t.Fatalf("%v %v", r.Done, r.Left)
 		}
 	})
+	for _, restored := range []bool{false, true} {
+		on(t, fmt.Sprintf("a file edited and deleted in one save, restored %t", restored), func(t *testing.T, d *drive) {
+			d.write("a.md", "ada\n")
+			a := d.entry("a.md")
+			d.as(robot).commit(
+				api.Op{Kind: api.OpPut, ID: a.ID, Base: a.Rev, Content: &api.Content{Size: 6, Inline: []byte("robot\n")}},
+				api.Op{Kind: api.OpDelete, ID: a.ID, Base: a.Rev},
+			)
+			if restored {
+				d.as(bob).back(a.ID)
+				d.want("a.md \"robot\\n\"\n")
+			}
+			r := d.undo(session)
+			d.want("a.md \"ada\\n\"\n")
+			if len(r.Left) > 0 {
+				t.Fatalf("%v %v", r.Done, r.Left)
+			}
+		})
+	}
 	on(t, "what a folder in it takes along", func(t *testing.T, d *drive) {
 		d.as(robot).write("x/b", "agent\n")
 		d.write("x/z/a", "ada\n")

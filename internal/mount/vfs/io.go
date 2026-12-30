@@ -486,6 +486,9 @@ func (f *FS) cut(ctx context.Context, n *node, size int64) error {
 	defer n.io.Unlock()
 	f.mu.Lock()
 	same := n.size() == size
+	if same && len(n.Torn) > 0 {
+		f.torn(n, clip(n.Torn, size))
+	}
 	f.mu.Unlock()
 	if same || n.Folder {
 		return nil

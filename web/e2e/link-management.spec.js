@@ -156,6 +156,92 @@ test("a failed check needs a retry and a fresh copy action", async ({ page, clie
   expect(seen.posts).toBe(1);
 });
 
+test("a save while sharing leaves the selected version and the copied bytes alone", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ [file]: "Approved copy" });
+  const { rev } = await drive.stat(file);
+  await signIn();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(drive.url(file));
+  await openLinks(page);
+  const sheet = dialog(page);
+  await expect(sheet.getByRole("radio", { name: /This version only/ })).toBeChecked();
+  await drive.write(file, "New draft");
+  await expect(sheet).toContainText("A newer version was saved");
+  expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await button(sheet, "Copy link").click();
+  const url = await address(page).textContent();
+  await drive.write(file, "Later draft");
+  expect(await (await fetch(url)).text()).toBe("Approved copy");
+  await expect(rows(page)).toContainText(`Version ${rev} only`);
+});
+
+test("a request for one version never copies a live link", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ [file]: "Approved" });
+  const writes = [];
+  await page.exposeFunction("recordLink", (value) => { writes.push(value); });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: (text) => window.recordLink(text) } });
+  });
+  await page.route("**" + drive.base + "/links", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const response = await route.fetch();
+    const link = await response.json();
+    delete link.rev;
+    await route.fulfill({ response, json: link });
+  });
+  await signIn();
+  await page.goto(drive.url(file));
+  await openLinks(page);
+  await button(dialog(page), "Copy link").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("Nothing was copied");
+  await expect(address(page)).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(1);
+  expect(writes.length).toBe(0);
+});
+
+test("a historical link uses the earlier filename and leaves the newer file in place", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ [file]: "Approved" });
+  const { id, rev } = await drive.stat(file);
+  const name = "Working.md";
+  await drive.commit([{ kind: "move", id, base: rev, to: name }]);
+  await drive.write(name, "Draft");
+  await signIn();
+  await page.goto(drive.url(name) + "?v=" + rev);
+  await button(page, "More actions").click();
+  await page.getByRole("menuitem", { name: "Share this version…" }).click();
+  const sheet = dialog(page);
+  await expect(sheet).toContainText("earlier name");
+  await expect(sheet.getByRole("radio")).toHaveCount(0);
+  await button(sheet, "Copy link").click();
+  const url = await address(page).textContent();
+  expect(url.endsWith("/" + file)).toBe(true);
+  expect(await (await fetch(url)).text()).toBe("Approved");
+  expect(await drive.read(name)).toBe("Draft");
+});
+
+test("a paused link can be stopped in the trash before putting the file back", async ({ page, client, signIn, problems }) => {
+  const drive = await client.drive({ [file]: "Agreed" });
+  const { id, rev } = await drive.stat(file);
+  const fixed = await client.send("POST", drive.base + "/links", { id, rev });
+  const live = await client.send("POST", drive.base + "/links", { id });
+  const { results } = await drive.commit([{ kind: "delete", id, base: rev }]);
+  // The deletion itself has no manifest. The preview then reads the prior save.
+  problems.allow(new RegExp(`status of 404 .*/manifest[?]id=${id}&rev=${results[0].entry.rev}$`));
+  await signIn();
+  await page.goto(drive.url("", "trash") + `?item=${id}&rev=${results[0].entry.rev}`);
+  await expect(page.getByText("Agreed", { exact: true })).toBeVisible();
+  await button(page, "Check links…").click();
+  const sheet = dialog(page);
+  const links = sheet.getByRole("listitem");
+  await expect(button(sheet, "Copy link")).toHaveCount(0);
+  await links.filter({ hasText: "Includes future edits" }).getByRole("button").click();
+  await expect(links).toHaveCount(1);
+  await button(sheet, "Done").click();
+  await button(page, "Put back").click();
+  await expect.poll(async () => (await fetch(fixed.url)).status).toBe(200);
+  expect((await fetch(live.url)).status).toBe(404);
+});
+
 test("returning to the window drops a stopped link and ignores the same file in a draft", async ({ page, client, signIn }) => {
   const drive = await client.drive({ [file]: "Terms" });
   const draft = await client.send("POST", drive.base + "/drafts", { name: "Alternative" });

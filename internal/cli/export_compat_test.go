@@ -31,7 +31,7 @@ func TestExportGitDateRange(t *testing.T) {
 		fmt.Fprintf(&want, "%d %s\n", when.Unix(), when.Format("-0700"))
 	}
 	repo := filepath.Join(t.TempDir(), "repo")
-	if status, out, errOut := r.cli("", "export", "--git", repo); status != 0 || errOut != "" {
+	if status, out, errOut := r.cli("", "export", "--git", repo); status != 0 || !onlyGitProgress(errOut) {
 		t.Fatalf("%d %q %q", status, out, errOut)
 	}
 	if got := gitRun(t, repo, "log", "--reverse", "--format=%ad", "--date=raw"); got != want.String() {

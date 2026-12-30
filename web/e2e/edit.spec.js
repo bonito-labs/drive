@@ -44,6 +44,29 @@ test.describe("changing things", () => {
     expect(await drive.paths()).toEqual(["beta.txt", "delta.txt", "docs/", "gamma.txt", "omega.txt", "plans/"]);
   });
 
+  test("undo takes a new folder away only while it is empty", async ({ page }) => {
+    const create = async (name) => {
+      await newFolder(page);
+      await rename(page).fill(name);
+      await page.keyboard.press("Enter");
+      await expect(link(page, name)).toBeVisible();
+    };
+    await create("empty");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(link(page, "New folder")).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(toast(page, "The new folder is gone again.")).toBeVisible();
+    await expect(link(page, "New folder")).toHaveCount(0);
+
+    await create("plans");
+    await drive.write("plans/theirs.txt", "from a colleague");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(link(page, "New folder")).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(toast(page, "no longer empty")).toBeVisible();
+    expect(await drive.read("New folder/theirs.txt")).toBe("from a colleague");
+  });
+
   test("move by dragging a row, with undo", async ({ page }) => {
     await row(page, "alpha.txt").dragTo(row(page, "docs"));
     await expect(link(page, "alpha.txt")).toHaveCount(0);

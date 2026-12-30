@@ -390,10 +390,12 @@ func TestCtrlCAtTheQuestion(t *testing.T) {
 	stdin, typed := io.Pipe()
 	defer typed.Close()
 	ctx, stop := context.WithCancel(t.Context())
-	time.AfterFunc(300*time.Millisecond, stop)
+	defer stop()
+	in := &cancelOnRead{Reader: stdin, cancel: stop}
 	var out, errOut bytes.Buffer
-	status := run(ctx, Env{Stdin: stdin, Stdout: &out, Stderr: &errOut, Getenv: d.getenv}, []string{"connect", "claude"})
-	if status != 1 || !strings.Contains(errOut.String(), "Nothing was changed.") || len(d.agents()) != 0 {
+	status := run(ctx, Env{Stdin: in, Stdout: &out, Stderr: &errOut, Getenv: d.getenv}, []string{"connect", "claude"})
+	if status != ExitFailed || !strings.Contains(errOut.String(), "Go ahead? [y/N] ") ||
+		!strings.Contains(errOut.String(), "Stopped. Nothing was changed.") || len(d.agents()) != 0 {
 		t.Fatalf("%d %s", status, errOut.String())
 	}
 }

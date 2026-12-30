@@ -4,7 +4,7 @@ import { Link, navigate, openSettings, urlFor } from "../lib/router.js";
 import { checkParent, useFolder, useNow, useStore } from "../lib/store.js";
 import { download, entryMenu, moveWithPicker, newFolder, newNote, renameTo, trashEntries } from "../lib/actions.js";
 import { startDrag, uploadTo, useDropFolder } from "../lib/drop.js";
-import { EntryIcon, EntryName, Live, RenameField, Time } from "../lib/entry.js";
+import { EntryIcon, EntryName, Live, RenameField, Thumbnail, Time, albumOf } from "../lib/entry.js";
 import { List, placeOf, setPlace } from "../lib/list.js";
 import { applyChanges } from "../lib/ops.js";
 import { folderSpot, openParent, pinAction } from "../lib/places.js";
@@ -240,7 +240,7 @@ export function FolderView({ path, entry: self, moved }) {
     { id: "name", label: "Name", sort: "ascending", cell: (entry, editing) => {
       const busy = entry.kind === "folder" ? tracker.marks.folders.get(entry.path) : tracker.marks.files.get(entry.id);
       if (editing) {
-        return html`<${EntryIcon} entry=${entry} /><${RenameField} entry=${entry} onRename=${(target, to) => renameTo(store, target, to)}
+        return html`<${Thumbnail} entry=${entry} /><${RenameField} entry=${entry} onRename=${(target, to) => renameTo(store, target, to)}
           onDone=${finishRename} />`;
       }
       return html`<${EntryName} entry=${entry} href=${urlFor("files", store.info.id, entry.path)}>${busy && html`<${Live} name=${busy} />`}<//>`;
@@ -300,7 +300,7 @@ export function FolderView({ path, entry: self, moved }) {
   </section>`;
 
   return html`<${Split} list=${pane} drop=${drop} hideDetail=${!preview || (!loading && !rows.length)} detail=${selection.length > 1 ? html`<${Many} entries=${selection} folder=${path} />`
-    : about ? html`<${About} key=${self?.id} path=${path} id=${self?.id} ready=${!loading && !movedTo && entries.size > 0} readme=${readme} />`
+    : about ? html`<${About} key=${self?.id} path=${path} id=${self?.id} ready=${!loading && !movedTo && entries.size > 0} readme=${readme} rows=${rows} />`
     : shown.kind === "folder" ? html`<${FolderPreview} key=${shown.id} entry=${shown} sample=${sample} onOpen=${open} />`
     : html`<${FileView} key=${shown.id} entry=${shown} />`} />`;
 }
@@ -406,18 +406,36 @@ function Contents({ sample, details = false }) {
   if (!sample) return html`<${Loading} label="Opening the folder" />`;
   if (sample.error) return html`<${Notice} tone="error">${sample.error.message}<//>`;
   if (!sample.rows.length) return html`<${Empty} icon="folder" title="This folder is empty" />`;
+  if (!details && albumOf(sample.rows)) return html`<${Album} entries=${sample.rows} more=${sample.more} />`;
   return html`<ul class="short">${sample.rows.map((entry) => html`<li key=${entry.id}>
     <${Link} href=${urlFor("files", store.info.id, entry.path)} onClick=${() => store.seen.set(entry.path, entry)}><${EntryIcon} entry=${entry} /><${Name}>${entry.name}<//><//>
     ${details && html`<${Time} at=${entry.mod_time} now=${now} short /><span class="look-size">${entry.kind === "file" && size(entry.size)}</span>`}</li>`)}
     ${sample.more && html`<li class="muted">Open the folder to see all items.</li>`}</ul>`;
 }
 
+const ALBUM = 200;
+
+/** Pictures large enough to tell apart, in the order of the list beside them. */
+function Album({ entries, more = false }) {
+  const store = useStore();
+  return html`<ul class="album">${entries.slice(0, ALBUM).map((entry) => html`<li key=${entry.id}>
+      <${Link} href=${urlFor("files", store.info.id, entry.path)} title=${visibleName(entry.name)} onClick=${() => store.seen.set(entry.path, entry)}>
+        <${Thumbnail} entry=${entry} /><${Name}>${entry.name}<//><//></li>`)}
+    ${(more || entries.length > ALBUM) && html`<li class="album-more muted">The list has the rest.</li>`}</ul>`;
+}
+
 const README = /^readme(\.(md|markdown|txt))?$/i;
 
 /** Nothing is selected: what the folder says about itself, or else what happened in it last. */
-function About({ path, id, ready, readme }) {
+function About({ path, id, ready, readme, rows }) {
   const store = useStore();
   if (readme) return html`<${FileView} key=${readme.id} entry=${readme} />`;
+  const pictures = ready && albumOf(rows);
+  if (pictures) {
+    return html`<section class="recent" aria-labelledby="album-title">
+      <${Bar}><h2 class="bar-title" id="album-title">Pictures</h2><span>${pictures.length}</span><//>
+      <${Album} entries=${pictures} /></section>`;
+  }
   return ready ? html`<${Recent} path=${path} id=${id} seq=${store.seq} />` : html`<${Bar} />`;
 }
 

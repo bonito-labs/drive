@@ -76,6 +76,20 @@ func TestUndoCodeWithLaterEdits(t *testing.T) {
 	}
 }
 
+// Undo once said nothing at all and left the agent's line where Bob had put it.
+func TestUndoSaysWhenSomeoneMovedTheLine(t *testing.T) {
+	d := newDrive(t)
+	d.write("setup.py", lines(1, 9))
+	d.as(robot).write("setup.py", lines(1, 9, "3", "line 3\nrobot()"))
+	d.as(bob).write("setup.py", lines(1, 9, "6", "line 6\nrobot()", "9", "bob()"))
+	before := d.tree()
+	result := d.undo(Selection{Session: "s1"})
+	d.want(before)
+	if len(result.Done) != 0 || len(result.Left) != 1 || result.Left[0].Path != "setup.py" {
+		t.Fatalf("%+v", result)
+	}
+}
+
 func TestUndoNamesTheLinesAsTheyEndUp(t *testing.T) {
 	d := newDrive(t)
 	d.write("a.md", lines(1, 20))

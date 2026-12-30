@@ -1669,8 +1669,8 @@ func (v *view) History(_ context.Context, opt api.HistoryOptions) (api.ChangePag
 	if opt.ForUndo && opt.ID != "" && !v.grant.ReadOnly && len(page.Changes) > 0 {
 		c := &page.Changes[0]
 		if c.Entry.Kind == api.File && c.PrevRev == 0 && !c.Entry.Deleted && v.m.sharedFiles[opt.ID] == c.Entry.Rev {
-			p, live := v.m.at(v.m.seq).path(opt.ID)
-			c.SharedCreate = live && v.sees(p)
+			p := v.m.at(v.m.seq).last(opt.ID)
+			c.SharedCreate = p != "" && v.sees(p)
 		}
 	}
 	v.quiet(page.Changes)

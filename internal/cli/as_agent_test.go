@@ -151,3 +151,51 @@ func TestAnAgentsShellShowsOnlyWhatItSees(t *testing.T) {
 		}
 	}
 }
+
+// An agent can be connected under another name only, and its shell then has the
+// limits of that connection.
+func TestAnAgentsShellHasTheAccessOfItsNamedConnection(t *testing.T) {
+	d := newDesk(t)
+	if err := os.Mkdir(filepath.Join(d.vars["HOME"], ".claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"docs/a", "private/b"} {
+		if _, err := d.drive.Commit(t.Context(), api.CommitRequest{Key: path, Ops: []api.Op{{Kind: api.OpPut, Path: path, Content: &api.Content{Size: 1, Inline: []byte("x")}}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inShell := func(yes string) { d.vars["CLAUDECODE"] = yes }
+	d.ok("connect", "claude", "--yes", "--name", "research", "--folder", "docs", "--read-only")
+	d.ok("ls", "private")
+
+	inShell("1")
+	d.ok("ls", "docs")
+	d.fails("private", "ls", "private")
+	d.fails("bonito connect claude --name research", "ls", "--drive", "another")
+	for _, args := range [][]string{{"rm", "docs/a"}, {"rm", "private/b"}, {"token", "create", "--label", "x"}, {"approve", "ABCD-EFGH", "--yes"}} {
+		if r := d.run(args...); r.status == 0 {
+			t.Errorf("%v went ahead in the shell of a read-only agent: %+v", args, r)
+		}
+	}
+
+	// Nothing in the shell says which of two connections the agent is using.
+	inShell("")
+	d.ok("connect", "claude", "--yes", "--name", "second")
+	inShell("1")
+	d.fails("research, second", "ls", "private")
+	d.fails("research, second", "token", "list")
+
+	// The usual entry is still the one a shell goes by.
+	inShell("")
+	d.ok("connect", "claude", "--yes", "--folder", "private")
+	inShell("1")
+	d.ok("ls", "private")
+	d.fails("docs", "ls", "docs")
+
+	inShell("")
+	for _, name := range []string{"bonito", "research", "second"} {
+		d.ok("disconnect", "claude", "--yes", "--name", name)
+	}
+	inShell("1")
+	d.ok("ls", "docs")
+}

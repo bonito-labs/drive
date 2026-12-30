@@ -1,0 +1,23 @@
+The same in a page.
+-- base --
+<ul>
+<li>Home</li>
+<li>Prices</li>
+<li>Jobs</li>
+<li>Contact</li>
+</ul>
+-- ours --
+<ul>
+<li>Home</li>
+<li>Jobs</li>
+<li>Contact</li>
+</ul>
+-- theirs --
+<ul class="nav">
+<li>Home</li>
+<li>Jobs</li>
+<li>Contact</li>
+<li>Prices</li>
+</ul>
+-- refuse --
+The deleted line would be back.

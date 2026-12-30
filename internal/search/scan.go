@@ -18,10 +18,21 @@ func (p *pattern) scan(text []byte, skip, context, limit int, auto *dfa) ([]api.
 	offset := afterLines(text, skip)
 	lines := lineReader{text: text, counted: offset, lines: skip}
 	var found []api.Match
-	p.each(text[offset:], auto, func(start, end int, line []byte) bool {
+	p.eachCandidate(text[offset:], auto, func(start, end, first int, line []byte) bool {
+		if first < 0 {
+			if len(line) > api.MaxLine {
+				at := p.re.FindIndex(line)
+				if at == nil {
+					return true
+				}
+				first = at[0]
+			} else if !p.re.Match(line) {
+				return true
+			}
+		}
 		start, end = start+offset, end+offset
 		m := api.Match{Line: lines.number(start)}
-		m.Text, m.Cut = p.window(line)
+		m.Text, m.Cut = api.CutLine(line, first)
 		m.Before, m.After = lines.before(start, context), lines.after(end, context)
 		found = append(found, m)
 		return len(found) < limit
@@ -59,13 +70,23 @@ func (p *pattern) count(text []byte, name string, auto *dfa) (map[string]int, bo
 		return nil, false
 	}
 	counts := map[string]int{}
-	p.each(text, auto, func(_, _ int, line []byte) bool {
+	p.eachCandidate(text, auto, func(_, _, first int, line []byte) bool {
 		of := name
 		if p.re.NumSubexp() > 0 {
-			of = ""
-			if at := p.re.FindSubmatchIndex(line); at[2] >= 0 {
-				of, _ = api.CutLine(string(line[at[2]:at[3]]), 0)
+			// A proven literal has no anchors or boundary conditions.
+			if first >= 0 {
+				line = line[first:]
 			}
+			at := p.re.FindSubmatchIndex(line)
+			if at == nil {
+				return true
+			}
+			of = ""
+			if at[2] >= 0 {
+				of, _ = api.CutLine(line[at[2]:at[3]], 0)
+			}
+		} else if first < 0 && !p.re.Match(line) {
+			return true
 		}
 		counts[of]++
 		return true
@@ -73,9 +94,11 @@ func (p *pattern) count(text []byte, name string, auto *dfa) (map[string]int, bo
 	return counts, true
 }
 
-// each calls visit with every matching line of a text until it returns false.
+// eachCandidate calls visit on possible matches until it returns false.
+// For exact literals first is the byte offset of the first match within line.
+// Otherwise it is -1 and the caller must check the regular expression.
 // With no literal to look for, auto passes over lines; it may be nil.
-func (p *pattern) each(text []byte, auto *dfa, visit func(start, end int, line []byte) bool) {
+func (p *pattern) eachCandidate(text []byte, auto *dfa, visit func(start, end, first int, line []byte) bool) {
 	if len(text) == 0 {
 		return // it has no lines
 	}
@@ -109,8 +132,12 @@ func (p *pattern) each(text []byte, auto *dfa, visit func(start, end int, line [
 		}
 		start, end := lines.around(at)
 		line := trimCR(text[start:end])
+		first := -1
+		if hints != nil && p.plain {
+			first = at - start
+		}
 		at = end + 1
-		if (hints != nil && p.plain || p.re.Match(line)) && !visit(start, end, line) {
+		if !visit(start, end, first, line) {
 			return
 		}
 	}
@@ -120,20 +147,8 @@ func isText(data []byte) bool { return bytes.IndexByte(data, 0) < 0 && utf8.Vali
 
 func trimCR(line []byte) []byte { return bytes.TrimSuffix(line, []byte("\r")) }
 
-// window keeps the part of a very long line around its first match.
-func (p *pattern) window(line []byte) (string, bool) {
-	if len(line) <= api.MaxLine {
-		return string(line), false
-	}
-	at := 0
-	if found := p.re.FindIndex(line); found != nil {
-		at = found[0]
-	}
-	return api.CutLine(string(line), at)
-}
-
 func shown(line []byte) string {
-	text, _ := api.CutLine(string(trimCR(line)), 0)
+	text, _ := api.CutLine(trimCR(line), 0)
 	return text
 }
 
@@ -145,7 +160,14 @@ type lineReader struct {
 }
 
 func (l *lineReader) around(at int) (start, end int) {
-	start = bytes.LastIndexByte(l.text[:at], '\n') + 1
+	// On a very long line, skip whole blocks without a newline before
+	// searching backwards byte by byte.
+	prefix := l.text[:at]
+	const block = 1024
+	for len(prefix) >= block && bytes.IndexByte(prefix[len(prefix)-block:], '\n') < 0 {
+		prefix = prefix[:len(prefix)-block]
+	}
+	start = bytes.LastIndexByte(prefix, '\n') + 1
 	if end = bytes.IndexByte(l.text[at:], '\n'); end < 0 {
 		return start, len(l.text)
 	}

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -167,64 +168,133 @@ func grep(c *call, in grepInput) (*sdk.CallToolResult, error) {
 		opt.Cursor = page.Cursor
 	}
 
+	if len(page.Matches) == 0 {
+		return textResult(grepHeading(0, 0, skipped, page.Cursor, in.IgnoreCase))
+	}
 	var b strings.Builder
-	last, shown, files, printed := "", 0, 0, 0 // of what fits; printed is a line of last
+	last, files, printed := "", 0, 0 // printed is the last line shown from last
+	var head string
+	var re *regexp.Regexp
 	for i, m := range page.Matches {
-		if b.Len() > maxText {
-			prev := page.Matches[i-1]
-			page.Cursor = fmt.Sprintf("%s\x00%d", prev.Path, prev.Line)
-			break
-		}
+		prefix := ""
 		if m.Path != last {
-			fmt.Fprintf(&b, "%s  rev %d\n", oneLine(m.Path), m.Rev)
+			prefix = fmt.Sprintf("%s  rev %d\n", oneLine(m.Path), m.Rev)
 			last, printed = m.Path, 0
 			files++
 		} else if in.Context > 0 && m.Line-len(m.Before) > printed+1 {
-			b.WriteString("--\n")
+			prefix = "--\n"
 		}
-		for j, line := range m.Before {
-			if n := m.Line - len(m.Before) + j; n > printed {
-				numbered(&b, n, "-", line)
+		// Each match may be the last that fits. Include its continuation
+		// in the budget, and commit the heading only with the match.
+		cursor := page.Cursor
+		if i+1 < len(page.Matches) {
+			cursor = fmt.Sprintf("%s\x00%09d", m.Path, m.Line)
+			if next := page.Matches[i+1]; next.Path == m.Path {
+				m.After = m.After[:max(0, min(len(m.After), next.Line-m.Line-1))]
 			}
 		}
-		if m.Cut {
-			numbered(&b, m.Line, ":", cut(m.Text, maxLine-100)+" …[a part of a long line; read shows more with offset]")
-		} else {
-			numbered(&b, m.Line, ":", m.Text)
+		m.Before = m.Before[min(len(m.Before), max(0, len(m.Before)+printed+1-m.Line)):]
+		if m.Cut || len(m.Text) > maxLine {
+			if re == nil {
+				re, err = regexp.Compile(grepPattern(opt))
+				if err != nil {
+					return nil, err
+				}
+			}
+			m.Text = grepExcerpt(m.Text, re)
 		}
-		printed = m.Line
-		for j, line := range m.After {
-			if i+1 < len(page.Matches) && page.Matches[i+1].Path == m.Path && m.Line+1+j >= page.Matches[i+1].Line {
+		nextHead := grepHeading(i+1, files, skipped, cursor, in.IgnoreCase)
+		budget := maxText - len(nextHead) - b.Len() - len(prefix)
+		lines, full := grepLines(m, budget)
+		if !full {
+			if i > 0 {
 				break
 			}
-			printed = m.Line + 1 + j
-			numbered(&b, printed, "-", line)
+			// Even a page of its own cannot fit all the requested context.
+			const note = " Some context was omitted to fit this answer."
+			nextHead += note
+			lines, _ = grepLines(m, budget-len(note))
 		}
+		head = nextHead
+		b.WriteString(prefix)
+		b.WriteString(lines)
+		printed = m.Line + len(m.After)
 		c.s.matched(m.ID, m.Rev)
-		shown++
+		if !full {
+			break
+		}
 	}
+	return textResult(head, strings.TrimSuffix(b.String(), "\n"))
+}
+
+// The drive's preview can be wider than maxLine. Keep a match near its end
+// visible even when shortening it again for the answer.
+func grepExcerpt(text string, re *regexp.Regexp) string {
+	const note = " …[a part of a long line; read shows more with offset]"
+	const width = maxLine - len(note)
+	if at := re.FindStringIndex(text); at != nil && at[1] > width {
+		start := min(at[0], at[1]-width)
+		for start < at[0] && !utf8.RuneStart(text[start]) {
+			start++
+		}
+		text = text[start:]
+	}
+	return cut(text, width) + note
+}
+
+// grepLines always keeps the matching line. Add whole lines of context,
+// nearest first on each side, measuring the bytes after numbered formats them.
+func grepLines(m api.Match, budget int) (string, bool) {
+	var b strings.Builder
+	numbered(&b, m.Line, ":", m.Text)
+	if b.Len() > budget || len(m.Before)+len(m.After) == 0 {
+		return b.String(), b.Len() <= budget
+	}
+	mid := len(m.Before)
+	lines := make([]string, mid+1+len(m.After))
+	lines[mid] = b.String()
+	budget -= b.Len()
+	add := func(i int, line string) bool {
+		b.Reset()
+		numbered(&b, m.Line+i, "-", line)
+		if b.Len() > budget {
+			return false
+		}
+		budget -= b.Len()
+		lines[mid+i] = b.String()
+		return true
+	}
+	for n := 1; n <= max(mid, len(m.After)); n++ {
+		if n <= mid && !add(-n, m.Before[mid-n]) || n <= len(m.After) && !add(n, m.After[n-1]) {
+			return strings.Join(lines, ""), false
+		}
+	}
+	return strings.Join(lines, ""), true
+}
+
+func grepHeading(shown, files, skipped int, cursor string, ignoreCase bool) string {
 	var head strings.Builder
 	switch {
 	case shown > 0:
 		fmt.Fprintf(&head, "%s in %s.", plural(shown, "match", "matches"), plural(files, "file", "files"))
-	case page.Cursor != "":
+	case cursor != "":
 		head.WriteString("No match so far.")
 	default:
 		head.WriteString("No match.")
-		if !in.IgnoreCase {
+		if !ignoreCase {
 			head.WriteString(" The search is case sensitive; ignore_case changes that.")
 		}
 	}
-	if page.Cursor != "" {
-		fmt.Fprintf(&head, " There is more to search: call again with cursor %s, or narrow it. For totals, set count.", sealCursor(page.Cursor))
+	if cursor != "" {
+		fmt.Fprintf(&head, " There is more to search: call again with cursor %s, or narrow it. For totals, set count.", sealCursor(cursor))
 	}
 	if skipped > 0 {
 		head.WriteString(notSearched(skipped))
 	}
-	if shown == 0 {
-		return textResult(head.String())
+	if shown > 0 {
+		head.WriteString(" " + dataNote)
 	}
-	return textResult(head.String()+" "+dataNote, strings.TrimSuffix(b.String(), "\n"))
+	return head.String()
 }
 
 func search(c *call, in searchInput) (*sdk.CallToolResult, error) {
@@ -290,10 +360,7 @@ func notSearched(n int) string {
 	return fmt.Sprintf(" Not searched, as not text or over 64 MB: %s.", plural(n, "file", "files"))
 }
 
-const maxRows = 200
-
-// count adds up the matching lines on all pages.
-func (c *call) count(opt api.GrepOptions) (*sdk.CallToolResult, error) {
+func grepPattern(opt api.GrepOptions) string {
 	pattern := opt.Pattern
 	if opt.Literal {
 		pattern = regexp.QuoteMeta(pattern)
@@ -301,7 +368,14 @@ func (c *call) count(opt api.GrepOptions) (*sdk.CallToolResult, error) {
 	if opt.IgnoreCase {
 		pattern = "(?i)" + pattern
 	}
-	re, badPattern := regexp.Compile(pattern)
+	return pattern
+}
+
+const maxRows = 200
+
+// count adds up the matching lines on all pages.
+func (c *call) count(opt api.GrepOptions) (*sdk.CallToolResult, error) {
+	re, badPattern := regexp.Compile(grepPattern(opt))
 	grouped := badPattern == nil && re.NumSubexp() > 0
 	counts := map[string]int{}
 	skipped, complete := 0, false

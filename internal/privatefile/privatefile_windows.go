@@ -116,7 +116,9 @@ func checkACL(sd *windows.SECURITY_DESCRIPTOR, flags byte) error {
 		return err
 	}
 	owner, _, err := sd.Owner()
-	if err != nil || owner == nil || !owner.Equals(user.User.Sid) {
+	// What an administrator creates without a descriptor can belong to the group.
+	group := flags == windows.INHERITED_ACE && owner != nil && owner.IsWellKnown(windows.WinBuiltinAdministratorsSid)
+	if err != nil || owner == nil || !group && !owner.Equals(user.User.Sid) {
 		return errors.New("the current user must own the file or directory")
 	}
 	control, _, err := sd.Control()
@@ -139,7 +141,7 @@ func checkACL(sd *windows.SECURITY_DESCRIPTOR, flags byte) error {
 		return errors.New("expected read and write access with the correct inheritance")
 	}
 	// SidStart is the first word of the variable-length SID in the ACE.
-	if !owner.Equals((*windows.SID)(unsafe.Pointer(&ace.SidStart))) {
+	if !user.User.Sid.Equals((*windows.SID)(unsafe.Pointer(&ace.SidStart))) {
 		return errors.New("only the owner may have access")
 	}
 	return nil

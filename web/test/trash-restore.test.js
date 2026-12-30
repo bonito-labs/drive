@@ -190,7 +190,7 @@ test("Trash can retry the original deletions when the first request fails", asyn
   };
   const route = { url: location.pathname, query: new URLSearchParams() };
   render(h(StoreProvider, { value: store }, h(TrashView, { route })), root);
-  await settle();
+  for (let i = 0; i < 50 && !root.querySelector(".list"); i++) await settle();
   const button = (label) => root.all.find((node) => node.localName === "button" && node.textContent === label);
   await send(root.querySelector(".list"), "keydown", { key: "a", ctrlKey: true });
   // Advance the click delay without waiting for the ten-second toast.

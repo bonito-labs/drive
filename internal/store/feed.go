@@ -257,11 +257,11 @@ func (d *Drive) history(ctx context.Context, opt api.HistoryOptions, byEntry boo
 				}
 				if shared {
 					// A folder above the creation may have left this grant.
-					p, live, err := a.tree.path(opt.ID)
+					p, _, err := a.tree.last(opt.ID)
 					if err != nil {
 						return err
 					}
-					c.SharedCreate = live && a.sees(p)
+					c.SharedCreate = p != "" && a.sees(p)
 				}
 			}
 		}

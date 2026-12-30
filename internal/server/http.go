@@ -115,6 +115,7 @@ func newHandler(b Backend, more ...func(*http.ServeMux, func(string, accountFunc
 	drive("POST /v1/drives/{d}/search", postSearch)
 	drive("GET /v1/drives/{d}/files/{path...}", getFile)
 	drive("PUT /v1/drives/{d}/files/{path...}", putFile)
+	drive("GET /v1/drives/{d}/thumbnails/{id}", newThumbnails().get)
 	draftRoutes(account)
 
 	for _, add := range more {

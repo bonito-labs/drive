@@ -53,9 +53,9 @@ func BlockLen(size, i int64) int64 {
 
 // CutLine returns the part of a line that a search shows for a match at a byte
 // offset, and whether that is less than the whole line.
-func CutLine(line string, at int) (string, bool) {
+func CutLine[T ~string | ~[]byte](line T, at int) (string, bool) {
 	if len(line) <= MaxLine {
-		return line, false
+		return string(line), false
 	}
 	start := min(max(0, at-MaxLine/4), len(line)-MaxLine)
 	end := start + MaxLine
@@ -65,5 +65,5 @@ func CutLine(line string, at int) (string, bool) {
 	for end > start && end < len(line) && !utf8.RuneStart(line[end]) {
 		end--
 	}
-	return line[start:end], true
+	return string(line[start:end]), true
 }

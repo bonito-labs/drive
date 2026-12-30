@@ -1,6 +1,7 @@
 import { html, useEffect, useLayoutEffect, useRef, useState } from "./html.js";
 import { midSentence, visibleName, when, whenExact, whenShort } from "./format.js";
 import { isConflictCopy, kindOf } from "./kinds.js";
+import { useStore } from "./store.js";
 import { Actor, Icon, Name, describeActor, reason, toast } from "./ui.js";
 
 /* How a file or folder looks in any list. */
@@ -11,6 +12,34 @@ export const EntryIcon = ({ entry }) => {
   const icon = ICONS[kindOf(entry)];
   return html`<${Icon} name=${icon} kind=${icon} />`;
 };
+
+const SMALL = /\.(png|jpe?g|gif)$/i;
+const DRAWN = 256 << 10;
+
+const isPicture = (entry) => entry.kind === "file" && ["image", "svg"].includes(kindOf(entry));
+
+/** Where a small picture of an entry comes from, or "" when only its icon can be shown. */
+export function thumbnailOf(api, entry) {
+  if (!isPicture(entry) || !entry.size || !(entry.rev > 0)) return "";
+  if (SMALL.test(entry.name)) return api.thumbnailURL(entry.id, entry.rev);
+  // The server does not read these kinds. The browser can, so a light file is its own thumbnail.
+  return entry.size <= DRAWN ? api.fileURL(entry.path, { rev: entry.rev, id: entry.id }) : "";
+}
+
+/** The picture itself in place of its icon. The name beside it says what it is. */
+export function Thumbnail({ entry }) {
+  const { api } = useStore();
+  const url = thumbnailOf(api, entry);
+  const [failed, setFailed] = useState("");
+  if (!url || failed === url) return html`<${EntryIcon} entry=${entry} />`;
+  return html`<span class="thumbnail"><img key=${url} src=${url} alt="" loading="lazy" decoding="async" draggable=${false} onError=${() => setFailed(url)} /></span>`;
+}
+
+/** The pictures of a folder where they say more than the names do, or null. */
+export function albumOf(entries) {
+  const pictures = entries.filter(isPicture);
+  return pictures.length > 1 && pictures.length * 2 >= entries.length ? pictures : null;
+}
 
 /** A time that says more when pointed at. */
 export const Time = ({ at, now, short = false }) => html`<time datetime=${at} title=${whenExact(at)}>${(short ? whenShort : when)(at, now)}</time>`;
@@ -70,7 +99,7 @@ export function RenameField({ entry, onRename, onDone }) {
 
 export function EntryName({ entry, href, children }) {
   const copy = entry.kind === "file" && (entry.copy_of || isConflictCopy(entry.name));
-  return html`<${EntryIcon} entry=${entry} />
+  return html`<${Thumbnail} entry=${entry} />
     <a class="name" href=${href} title=${visibleName(entry.name)} tabindex="-1" draggable=${false}><${Name}>${entry.name}<//></a>
     ${copy && html`<span class="second" title="Second version"><span class="muted">second version</span><${Icon} name="versions" /></span>`}${children}`;
 }

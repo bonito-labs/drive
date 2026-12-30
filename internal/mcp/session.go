@@ -35,11 +35,20 @@ type session struct {
 
 // view is how much of which revision the agent has seen.
 type view struct {
-	rev   int64
-	whole bool
-	next  int  // the line to read next, when it reads a file part by part
-	long  bool // it was told that others changed more than an answer shows
+	rev     int64
+	whole   bool
+	next    int         // the line to read next, when it reads a file part by part
+	endings lineEndings // line endings seen in the contiguous prefix
+	long    bool        // it was told that others changed more than an answer shows
 }
+
+type lineEndings uint8
+
+const (
+	endingLF lineEndings = 1 << iota
+	endingCRLF
+	mixedEndings = endingLF | endingCRLF
+)
 
 func newSession(name, client string) *session {
 	if name == "" {
@@ -116,24 +125,27 @@ func (s *session) saw(id string, rev int64, whole bool) {
 	s.set(id, old)
 }
 
-// sawLines records a read by lines. Parts that follow one another up to the end
-// make a whole.
-func (s *session) sawLines(id string, rev int64, first, next int, end bool) {
+// sawLines combines consecutive pages. Numbered lines hide the difference
+// between LF and CRLF, even when each page uses just one of them.
+func (s *session) sawLines(id string, rev int64, first, next int, end bool, endings lineEndings) lineEndings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.cite(id, rev)
 	v := s.known[id]
 	if v.rev > rev {
-		return
+		return endings
 	}
 	if v.rev != rev {
 		v = view{rev: rev}
 	}
 	if first == 1 || first <= v.next {
 		v.next = max(v.next, next)
-		v.whole = v.whole || end
+		v.endings |= endings
+		endings = v.endings
+		v.whole = v.whole || end && endings != mixedEndings
 	}
 	s.set(id, v)
+	return endings
 }
 
 func (s *session) set(id string, v view) {
@@ -193,7 +205,7 @@ func (s *session) follow(id string, rev int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if v, ok := s.known[id]; ok {
-		v.rev, v.next = rev, 0
+		v.rev, v.next, v.endings = rev, 0, 0
 		s.known[id] = v
 	}
 }

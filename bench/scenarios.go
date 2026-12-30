@@ -423,18 +423,24 @@ func fanout(e *env, r *Result) error {
 				failed.Store(err.Error())
 			}
 		})
-		time.Sleep(time.Second / time.Duration(perSecond))
+		select {
+		case <-time.After(time.Second / time.Duration(perSecond)):
+		case <-ctx.Done():
+			writes.Wait()
+			return ctx.Err()
+		}
 	}
 	writes.Wait()
 	used := usage(d, r)
-	stopMemory := make(chan struct{})
+	sampling, stopMemory := context.WithCancel(ctx)
+	defer stopMemory()
 	peak := make(chan float64, 1)
 	go func() {
 		most := 0.0
 		for s := serverOf(d); s != nil; {
 			most = max(most, rss(s.PID()))
 			select {
-			case <-stopMemory:
+			case <-sampling.Done():
 				peak <- most
 				return
 			case <-time.After(time.Second):
@@ -443,12 +449,14 @@ func fanout(e *env, r *Result) error {
 		peak <- most
 	}()
 	start := time.Now()
+writing:
 	for i := range total {
 		due := start.Add(time.Duration(i) * time.Second / time.Duration(perSecond))
 		select {
 		case <-time.After(time.Until(due)):
 		case <-ctx.Done():
-			return ctx.Err()
+			// Join the writes and stop the memory sampler before drive cleanup.
+			break writing
 		}
 		mine := bytes.Clone(data)
 		binary.LittleEndian.PutUint64(mine, uint64(i))
@@ -466,9 +474,12 @@ func fanout(e *env, r *Result) error {
 	// None is opened again, so those open now were open together all along.
 	r.Metrics["open"] = info("streams", float64(int64(streams)-closed.Load()))
 	used()
-	close(stopMemory)
+	stopMemory()
 	if most := <-peak; most > 0 {
 		r.Metrics["server_rss"] = amount("MiB", most, 1)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if message, ok := failed.Load().(string); ok {
 		return errors.New(message)
@@ -485,6 +496,8 @@ func fanout(e *env, r *Result) error {
 	}
 	select {
 	case <-allDone:
+	case <-ctx.Done():
+		return ctx.Err()
 	case <-time.After(30 * time.Second):
 	}
 	stop()

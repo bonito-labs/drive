@@ -195,28 +195,6 @@ func TestCodexEvents(t *testing.T) {
 	}
 }
 
-func TestSummary(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "r.jsonl")
-	var lines []string
-	for _, r := range []result{
-		{Agent: "claude", Way: "mcp", Task: "a", OK: true, Turns: 2, Seconds: 10},
-		{Agent: "claude", Way: "mcp", Task: "a", Turns: 4, Seconds: 30, Calls: []toolUse{{Name: "edit", Error: true}}},
-		{Agent: "codex", Way: "mcp", Task: "a", Blocked: true},
-	} {
-		line, _ := json.Marshal(r)
-		lines = append(lines, string(line))
-	}
-	os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
-	var out strings.Builder
-	if err := summarize(path, &out); err != nil {
-		t.Fatal(err)
-	}
-	fields := strings.Fields(strings.Split(out.String(), "\n")[1])
-	if !slices.Equal(fields, []string{"claude", "mcp", "a", "1/2", "3", "1", "-", "-", "-", "20", "1", "0.00"}) || !strings.Contains(out.String(), "1 runs stopped") {
-		t.Error(out.String())
-	}
-}
-
 func TestALimitStopsTheRun(t *testing.T) {
 	for _, said := range []string{
 		"success You've hit your limit · resets 3pm",

@@ -56,3 +56,29 @@ func BenchmarkGrepDensePages(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkGrepLongLine(b *testing.B) {
+	// A compact JSON export, with one relevant value near the end.
+	text := `{"events":[` + strings.Repeat(`{"status":"ok"},`, 65536) + `{"status":"TIMEOUT"}]}`
+	src := newFiles(text)
+	for _, tc := range []struct {
+		name string
+		opt  api.GrepOptions
+	}{
+		{"Literal", api.GrepOptions{Pattern: "TIMEOUT"}},
+		{"Alternatives", api.GrepOptions{Pattern: "TIMEOUT|FAILED"}},
+		{"Fold", api.GrepOptions{Pattern: "timeout", IgnoreCase: true}},
+		{"Count", api.GrepOptions{Pattern: "(TIMEOUT|FAILED)", Count: true}},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(len(text)))
+			for b.Loop() {
+				page, err := search.Grep(b.Context(), src, tc.opt)
+				if err != nil || len(page.Matches)+len(page.Counts) != 1 {
+					b.Fatal(page, err)
+				}
+			}
+		})
+	}
+}

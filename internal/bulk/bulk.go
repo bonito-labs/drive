@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"golang.org/x/sync/semaphore"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/bonito-labs/drive/internal/api"
 	"github.com/bonito-labs/drive/internal/client"
@@ -49,8 +50,8 @@ type Options struct {
 	Report           func(File, api.OpResult) // once for each file the server has
 }
 
-// Progress counts only what the server has confirmed. Bytes includes blocks of
-// large files whose commit is still to come.
+// Progress counts only what the server has confirmed. Bytes includes blocks
+// already sent for files whose commit is still to come.
 type Progress struct {
 	Files, Refused int
 	Bytes          int64
@@ -76,7 +77,7 @@ const (
 	defaultBytes = 8 << 20
 	// opWeight is what a file costs of the memory budget besides its content.
 	opWeight = 1 << 10
-	// bigSlots bounds the block buffers of large files: each slot is one block.
+	// bigSlots bounds simultaneous block transfers, one block per slot.
 	bigSlots = 12
 )
 
@@ -98,9 +99,12 @@ type run struct {
 	budget *semaphore.Weighted
 	big    *semaphore.Weighted
 
-	mu       sync.Mutex // guards result and progress, and calls of Progress and Report
-	result   Result
-	progress Progress
+	mu        sync.Mutex // guards the fields below and calls of Progress and Report
+	result    Result
+	progress  Progress
+	known     knownBlocks
+	checking  *singleflight.Group
+	uploading map[string]chan struct{}
 }
 
 // Send puts files on the drive, in the order given except that large files are
@@ -131,8 +135,11 @@ func Send(ctx context.Context, d api.Drive, files iter.Seq2[File, error], opt Op
 	}
 	r := &run{
 		d: d, opt: opt,
-		budget: semaphore.NewWeighted(4*int64(opt.MaxBytes) + 4<<20),
-		big:    semaphore.NewWeighted(bigSlots),
+		budget:    semaphore.NewWeighted(4*int64(opt.MaxBytes) + 4<<20),
+		big:       semaphore.NewWeighted(bigSlots),
+		known:     knownBlocks{},
+		checking:  new(singleflight.Group),
+		uploading: map[string]chan struct{}{},
 	}
 	info, err := d.Info(ctx)
 	if err != nil {
@@ -282,27 +289,6 @@ func (r *run) pack(ctx context.Context, queue, ready <-chan *job, batches chan<-
 	flush()
 }
 
-// counter counts the blocks of one file as the server takes them.
-type counter struct {
-	api.Drive
-	r *run
-	j *job
-}
-
-func (c counter) PutBlock(ctx context.Context, hash string, data []byte) error {
-	err := c.Drive.PutBlock(ctx, hash, data)
-	if err == nil {
-		n := int64(len(data))
-		c.r.mu.Lock()
-		defer c.r.mu.Unlock()
-		c.j.sent += n
-		c.r.progress.Bytes += n
-		c.r.progress.NoAnswer = false
-		c.r.tell()
-	}
-	return err
-}
-
 var errChanged = api.Errorf(api.CodeInvalid, "The file kept changing while it was read. Run the command again when it is at rest.")
 
 // take reads a file, and sends its blocks if it is large. It sets content or err.
@@ -366,7 +352,7 @@ func (r *run) read(ctx context.Context, j *job) (changed bool, err error) {
 	}
 	var content *api.Content
 	err = r.retry(ctx, func() (err error) {
-		content, err = client.Upload(ctx, counter{r.d, r, j}, src, size)
+		content, err = client.Upload(ctx, counter{r.d, r, j, size}, src, size)
 		return err
 	})
 	if after, at2, ok := stat(); known && ok && (after != size || !at2.Equal(mod)) {
@@ -496,6 +482,12 @@ func (r *run) commit(ctx context.Context, batch []*job) {
 		case refusal.Code == api.CodeMissing && !resent:
 			// Blocks that waited too long for their commit are cleaned away.
 			resent = true
+			key = api.NewKey()
+			// The retry must not join a probe started before this refusal.
+			r.mu.Lock()
+			r.known = knownBlocks{}
+			r.checking = new(singleflight.Group)
+			r.mu.Unlock()
 			kept := batch[:0:0]
 			for _, j := range batch {
 				if len(j.content.Blocks) > 0 {

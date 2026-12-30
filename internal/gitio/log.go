@@ -24,6 +24,9 @@ type File struct {
 	Blob   string
 	Path   string
 	From   string // earlier path, for R and C
+
+	OldMode string // before the commit
+	OldBlob string
 }
 
 // LogCommit is one commit of a git repository.
@@ -74,7 +77,7 @@ func ReadLog(r io.Reader, fn func(LogCommit) error) error {
 			if len(parts) != 5 {
 				return fmt.Errorf("git log printed something unexpected")
 			}
-			f := File{Mode: parts[1], Blob: parts[3], Status: parts[4][0]}
+			f := File{Mode: parts[1], Blob: parts[3], Status: parts[4][0], OldMode: parts[0], OldBlob: parts[2]}
 			if f.Path, ok = field(); ok && (f.Status == 'R' || f.Status == 'C') {
 				f.From = f.Path
 				f.Path, ok = field()

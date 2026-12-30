@@ -705,7 +705,7 @@ func (c *Copy) round(ctx context.Context, force bool) (applied bool, err error) 
 
 	var blocks []named
 	last := c.after
-	if err := c.q.each(`SELECT n, hash, size FROM blocks b WHERE n > ? AND size > ? AND NOT EXISTS (SELECT 1 FROM lost l WHERE l.hash = b.hash) ORDER BY n`,
+	if err := c.q.each(`SELECT n, hash, size FROM blocks WHERE n > ? AND size > ? ORDER BY n`,
 		[]any{c.after, api.MaxInline}, func(rows *sql.Rows) (bool, error) {
 			var b named
 			var h []byte

@@ -42,6 +42,8 @@ func parseSample(name, text string) (sample, error) {
 	var part *strings.Builder
 	for line := range strings.SplitAfterSeq(text, "\n") {
 		if title, ok := strings.CutPrefix(line, "-- "); ok {
+			// Git may check out section markers with CRLF. Keep the contents verbatim.
+			title = strings.ReplaceAll(title, "\r\n", "\n")
 			if title, ok = strings.CutSuffix(title, " --\n"); ok {
 				if parts[title] != nil {
 					return s, fmt.Errorf("two sections %q", title)
@@ -69,6 +71,21 @@ func parseSample(name, text string) (sample, error) {
 		s.expected = expected.String()
 	}
 	return s, nil
+}
+
+func TestSampleLineEndings(t *testing.T) {
+	const text = "-- base --\r\na\r\n" +
+		"-- ours --\nb\n" +
+		"-- theirs --\r\n-- note\r\n" +
+		"-- expected --\r\nx\r\ny"
+	s, err := parseSample("a.txt", text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := versions{"a\r\n", "b\n", "-- note\r\n"}
+	if s.versions != want || s.expected != "x\r\ny" {
+		t.Fatalf("got versions %q, expected section %q", s.versions, s.expected)
+	}
 }
 
 // corpus reads all cases of testdata.

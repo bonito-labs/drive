@@ -510,11 +510,62 @@ func TestReadStreams(t *testing.T) {
 type counting struct {
 	api.Drive
 	bytes int64
+	calls int
 }
 
 func (c *counting) ReadBlock(ctx context.Context, hash string, offset, length int64) (io.ReadCloser, error) {
 	c.bytes += length
+	c.calls++
 	return c.Drive.ReadBlock(ctx, hash, offset, length)
+}
+
+func TestReadPageFetchesOnlyWhatItNeeds(t *testing.T) {
+	m := apitest.NewMem("test")
+	d := m.Open(ada)
+	put(t, d, "small", strings.Repeat("abc\n", 256))
+	put(t, d, "medium", strings.Repeat("abc\n", 8192)+"last")
+	put(t, d, "large", strings.Repeat("abc\n", 3<<18))
+	put(t, d, "wide", strings.Repeat("abc\n", 5)+strings.Repeat("x", 3<<20))
+	put(t, d, "icon.png", "\x89PNG\r\n\x1a\n"+"pixels")
+	c := &counting{Drive: m.Open(bot)}
+	a := connect(t, c)
+	for _, tc := range []struct {
+		path  string
+		first int
+		want  string
+		bytes int64
+	}{
+		{"small", 1, "Lines 1-5 of 256.", 1024},
+		{"medium", 1, "Lines 1-5 of 8193.", 32772},
+		{"large", 1, "Lines 1-5 of a 3.0 MB file.", 8192},
+		{"large", 6, "Lines 6-10 of a 3.0 MB file.", 8192},
+		{"wide", 1, "Continue with start_line 6.", 8192},
+		{"icon.png", 1, "[image/png 14 bytes]", 14},
+	} {
+		c.bytes, c.calls = 0, 0
+		got := a.ok("read", in{"path": tc.path, "start_line": tc.first, "lines": 5})
+		if !strings.Contains(got, tc.want) {
+			t.Errorf("reading %s from %d: missing %q in %q", tc.path, tc.first, tc.want, got)
+		}
+		if c.calls != 1 || c.bytes != tc.bytes {
+			t.Errorf("%s from line %d fetched %d bytes in %d calls, want %d bytes in one call", tc.path, tc.first, c.bytes, c.calls, tc.bytes)
+		}
+	}
+}
+
+func TestReadAcrossProbe(t *testing.T) {
+	d, a := pair(t)
+	// A multibyte rune straddles the first 8 KiB. The next read must
+	// continue at the right byte and include the final unterminated line.
+	prefix := strings.Repeat("abc\n", 2047)
+	put(t, d, "large", prefix+"abc界\n"+strings.Repeat("def\n", 65536)+"last")
+	a.ok("read", in{"path": "large", "start_line": 2048, "lines": 2},
+		"2048\tabc界\n2049\tdef", "Continue with start_line 2050.")
+	got := a.ok("read", in{"path": "large", "start_line": 67584, "lines": 2},
+		"Lines 67584-67585 of 67585.", "67584\tdef\n67585\tlast")
+	if strings.Contains(got, "Continue with") {
+		t.Fatalf("unexpected continuation at end of file: %s", got)
+	}
 }
 
 // File text must not be able to pass for the server's own words.

@@ -297,7 +297,9 @@ func grep(e *env, r *Result) error {
 	files := e.size(100_000, 5000, 1000, 200)
 	total := int64(e.size(1<<30, 50<<20, 10<<20, 2<<20))
 	rounds := e.size(20, 10, 5, 3)
-	const perSecond = 20
+	// The memory target scans its whole history for each read, so more writes than
+	// a slow machine can take in would keep the searches from ever ending.
+	perSecond := e.size(20, 20, 5, 2)
 	r.Params["files"], r.Params["bytes"], r.Params["seed"], r.Params["corpus_version"] = files, total, e.seed, corpusVersion
 	r.Params["rounds"], r.Params["writes_per_s"] = rounds, perSecond
 	// A shared /tmp may also hold a corpus from a run as root.

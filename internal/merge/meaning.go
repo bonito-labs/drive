@@ -89,7 +89,7 @@ func (j *job) identity(line string) (key, words string) {
 // movedAndRemoved refuses when both took a line away from where it was and one of
 // them put it somewhere else: the other deleted it.
 func (j *job) movedAndRemoved() string {
-	if f := j.kind.family; f == code || f == markup || f == data {
+	if j.kind.family == data {
 		return ""
 	}
 	var gone []int
@@ -100,6 +100,9 @@ func (j *job) movedAndRemoved() string {
 	}
 	if len(gone) == 0 {
 		return ""
+	}
+	if f := j.kind.family; f == code || f == markup {
+		return j.movedWhole(gone)
 	}
 	often := map[string]int{}
 	for _, text := range j.all[inBase] {
@@ -145,6 +148,25 @@ func (j *job) movedAndRemoved() string {
 			}
 		}
 		if has[inOurs] != has[inTheirs] {
+			return "One side deleted " + span(j.noun(), i+1, 0) + " and the other moved it."
+		}
+	}
+	return ""
+}
+
+// movedWhole is movedAndRemoved for code and markup, where many lines share their
+// words. Only a line that base has once, and that is otherwise the same, is known.
+func (j *job) movedWhole(gone []int) string {
+	var often [3]map[string]int
+	for s, all := range j.all {
+		often[s] = make(map[string]int, len(all))
+		for _, text := range all {
+			often[s][strings.TrimSpace(text)]++
+		}
+	}
+	for _, i := range gone {
+		text := strings.TrimSpace(j.all[inBase][i])
+		if often[inBase][text] == 1 && (often[inOurs][text] == 0) != (often[inTheirs][text] == 0) {
 			return "One side deleted " + span(j.noun(), i+1, 0) + " and the other moved it."
 		}
 	}

@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,7 +25,7 @@ const (
 	maxImage     = 3_750_000 // clients take images of 5 MB in base64
 	maxBytes     = 32 << 10
 	maxScan      = 256 << 20 // how far read goes into a file to find a line
-	countAhead   = 4 << 20   // how much more is read only to say how many lines there are
+	readBuffer   = 256 << 10
 )
 
 type readInput struct {
@@ -174,8 +173,16 @@ func readEntry(c *call, p string, r *api.Reader, in readInput, about string) (*s
 	if in.Offset != nil {
 		return readBytes(r, in, about, saw)
 	}
-	head := make([]byte, min(r.Entry.Size, 8<<10))
-	if _, err := r.ReadAt(head, 0); err != nil && !errors.Is(err, io.EOF) {
+	// Keep the bytes used to recognize the format. Small files fit in one
+	// verified block read. A few lines of a large file often fit in the probe.
+	probe := min(r.Entry.Size, 8<<10)
+	n := r.Entry.Size
+	if n > readBuffer {
+		n = probe
+	}
+	src := bufio.NewReaderSize(r, int(n))
+	head, err := src.Peek(int(probe))
+	if err != nil {
 		return nil, err
 	}
 	kind := http.DetectContentType(head)
@@ -183,8 +190,8 @@ func readEntry(c *call, p string, r *api.Reader, in readInput, about string) (*s
 		if r.Entry.Size > maxImage {
 			return nil, failf("%s is an image of %s, too large to show. The limit is 3.7 MB.", p, size(r.Entry.Size))
 		}
-		data := make([]byte, r.Entry.Size)
-		if _, err := r.ReadAt(data, 0); err != nil {
+		data, err := readBody(r, src)
+		if err != nil {
 			return nil, err
 		}
 		saw(true)
@@ -193,7 +200,7 @@ func readEntry(c *call, p string, r *api.Reader, in readInput, about string) (*s
 		}}, nil
 	}
 	if doctext.Format(p) != "" && r.Entry.Size > 0 {
-		return readDocument(c, r, in, about)
+		return readDocument(c, r, src, in, about)
 	}
 	if !textual(head, r.Entry.Size == int64(len(head))) {
 		kind, _, _ = strings.Cut(kind, ";")
@@ -203,7 +210,21 @@ func readEntry(c *call, p string, r *api.Reader, in readInput, about string) (*s
 		saw(true)
 		return textResult(about + " The file is empty.")
 	}
-	return readLines(c, r, in, about)
+	if r.Entry.Size > readBuffer {
+		src = bufio.NewReaderSize(src, readBuffer)
+	}
+	return readLines(c, r, src, in, about)
+}
+
+// When only a prefix is buffered, fetch complete blocks so Reader can
+// verify them before showing an image or extracting a document.
+func readBody(r *api.Reader, src *bufio.Reader) ([]byte, error) {
+	if int64(src.Buffered()) == r.Entry.Size {
+		return src.Peek(src.Buffered())
+	}
+	data := make([]byte, r.Entry.Size)
+	_, err := r.ReadAt(data, 0)
+	return data, err
 }
 
 // changed shows a file as the lines that differ from a revision the agent knows.
@@ -268,15 +289,15 @@ func textual(head []byte, whole bool) bool {
 	return utf8.Valid(head)
 }
 
-func readLines(c *call, r *api.Reader, in readInput, about string) (*sdk.CallToolResult, error) {
+func readLines(c *call, r *api.Reader, src *bufio.Reader, in readInput, about string) (*sdk.CallToolResult, error) {
 	first := max(in.StartLine, 1)
 	count := in.Lines
 	if count == 0 {
 		count = defaultLines
 	}
-	src := bufio.NewReaderSize(r, 256<<10)
 	var b strings.Builder
-	line, next, taken, crlf, lf, whole, odd := 0, 0, int64(0), false, false, true, 0
+	var endings lineEndings
+	line, next, taken, whole, odd := 0, 0, int64(0), true, 0
 	for {
 		text, size, err := takeLine(src, line+1 >= first)
 		taken += size
@@ -288,15 +309,11 @@ func readLines(c *call, r *api.Reader, in readInput, about string) (*sdk.CallToo
 		}
 		line++
 		if line >= first {
-			if line-first >= count || b.Len() > maxText {
-				next = line
-				break
-			}
 			ended := size == int64(len(text))+1
 			if ended && strings.HasSuffix(text, "\r") {
-				crlf = true
+				endings |= endingCRLF
 			} else if ended {
-				lf = true
+				endings |= endingLF
 			}
 			if odd == 0 && altered(text, ended) {
 				odd = line
@@ -307,8 +324,14 @@ func readLines(c *call, r *api.Reader, in readInput, about string) (*sdk.CallToo
 				about += " No newline at end of file."
 			}
 			// A preview from takeLine can itself fit in maxLine. Only the LF may be missing.
-			whole = whole && len(text) <= maxLine && size <= int64(len(text))+1 && odd == 0 && !(crlf && lf)
+			whole = whole && len(text) <= maxLine && size <= int64(len(text))+1 && odd == 0
 			numbered(&b, line, "", text)
+			// A following line can be very long. The manifest already
+			// tells us whether to offer another page.
+			if (line-first+1 >= count || b.Len() > maxText) && taken < r.Entry.Size {
+				next = line + 1
+				break
+			}
 		} else if taken > maxScan {
 			return nil, failf("Line %d is more than %d MB into the file. Use offset to read there.", first, maxScan>>20)
 		}
@@ -317,24 +340,21 @@ func readLines(c *call, r *api.Reader, in readInput, about string) (*sdk.CallToo
 		return nil, failf("The file ends at line %d.", line)
 	}
 	if whole {
-		c.s.sawLines(r.Entry.ID, r.Entry.Rev, first, max(next, line), next == 0)
+		endings = c.s.sawLines(r.Entry.ID, r.Entry.Rev, first, max(next, line), next == 0, endings)
 	} else {
 		c.s.saw(r.Entry.ID, r.Entry.Rev, false)
 	}
 	total := ""
+	more := next != 0
 	switch {
 	case next == 0:
 		total = fmt.Sprintf(" of %d", line)
 		next = line + 1
-	case r.Entry.Size-taken <= countAhead:
-		for {
-			_, size, err := takeLine(src, false)
-			if err != nil && err != io.EOF {
-				return nil, err
-			}
-			if size == 0 {
-				break
-			}
+	case r.Entry.Size-taken == int64(src.Buffered()):
+		// Give an exact count only when it costs no extra fetches.
+		tail, _ := src.Peek(src.Buffered())
+		line += bytes.Count(tail, []byte{'\n'})
+		if len(tail) > 0 && tail[len(tail)-1] != '\n' {
 			line++
 		}
 		total = fmt.Sprintf(" of %d", line)
@@ -342,28 +362,28 @@ func readLines(c *call, r *api.Reader, in readInput, about string) (*sdk.CallToo
 		total = fmt.Sprintf(" of a %s file", size(r.Entry.Size))
 	}
 	head := fmt.Sprintf("%s Lines %d-%d%s.", about, first, next-1, total)
-	if next <= line {
+	if more {
 		head += fmt.Sprintf(" Continue with start_line %d.", next)
 	}
 	if odd > 0 {
 		head += fmt.Sprintf(" This is not all text: line %d has bytes that cannot be shown. Writing back what you see would change them. Read them with offset.", odd)
 	}
-	switch {
-	case crlf && lf:
+	switch endings {
+	case mixedEndings:
 		head += " Some lines end in CRLF and others in LF, which is not shown. Writing back what you see would change them. Read them with offset."
-	case crlf:
+	case endingCRLF:
 		head += " Lines end in CRLF; edit takes care of that."
 	}
 	return textResult(head+" "+dataNote, strings.TrimSuffix(b.String(), "\n"))
 }
 
 // readDocument shows the text of a document, with the lines that search counts.
-func readDocument(c *call, r *api.Reader, in readInput, about string) (*sdk.CallToolResult, error) {
+func readDocument(c *call, r *api.Reader, src *bufio.Reader, in readInput, about string) (*sdk.CallToolResult, error) {
 	if r.Entry.Size > maxDocument {
 		return nil, failf("%s This document has %s, too much to take the text out. The limit is 64 MB.", about, size(r.Entry.Size))
 	}
-	data := make([]byte, r.Entry.Size)
-	if _, err := r.ReadAt(data, 0); err != nil && !errors.Is(err, io.EOF) {
+	data, err := readBody(r, src)
+	if err != nil {
 		return nil, err
 	}
 	doc, err := doctext.Text(r.Entry.Path, data)

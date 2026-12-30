@@ -261,7 +261,12 @@ func Check(r *api.Rule) error {
 // fold makes one of the names that some computer takes for the same: those that
 // differ in case, and on Windows in spaces and dots at the end.
 func fold(p string) string {
-	parts := strings.Split(names.Fold(p), "/")
+	p = names.Fold(p)
+	if !strings.HasSuffix(p, ".") && !strings.HasSuffix(p, " ") &&
+		!strings.Contains(p, "./") && !strings.Contains(p, " /") {
+		return p
+	}
+	parts := strings.Split(p, "/")
 	for i, part := range parts {
 		if short := strings.TrimRight(part, " ."); short != "" {
 			parts[i] = short

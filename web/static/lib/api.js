@@ -302,7 +302,7 @@ export function openDrive(id) {
       }),
     search: ({ query, folder, limit }, signal) => request("POST", `${base}/search`, { body: { query, folder, limit }, signal, retries: GET_RETRIES }),
     links: () => list(`${base}/links`, "links"),
-    createLink: (entryID, seconds) => request("POST", `${base}/links`, { body: { id: entryID, ttl: seconds * 1e9 } }),
+    createLink: (entryID, seconds, rev) => request("POST", `${base}/links`, { body: { id: entryID, rev, ttl: seconds * 1e9 } }),
     revokeLink: (link) => request("DELETE", `${base}/links/${part(link)}`),
     held: (hold, signal) => get(`/holds/${part(hold)}`, undefined, signal),
     undo: (body) => request("POST", `${base}/undo`, { body }),
@@ -333,6 +333,9 @@ export function openDrive(id) {
       const encoded = path.split("/").map(part).join("/");
       return `${base}/files/${encoded}${queryString({ rev, download: download ? "1" : "", id: rev > 0 ? entryID : undefined })}`;
     },
+
+    /** A small copy of one revision of a picture. It answers with nothing when there is none. */
+    thumbnailURL: (entryID, rev) => `${base}/thumbnails/${part(entryID)}?rev=${rev}`,
 
     /**
      * Works for earlier revisions, and for deleted files.

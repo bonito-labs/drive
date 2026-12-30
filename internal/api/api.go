@@ -315,8 +315,9 @@ type Change struct {
 	// Restored means this put shares its revision with a visible restore
 	// of the file, possibly outside the requested path. Only for ForStale.
 	Restored bool `json:"restored,omitempty"`
-	// SharedCreate reports another request for the same live creation, only
-	// when a writer asks for the history of one entry for Undo.
+	// SharedCreate reports another request for the same creation, only when a
+	// writer asks for the history of one entry for Undo. It stays set while
+	// a folder above the file is in the trash.
 	SharedCreate bool `json:"shared_create,omitempty"`
 }
 

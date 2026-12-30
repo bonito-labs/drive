@@ -802,9 +802,17 @@ func (b *batch) merged(p string, s *staged) error {
 }
 
 // unchanged refuses to move or delete what is not what the agent last read.
-func (b *batch) unchanged(p string, e api.Entry) error {
+func (b *batch) unchanged(p string, s *staged) error {
+	e := s.entry
 	if e.ID == "" || e.Kind != api.File {
 		return nil
+	}
+	if id := b.s.readID(e.Path); s.text == nil && id != "" && id != e.ID {
+		at := "Check history for that one."
+		if was, err := b.d.StatID(b, id); err == nil && !was.Deleted && was.Path != "" && was.Path != e.Path {
+			at = fmt.Sprintf("That one is now at %s, rev %d.", oneLine(was.Path), was.Rev)
+		}
+		return failf("%s is now a different file from the one you read. %s Read %s first if you mean the file that is there now.", oneLine(e.Path), at, oneLine(e.Path))
 	}
 	if rev := b.s.rev(e.ID); rev != 0 && rev < e.Rev {
 		return failf("%s changed since you read it: rev %d is now rev %d, by %s. Read it again first.", p, rev, e.Rev, who(e.Actor))
@@ -835,7 +843,7 @@ func (b *batch) move(p string, item changeItem) (api.Op, error) {
 	if err != nil {
 		return api.Op{}, err
 	}
-	if err := b.unchanged(p, s.entry); err != nil {
+	if err := b.unchanged(p, s); err != nil {
 		return api.Op{}, err
 	}
 	if there, err := b.at(to); err == nil && there.entry.ID != s.entry.ID {
@@ -876,7 +884,7 @@ func (b *batch) delete(p string, item changeItem) (api.Op, error) {
 		}
 		op.Base = b.seq
 	}
-	if err := b.unchanged(p, s.entry); err != nil {
+	if err := b.unchanged(p, s); err != nil {
 		return api.Op{}, err
 	}
 	for at := range b.files {

@@ -94,6 +94,34 @@ func TestFullDiskSendsNothing(t *testing.T) {
 	equal(t, "server", server(t, m), map[string]string{"new": text[:1000] + "the end", "old": "saved again", "more": "x"})
 }
 
+// The save that met the full disk left the file empty, so the next one finds
+// nothing to cut away.
+func TestShorterSaveAfterFullDisk(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{"short", ""} {
+		m := apitest.NewMem("team")
+		a := newRig(t, m, "ada")
+		a.do(a.save("report", "the first report"))
+		a.flush()
+		a.disk(1 << 20)
+		if err := a.save("report", "a much longer report"); !errors.Is(err, syscall.ENOSPC) {
+			t.Fatalf("wrote to a full disk: %v", err)
+		}
+		a.disk(1 << 30)
+		ino, err := a.walk("report")
+		a.do(err)
+		_, err = a.fs.Setattr(bg, ino, fsys.SetAttr{Size: new(int64)})
+		a.do(err)
+		if text != "" {
+			a.do(a.fs.Write(bg, ino, []byte(text), 0))
+		}
+		if left := a.fs.Flush(bg); left != 0 {
+			t.Errorf("%q was not sent: %+v", text, a.fs.Status())
+		}
+		equal(t, "server", server(t, m), map[string]string{"report": text})
+	}
+}
+
 func TestDiskThatCannotBeWritten(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows shows no drive as a folder")

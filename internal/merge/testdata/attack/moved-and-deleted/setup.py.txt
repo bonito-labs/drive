@@ -1,0 +1,26 @@
+One deletes a line of code that the other moves, with an edit elsewhere.
+-- base --
+import app
+
+app.use(login)
+app.use(debug)
+app.use(cache)
+app.use(pages)
+app.run()
+-- ours --
+import app
+
+app.use(login)
+app.use(cache)
+app.use(pages)
+app.run()
+-- theirs --
+import app
+
+app.use(login)
+app.use(cache)
+app.use(pages)
+app.use(debug)
+app.run(port=80)
+-- refuse --
+The deleted line would be back.

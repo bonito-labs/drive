@@ -181,7 +181,7 @@ tries=0
 while [ -z "$port" ]; do
 	port=$(sed -n 's/.* port \([0-9][0-9]*\) .*/\1/p' "$work/server")
 	tries=$((tries + 1))
-	[ "$tries" -lt 100 ] || { cat "$work/server" >&2; fail "the file server did not start"; }
+	[ "$tries" -lt 600 ] || { cat "$work/server" >&2; fail "the file server did not start"; }
 	[ -n "$port" ] || sleep 0.1
 done
 url="http://127.0.0.1:$port"

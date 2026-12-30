@@ -94,6 +94,7 @@ test("a link carries saved edits but never the local draft", async ({ page, clie
   const sheet = await share(page);
   await expect(sheet).toContainText("Unsaved changes");
   await expect(sheet).not.toContainText("empty");
+  await sheet.getByRole("radio", { name: /Include future edits/ }).check();
   await button(sheet, "Copy link").click();
   const url = await sheet.getByRole("group", { name: "Link" }).textContent();
   expect(await (await fetch(url)).text()).toBe("first");
@@ -129,6 +130,9 @@ test("the link dialog follows changes to the saved file while a draft is local",
   const sheet = await share(page);
   await expect(sheet).toContainText("The saved file is empty.");
   await drive.write(note, "someone else's edit");
+  await expect(sheet).toContainText("A newer version was saved");
+  await expect(sheet).toContainText("The saved file is empty.");
+  await sheet.getByRole("radio", { name: /Include future edits/ }).check();
   await expect(sheet).not.toContainText("The saved file is empty.");
   await expect(sheet).toContainText("Unsaved changes");
 });

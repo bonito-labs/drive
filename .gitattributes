@@ -1,0 +1,2 @@
+# Tests compare exact bytes, so Git must not change line endings.
+* -text

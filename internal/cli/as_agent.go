@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -40,21 +42,59 @@ func connectedAgent(env Env) (agent string, a agentAccess, c *config.Config, err
 		return "", a, nil, err
 	}
 	ended := ""
-	for _, agent := range here {
-		switch a, err = loadAccess(c, agent); {
+	for _, client := range here {
+		switch a, err = loadAccess(c, client); {
 		case errors.Is(err, fs.ErrNotExist):
 		case err != nil:
 			return "", a, nil, err
 		case a.Server.Token == "":
-			ended = agent
+			ended = client
 		default:
+			return client, a, c, nil
+		}
+		// It may be connected under other names only.
+		named, err := namedAccess(c, client)
+		if err != nil {
+			return "", a, nil, err
+		}
+		var names []string
+		for _, key := range named {
+			one, err := loadAccess(c, key)
+			if err != nil {
+				return "", a, nil, err
+			}
+			if one.Server.Token == "" {
+				ended = key
+				continue
+			}
+			agent, a, names = key, one, append(names, strings.TrimPrefix(key, client+"."))
+		}
+		if len(names) > 1 {
+			return "", agentAccess{}, nil, fmt.Errorf("This agent is connected under several names (%s), and its shell cannot tell which one it is using. Use the Bonito tools instead.", strings.Join(names, ", "))
+		}
+		if len(names) == 1 {
 			return agent, a, c, nil
 		}
 	}
 	if ended != "" {
-		return "", a, nil, fmt.Errorf("This agent was disconnected. Run bonito connect %s, then start the agent again.", ended)
+		return "", a, nil, fmt.Errorf("This agent was disconnected. %s", reconnectHint(ended))
 	}
 	return "", agentAccess{}, nil, nil
+}
+
+// namedAccess lists the saved accesses of a client that have a name of their own.
+func namedAccess(c *config.Config, client string) ([]string, error) {
+	files, err := os.ReadDir(filepath.Join(c.Dir(), "agents"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	var keys []string
+	for _, file := range files {
+		if key, ok := strings.CutSuffix(file.Name(), ".json"); ok && strings.HasPrefix(key, client+".") {
+			keys = append(keys, key)
+		}
+	}
+	return keys, nil
 }
 
 // forPeople reports whether a command gives access, or acts with all that the
@@ -111,7 +151,11 @@ func findAsCaller(ctx context.Context, env Env, name string) (api.Account, api.D
 	c.Use(a.current(c))
 	account, info, err := chooseDrive(ctx, env, c, name)
 	if err != nil && name != "" {
-		err = fmt.Errorf("%w This is what %s was connected to. A person can change that with bonito connect %s.", err, agent, agent)
+		client, entry, named := strings.Cut(agent, ".")
+		if named {
+			client += " --name " + entry
+		}
+		err = fmt.Errorf("%w This is what %s was connected to. A person can change that with bonito connect %s.", err, agent, client)
 	}
 	return account, info, err
 }

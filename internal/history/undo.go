@@ -479,7 +479,8 @@ func without(ctx context.Context, d api.Drive, changes []api.Change, skip map[in
 	was := state{}
 	for _, c := range steps[:start] {
 		is := stateOf(c.Entry)
-		if !is.exists {
+		// A commit can write a file and delete it. What it wrote is in the trash.
+		if !is.exists && (is.content.cid == "" || is.content.cid == was.content.cid) {
 			is.content = was.content
 		}
 		was = is
@@ -500,7 +501,7 @@ func without(ctx context.Context, d api.Drive, changes []api.Change, skip map[in
 	merged := false
 	for _, c := range steps[start:] {
 		is := stateOf(c.Entry)
-		if !is.exists {
+		if !is.exists && (is.content.cid == "" || is.content.cid == was.content.cid) {
 			is.content = was.content
 		}
 		before, spans := t.want.content, len(t.kept)

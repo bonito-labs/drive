@@ -31,7 +31,8 @@ for (const width of [1280, 640]) {
 
     await more.click();
     await expect(menu.getByRole("menuitem", { name: "Download this version", exact: true })).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: /Open|Share|Rename|Move/ })).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Share this version…", exact: true })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: /Open|^Share…$|Rename|Move/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Back to now" }).click();
     await expect(page.getByText(latest.trim(), { exact: true })).toBeVisible();

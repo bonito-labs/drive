@@ -55,6 +55,9 @@ func (r *planReview) check(g goal, p planned, o Options, narrowed bool) (string,
 			current[t.id] = reviewedStep{Step: step, rev: t.rev}
 		}
 	}
+	for id, rev := range p.along {
+		current[id] = reviewedStep{Step: p.done[id], rev: rev}
+	}
 	for _, owner := range p.owners {
 		if _, ok := p.done[owner]; !ok {
 			return "", r.stale

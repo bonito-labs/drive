@@ -156,6 +156,14 @@ Disconnect each agent first, for example `& $exe disconnect claude`. Quit the ag
 
 With more than one drive, write the drive in front of a path, as in `bonito ls team:docs`, or add `--drive team`. `bonito help` lists all commands and `bonito COMMAND --help` explains one. Undoing something and restoring a folder show what will happen and ask first. Restoring one file happens at once. All of these are commits too, so you can undo them.
 
+### Share a file with someone outside the drive
+
+Open **Share** in the browser. **This version only** shares the save you were looking at, even if an agent saves again while the dialog is open. To share an earlier save without restoring it, open it in **History** and choose **Share this version**. Choose **Include future edits** on the current file if the recipient should see later saves too.
+
+Anyone with the link can read the file until the link ends. Trashing the file pauses the link. Putting it back can make the link work again, so use **Stop link** to end it permanently.
+
+From a terminal, `bonito link plan.md --rev 12 --for 1h` shares version 12 for an hour. Without `--rev`, the command includes future edits. Use `bonito link list` to find the link and `bonito link revoke ID` to stop it.
+
 ### Append to a log from several mounts
 
 For a log of independent events, name the file on **each writer's mount**. Give every record a unique ID and end it with a newline. For example, two connected agents can write through separate folders.

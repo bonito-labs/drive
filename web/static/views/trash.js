@@ -1,5 +1,6 @@
 import { html, useEffect, useMemo, useRef, useState } from "../lib/html.js";
 import { MAX_OPS } from "../lib/api.js";
+import { linkTo } from "../lib/actions.js";
 import { EntryIcon, LastChange, Time } from "../lib/entry.js";
 import { globForSearch, plural, visibleName, whenClock, whenExact } from "../lib/format.js";
 import { decodeText, kindOf } from "../lib/kinds.js";
@@ -724,6 +725,8 @@ function LastVersion({ entry, time, action }) {
       <p>${time ? html`<${LastChange} actor=${entry.actor} time=${time} me=${store.me} now=${now} verb="deleted it" />` : html`Deleted by <${Actor} actor=${entry.actor} me=${store.me} />`}</p></div>${action}<//>
     <div class="file-body">
       <p class="said muted">From <${Name}>${folderOf(entry.path) || store.info.name}<//></p>
+      ${!folder && html`<${Notice} action=${html`<${Button} onClick=${() => linkTo(store, entry, { manage: true })}>Check links…<//>`}>
+        Putting this file back can reactivate unexpired links.<//>`}
       ${error ? html`<${Notice} tone="error">${error.message}<//>`
         : !data ? html`<${Loading} label="Opening the last version" />`
         : folder ? html`<${Inside} ...${data} />`

@@ -9,8 +9,11 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -94,6 +97,100 @@ func TestBucketRetries(t *testing.T) {
 	if _, err := b.Get(t.Context(), "k", 0, 1); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
 	}
+}
+
+// halfWriter breaks the connection halfway through a body.
+type halfWriter struct {
+	http.ResponseWriter
+	left int64
+}
+
+func (w *halfWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *halfWriter) WriteHeader(code int) {
+	fmt.Sscan(w.Header().Get("Content-Length"), &w.left)
+	w.left /= 2
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *halfWriter) Write(p []byte) (int, error) {
+	if int64(len(p)) < w.left {
+		w.left -= int64(len(p))
+		return w.ResponseWriter.Write(p)
+	}
+	w.ResponseWriter.Write(p[:w.left])
+	http.NewResponseController(w.ResponseWriter).Flush()
+	panic(http.ErrAbortHandler)
+}
+
+// cutting is a bucket behind a network that breaks some downloads halfway.
+func cutting(t testing.TB, opt Options, cut func(r *http.Request) bool) Options {
+	name, endpoint, _ := strings.Cut(opt.Bucket, "?endpoint=")
+	to, err := url.Parse(endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(to)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.Header.Get("Range") != "bytes=0-99" && cut(r) {
+			w = &halfWriter{ResponseWriter: w}
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	opt.Bucket = name + "?endpoint=" + srv.URL
+	return opt
+}
+
+func TestBucketDownloadsThatBreakOff(t *testing.T) {
+	t.Parallel()
+	var always atomic.Bool
+	s, err := Open(t.TempDir(), cutting(t, fakeBucket(t), func(r *http.Request) bool {
+		return always.Load() || strings.HasPrefix(r.Header.Get("Range"), "bytes=0-")
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.blobs.(*Bucket).pause = time.Millisecond
+	owner, err := s.Setup(bg, "Boss", "laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := s.signedIn(t, owner.Secret)
+	if _, err := a.CreateDrive(bg, "Work"); err != nil {
+		t.Fatal(err)
+	}
+	d := openAs(t, s, owner.Secret, "Work")
+	big := noise(5 << 20)
+	e := save(t, d, "big.bin", 0, send(t, d, big))
+
+	reads(t, d, e.ID, 0, big)
+	if got, err := s.Verify(bg, true); err != nil || len(got.Problems) > 0 {
+		t.Errorf("%+v %v", got, err)
+	}
+	if done, err := s.Backup(bg, t.TempDir(), false); err != nil || done.Copied != 2 {
+		t.Errorf("%+v %v", done, err)
+	}
+
+	// A block that cannot be read for now is not lost, so a copy has to wait for it.
+	always.Store(true)
+	r := replica(t, t.TempDir(), ReplicaOptions{})
+	k := connect(t, s, r, nil, quick)
+	if sent, _ := k.wait(); !errors.Is(sent, errBucket) || r.State().Missing != 0 {
+		t.Fatal(sent, r.State().Missing)
+	}
+	always.Store(false)
+	l := &leader{t: t, s: s, secret: owner.Secret}
+	k = connect(t, s, r, nil, quick)
+	l.caughtUp(k, r)
+	k.stop()
+	if err := r.TakeOver(bg, Settings{}); err != nil {
+		t.Fatal(err)
+	}
+	next := open(t, r.dir)
+	defer next.Close()
+	reads(t, openAs(t, next, owner.Secret, "Work"), e.ID, 0, big)
 }
 
 // testBucket is a new folder of the bucket in BONITO_TEST_BUCKET.

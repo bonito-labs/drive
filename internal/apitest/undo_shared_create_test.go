@@ -92,3 +92,43 @@ func TestSharedCreationUndo(t *testing.T) {
 		}
 	}
 }
+
+// A file keeps its revision, and so its other request, when its folder goes to
+// the trash and comes back. An undo that does not name it can never commit.
+func TestSharedCreationUndoInTrashedFolder(t *testing.T) {
+	for _, driver := range []string{"memory", "store"} {
+		for _, name := range []string{"the folder came back", "the file is new"} {
+			t.Run(driver+"/"+name, func(t *testing.T) {
+				ctx := t.Context()
+				h := undoHarness(t, driver)
+				h.write("folder/old", "old")
+				op := put("folder/x", "same", 0)
+				made := h.must(op)[0].Entry
+				h.want(h.must(op)[0].Outcome, api.Unchanged)
+				folder := h.stat("folder")
+				h.must(api.Op{Kind: api.OpDelete, ID: folder.ID, Base: h.seq()})
+				sel := history.Selection{Seqs: []int64{made.Rev, h.seq()}}
+				left := []string{"folder", "folder/old"}
+				if name == "the folder came back" {
+					h.must(api.Op{Kind: api.OpRestore, ID: folder.ID, Base: h.seq()})
+					sel.Seqs, left = []int64{h.seq()}, []string{}
+				}
+				if _, err := history.Undo(ctx, h, sel, history.Options{}); api.CodeOf(err) != api.CodeStale {
+					t.Fatalf("undo without a review: %v", err)
+				}
+				plan, err := history.Undo(ctx, h, sel, history.Options{DryRun: true, Review: new(string)})
+				h.want(err, nil)
+				if !slices.ContainsFunc(plan.Done, func(s history.Step) bool {
+					return s.ID == made.ID && s.Action == history.Deleted && s.SharedCreate
+				}) {
+					t.Fatalf("the preview does not name the shared file: %+v", plan.Done)
+				}
+				r, err := history.Undo(ctx, h, sel, history.Options{Review: &plan.Review, Deletes: api.GuardMeant})
+				h.want(err, nil)
+				h.want(len(r.Commits), 1)
+				h.want(len(r.Done), len(plan.Done))
+				h.want(h.paths(api.ListOptions{Recursive: true}), left)
+			})
+		}
+	}
+}

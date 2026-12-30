@@ -32,6 +32,10 @@ type unanswered struct {
 	// Only new folders and the files created in them. A separate file or
 	// edit in the same commit can still go through after a refusal.
 	Tree map[fsys.Ino]pendingCreate `json:"tree,omitzero"`
+
+	// Operations that move an entry. Without the answer, news of our own
+	// move looks like somebody else's and would undo a later rename here.
+	Moves []int `json:"moves,omitempty"`
 }
 
 // Keep the submitted operation even after a new save releases this node
@@ -64,6 +68,9 @@ func (f *FS) sending(req api.CommitRequest, items []item, now time.Time) {
 	var dirs map[string]bool
 	for i, it := range items {
 		op := it.op
+		if op.Kind == api.OpMove {
+			u.Moves = append(u.Moves, i)
+		}
 		if op.Kind == api.OpMkdir {
 			if dirs == nil {
 				dirs = make(map[string]bool)
@@ -88,7 +95,7 @@ func (f *FS) sending(req api.CommitRequest, items []item, now time.Time) {
 			f.releasePath(n)
 		}
 	}
-	if u.Tree != nil {
+	if u.Tree != nil || len(u.Moves) != 0 {
 		f.saveFlight()
 	}
 }
@@ -192,10 +199,16 @@ func loadUnanswered(meta map[string]string) *unanswered {
 	u := &unanswered{}
 	if json.Unmarshal([]byte(meta[unansweredKey]), u) != nil || u.Key == "" || len(u.Hash) != sha256.Size ||
 		u.Count < 1 || u.Count > api.MaxOps || time.Since(stamp(u.Sent)).Abs() > answerLife ||
-		len(u.Gone) == 0 && u.Tree == nil || len(u.Tree)+len(u.Gone) > u.Count {
+		len(u.Gone) == 0 && u.Tree == nil && len(u.Moves) == 0 || len(u.Tree)+len(u.Gone)+len(u.Moves) > u.Count {
 		return nil
 	}
 	seen := make([]bool, u.Count)
+	for _, i := range u.Moves {
+		if i < 0 || i >= u.Count || seen[i] {
+			return nil
+		}
+		seen[i] = true
+	}
 	for ino, c := range u.Tree {
 		if ino <= fsys.Root || c.Path == "" || c.Index < 0 || c.Index >= u.Count || seen[c.Index] {
 			return nil
@@ -356,16 +369,29 @@ func (f *FS) recovered(ctx context.Context, u *unanswered, result api.CommitResu
 		}
 	} else if errors.As(err, &held) && held.Code == api.CodeHeld && u.deletedFile() {
 		f.rememberHeld(u, held.Hold)
-	} else if err != nil && api.CodeOf(err) != api.CodeNotFound {
+	} else if err != nil && len(u.Gone) != 0 && api.CodeOf(err) != api.CodeNotFound {
 		f.opt.Log("cannot check the last save, leaving its files on the drive: %v", err)
 	}
 	f.answered()
 	if err == nil && result.Seq > f.seq && len(result.Results) == u.Count {
+		f.ownMoves(u, result)
 		f.takeBack(ctx, u, result)
 	}
 	f.stir()
 	f.unlock()
 	return f.journal.flush(false)
+}
+
+// ownMoves takes over only the place. The revision and content come with the
+// news, which can also hold what others did since.
+func (f *FS) ownMoves(u *unanswered, result api.CommitResult) {
+	for _, i := range u.Moves {
+		res := result.Results[i]
+		if n := f.byID[res.Entry.ID]; n != nil && res.Outcome == api.Applied {
+			n.RParent, n.RName = res.Entry.Parent, res.Entry.Name
+			f.markNews(n, time.Now())
+		}
+	}
 }
 
 // An edited file under a renamed folder has a different path but the

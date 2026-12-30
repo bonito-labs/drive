@@ -55,6 +55,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "bench: unexpected %q\n", flags.Arg(0))
 		return 2
 	}
+	if *streams < 0 {
+		fmt.Fprintln(stderr, "bench: -streams must be non-negative")
+		return 2
+	}
 	picked, err := pick(*only)
 	if err != nil {
 		fmt.Fprintln(stderr, "bench:", err)

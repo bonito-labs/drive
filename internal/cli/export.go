@@ -871,20 +871,27 @@ func exportContentIDs(ctx context.Context, dir string, have map[string]string) (
 		if err != nil {
 			return nil, err
 		}
-		var blocks []string
-		for i := range api.BlockCount(size) {
-			part := buf[:api.BlockLen(size, i)]
-			if _, err := io.ReadFull(r, part); err != nil {
-				return nil, err
-			}
-			blocks = append(blocks, api.HashBlock(part))
+		if ids[id], err = blobContentID(r, size, buf); err != nil {
+			return nil, err
 		}
 		if err := blobs.end(r); err != nil {
 			return nil, err
 		}
-		ids[id] = api.ContentID(size, blocks)
 	}
 	return ids, nil
+}
+
+// blobContentID reads a blob through buf, which holds one block.
+func blobContentID(r io.Reader, size int64, buf []byte) (string, error) {
+	var blocks []string
+	for i := range api.BlockCount(size) {
+		part := buf[:api.BlockLen(size, i)]
+		if _, err := io.ReadFull(r, part); err != nil {
+			return "", err
+		}
+		blocks = append(blocks, api.HashBlock(part))
+	}
+	return api.ContentID(size, blocks), nil
 }
 
 // Start fast-import only after the previous commit has been checked.

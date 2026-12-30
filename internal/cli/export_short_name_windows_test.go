@@ -103,6 +103,21 @@ func TestExportFolderThatIsAShortName(t *testing.T) {
 	holds(t, out, "LongFolderName/x", "long")
 }
 
+// A folder above the destination may be typed by its short name, as Windows
+// itself does for the temporary folder of a long user name.
+func TestExportBelowAShortName(t *testing.T) {
+	needShortNames(t)
+	r := newRig(t)
+	r.write("a.txt", "a")
+	top := folder(t, map[string]string{"LongFolderName/x": ""})
+	for range 2 {
+		if status, s := exportInto(t, r, filepath.Join(top, "longfo~1", "new", "out")); status != 0 {
+			t.Fatalf("%d %+v", status, s)
+		}
+	}
+	holds(t, top, "LongFolderName/new/out/a.txt", "a")
+}
+
 func TestExportGitNameThatIsAShortName(t *testing.T) {
 	needGit(t)
 	needShortNames(t)

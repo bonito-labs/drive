@@ -9,7 +9,7 @@ import { Bar, Crumbs, Modes, Nav } from "../lib/page.js";
 import { useShowInFolder } from "../lib/places.js";
 import { Link, leave, navigate, parse, place, urlFor } from "../lib/router.js";
 import { useChanges, useNow, useStore } from "../lib/store.js";
-import { download, entryMenu } from "../lib/actions.js";
+import { download, entryMenu, linkTo } from "../lib/actions.js";
 import { Actor, Button, Empty, Icon, IconButton, Loading, Name, Notice, openMenu, toast, toastError, useLoad } from "../lib/ui.js";
 import { ROWS } from "../lib/held.js";
 import { placesOf } from "../lib/words.js";
@@ -200,7 +200,10 @@ export function FileView({ entry, version, full = false, find, onOpen }) {
     { label: "History", icon: "history", onSelect: () => setOpen(!open) },
     full && !old && { label: "Show in folder", icon: "locate", onSelect: () => showInFolder(entry.id) },
     null,
-    ...(old ? [{ label: "Download this version", icon: "download", onSelect: () => download(store, entry, revision) }]
+    ...(old ? [
+      { label: "Download this version", icon: "download", onSelect: () => download(store, entry, revision) },
+      { label: "Share this version…", icon: "share", onSelect: () => linkTo(store, entry, { version: shown.entry }) },
+    ]
       : entryMenu(store, [entry], { folder: parent, onOpen: full ? undefined : openFile })),
   ], { label: "File actions", header: details });
   return html`<div class="file" ref=${box}>

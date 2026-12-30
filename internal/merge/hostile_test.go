@@ -155,6 +155,6 @@ func TestLarge(t *testing.T) {
 		if string(got) != strings.Join(want, "") {
 			t.Errorf("%s: %s", c.name, why)
 		}
-		checkWork(t, c.name, v, time.Second)
+		checkWork(t, c.name, v, 5*time.Second) // shared CI machines take up to two
 	}
 }

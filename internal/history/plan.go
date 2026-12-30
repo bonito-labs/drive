@@ -232,6 +232,7 @@ type planned struct {
 	done        map[string]Step   // by entry or copy
 	deletedWith map[string]string // entry id to the folder whose delete takes it along
 	left        []Step
+	along       map[string]int64 // revisions of shared files without a target
 }
 
 // planner follows where entries are while the ops run.
@@ -263,7 +264,7 @@ type place struct {
 func plan(ctx context.Context, d api.Drive, g goal) (planned, error) {
 	p := &planner{ctx: ctx, d: d, goal: g, targets: map[string]*target{}, at: map[string]place{api.RootID: {exists: true}}, holders: map[string]string{},
 		listed: map[string]bool{}, seen: map[string]bool{}, stays: map[string]bool{}, settled: map[string]bool{}, contained: map[string][]api.Entry{}, aside: map[string]bool{}}
-	p.out = planned{done: map[string]Step{}, deletedWith: map[string]string{}, left: []Step{}}
+	p.out = planned{done: map[string]Step{}, deletedWith: map[string]string{}, left: []Step{}, along: map[string]int64{}}
 	if g.prefix != "" {
 		e, err := d.Stat(ctx, g.prefix)
 		if err != nil && !isGone(err) {
@@ -387,7 +388,7 @@ func (p *planner) leave(t *target, reason string) {
 func (p *planner) did(t *target, action Action, text string) {
 	shared := action == Deleted && t.shared
 	if shared {
-		text = "Another save also requested this file. It goes to the trash for everyone."
+		text = wasShared
 	}
 	p.out.done[t.id] = Step{ID: t.id, Path: t.path, Action: action, Text: text, SharedCreate: shared}
 }
@@ -850,7 +851,49 @@ func (p *planner) lastSeen(id string) (string, int64, error) {
 
 var errPartGone = api.Errorf(api.CodeNotFound, "A part of the history that this needs is gone.")
 
-const wasNew = "It was not there before, so it goes to the trash."
+const (
+	wasNew    = "It was not there before, so it goes to the trash."
+	wasShared = "Another save also requested this file. It goes to the trash for everyone."
+)
+
+// takeShared lists the files another save requested that go to the trash with
+// a folder. In a folder that came back they have no change to undo themselves.
+func (p *planner) takeShared(folder, from string) error {
+	if len(p.goal.undoes) == 0 {
+		return nil
+	}
+	var files []api.Entry
+	for _, e := range p.contained[folder] {
+		if e.Kind != api.File || p.targets[e.ID] != nil {
+			continue
+		}
+		at, err := p.path(e.Parent)
+		if err != nil {
+			return err
+		}
+		if at != "" && names.Within(at, from) {
+			files = append(files, e)
+		}
+	}
+	shared := make([]bool, len(files))
+	if err := each(p.ctx, len(files), func(ctx context.Context, i int) error {
+		page, err := visibleHistory(ctx, p.d, api.HistoryOptions{ID: files[i].ID, ForUndo: true, Limit: 1})
+		if err != nil {
+			return err
+		}
+		shared[i] = len(page.Changes) > 0 && page.Changes[0].SharedCreate
+		return nil
+	}); err != nil {
+		return err
+	}
+	for i, e := range files {
+		if shared[i] {
+			p.out.done[e.ID] = Step{ID: e.ID, Path: e.Path, Action: Deleted, Text: wasShared, SharedCreate: true}
+			p.out.deletedWith[e.ID], p.out.along[e.ID] = folder, e.Rev
+		}
+	}
+	return nil
+}
 
 // step plans one entry if it can go to its place now.
 func (p *planner) step(t *target, pending []*target) (bool, error) {
@@ -887,6 +930,9 @@ func (p *planner) step(t *target, pending []*target) (bool, error) {
 				if at, err := p.path(other.id); err != nil || at != "" && names.Within(at, from) {
 					return false, err
 				}
+			}
+			if err := p.takeShared(t.id, from); err != nil {
+				return false, err
 			}
 			p.add(t.id, api.Op{Kind: api.OpDelete, Base: p.goal.seq})
 			p.put(t.id, place{})
