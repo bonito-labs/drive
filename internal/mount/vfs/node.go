@@ -135,6 +135,7 @@ type node struct {
 	pulled   place         // where it was when someone elsewhere deleted it
 	detached bool          // the approved copy has its own writer, revive this handle on any edit
 	uploads  bool
+	queued   bool // waits for its turn to upload
 	prep     *prepared
 	problem  string
 	retry    time.Time
@@ -211,6 +212,18 @@ func (n *node) size() int64 {
 		return n.data.size
 	}
 	return n.Size
+}
+
+// toSend is how many bytes the server may still need for the content.
+func (n *node) toSend() int64 {
+	if n.data == nil {
+		return 0
+	}
+	if !n.io.TryRLock() { // it is being written
+		return n.size()
+	}
+	defer n.io.RUnlock()
+	return n.data.unsent()
 }
 
 func fold(name string) string {

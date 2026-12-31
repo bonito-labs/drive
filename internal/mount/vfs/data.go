@@ -152,6 +152,17 @@ func (d *data) local() int64 {
 	return n
 }
 
+// unsent is how many bytes of the file the server may not have.
+func (d *data) unsent() int64 {
+	var n int64
+	for i := range d.blocks {
+		if b := &d.blocks[i]; !b.sent && (b.here || b.parts != nil) {
+			n += api.BlockLen(d.size, int64(i))
+		}
+	}
+	return n
+}
+
 // files opens the local bytes, keeping the files used last open.
 type files struct {
 	dir string
