@@ -97,7 +97,7 @@ func (d *remote) openBlock(ctx context.Context, hash string, offset, length int6
 		if !hasType(resp, "application/octet-stream") {
 			return false, d.c.foreign(resp.StatusCode)
 		}
-		body = resp.Body
+		body = &counted{resp.Body, length}
 		return true, nil
 	})
 	return body, err
