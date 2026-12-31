@@ -105,21 +105,21 @@ test("the shared face loads locally and fetches extended Latin only when needed"
     return document.fonts.check("14px Inter", "Report");
   });
   expect(await ready()).toBe(true);
-  const base = client.url + "/assets/fonts/inter/";
-  expect([...fonts].filter((url) => url.includes("/inter/"))).toEqual([base + "latin.woff2"]);
+  const inter = [...fonts].filter((url) => url.includes("/inter/"));
+  expect(inter).toEqual([expect.stringMatching(/\/fonts\/inter\/latin\.woff2$/)]);
   const more = await client.drive({ "Łódź 業務.txt": "Draft" });
   await page.goto(more.url());
   await expect(link(page, "Łódź 業務.txt")).toBeVisible();
   expect(await ready()).toBe(true);
-  await expect.poll(() => fonts.has(base + "latin-ext.woff2")).toBe(true);
+  await expect.poll(() => fonts.has(inter[0].replace("latin.woff2", "latin-ext.woff2"))).toBe(true);
   expect([...fonts].every((url) => url.startsWith(client.url + "/assets/"))).toBe(true);
 });
 
 test("the sidebar and controls remain legible while the typeface is unavailable", async ({ page, client, signIn, problems }) => {
   const drive = await client.drive({ "Příloha · 業務.txt": "Draft" });
   await page.setViewportSize({ width: 640, height: 400 });
-  problems.allow(/\/assets\/fonts\/inter\/(latin|latin-ext)\.woff2/);
-  await page.route("**/assets/fonts/inter/*.woff2", (route) => route.fulfill({ status: 404 }));
+  problems.allow(/\/assets\/(v-\w+\/)?fonts\/inter\/(latin|latin-ext)\.woff2/);
+  await page.route("**/assets/**/fonts/inter/*.woff2", (route) => route.fulfill({ status: 404 }));
   await signIn();
   await page.goto(drive.url());
   await expect(link(page, "Příloha · 業務.txt")).toBeVisible();
