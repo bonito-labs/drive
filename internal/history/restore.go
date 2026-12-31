@@ -453,7 +453,6 @@ func (o occupants) look(p string) (*api.Entry, error) {
 }
 
 // whole aims for a file, a folder or the whole drive as it was after a seq.
-// With limited access an entry can be listed there and not be readable any more.
 func (m Moment) whole(ctx context.Context, d api.Drive, g goal, limited bool) (goal, error) {
 	if m.AsOf == g.seq && m.To == "" {
 		return g, nil
@@ -487,6 +486,8 @@ func (m Moment) whole(ctx context.Context, d api.Drive, g goal, limited bool) (g
 			switch {
 			case e.Kind != api.File:
 			case limited || api.BlockCount(e.Size) > 1:
+				// With limited access an entry can be listed there and not be
+				// readable any more.
 				ask = append(ask, len(g.copies))
 			case e.Size > 0:
 				body.Blocks = []string{e.CID} // see api.ContentID
