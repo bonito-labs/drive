@@ -91,7 +91,7 @@ func (a access) searchFolder(folder string) (string, string, error) {
 func (s source) Read(ctx context.Context, f search.File, buf []byte) ([]byte, error) {
 	buf = buf[:0]
 	err := s.d.s.read(ctx, func(q *conn) error {
-		blocks, err := q.blocksOf(f.CID)
+		blocks, err := q.fileBlocks(f.CID, f.Size)
 		if err != nil {
 			return err
 		}
