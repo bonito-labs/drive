@@ -141,7 +141,7 @@ func (m Moment) goal(ctx context.Context, d api.Drive, review *planReview) (goal
 	}
 	g := goal{seq: info.Seq, prefix: info.Prefix, review: review}
 	if m.AsOf != 0 {
-		return m.whole(ctx, d, g)
+		return m.whole(ctx, d, g, info.Prefix != "" || info.Draft != "")
 	}
 	now, err := d.Stat(ctx, m.Path)
 	switch {
@@ -351,6 +351,15 @@ func (m Moment) beside(ctx context.Context, d api.Drive, g goal, t *target) (goa
 // free gives up on copies whose place is taken.
 func free(ctx context.Context, d api.Drive, g *goal, to string) error {
 	there := newOccupants(ctx, d)
+	if g.prefix != "" {
+		// The folders above it are hidden and look free, but it is there.
+		e, err := d.Stat(ctx, g.prefix)
+		if err == nil {
+			there.known[g.prefix] = &e
+		} else if !isGone(err) {
+			return err
+		}
+	}
 	var rest []copied
 	for _, c := range g.copies {
 		e, err := there.at(c.path)
@@ -380,19 +389,44 @@ type occupants struct {
 	ctx     context.Context
 	d       api.Drive
 	folders map[string]map[string]api.Entry
+	known   map[string]*api.Entry // answers so far
+	asked   map[string]bool       // folders in which one path was looked up
 }
 
 func newOccupants(ctx context.Context, d api.Drive) occupants {
-	return occupants{ctx, d, map[string]map[string]api.Entry{}}
+	return occupants{ctx, d, map[string]map[string]api.Entry{}, map[string]*api.Entry{}, map[string]bool{}}
 }
 
 // at returns what is at p, or what stands in the way of a folder above it, or
 // nil if p is free.
 func (o occupants) at(p string) (*api.Entry, error) {
-	if e, err := o.d.Stat(o.ctx, p); !isGone(err) {
-		return &e, err
+	if _, err := names.Clean(p); err != nil {
+		return nil, err
 	}
+	for above := p; above != ""; above, _ = names.Split(above) {
+		if e, ok := o.known[above]; ok {
+			if above == p || e == nil || e.Path != above || e.Kind != api.Folder {
+				return e, nil
+			}
+			break
+		}
+	}
+	e, err := o.look(p)
+	if err == nil {
+		o.known[p] = e
+	}
+	return e, err
+}
+
+func (o occupants) look(p string) (*api.Entry, error) {
 	folder, name := names.Split(p)
+	// A single path is cheaper to ask for than the listing of a large folder.
+	if !o.asked[folder] {
+		o.asked[folder] = true
+		if e, err := o.d.Stat(o.ctx, p); !isGone(err) {
+			return &e, err
+		}
+	}
 	if folder != "" {
 		above, err := o.at(folder)
 		if err != nil || above == nil || above.Path != folder || above.Kind != api.Folder {
@@ -419,7 +453,7 @@ func (o occupants) at(p string) (*api.Entry, error) {
 }
 
 // whole aims for a file, a folder or the whole drive as it was after a seq.
-func (m Moment) whole(ctx context.Context, d api.Drive, g goal) (goal, error) {
+func (m Moment) whole(ctx context.Context, d api.Drive, g goal, limited bool) (goal, error) {
 	if m.AsOf == g.seq && m.To == "" {
 		return g, nil
 	} else if m.AsOf > g.seq {
@@ -443,17 +477,29 @@ func (m Moment) whole(ctx context.Context, d api.Drive, g goal) (goal, error) {
 		for _, e := range was {
 			hasChildren[e.Parent] = true
 		}
+		var ask []int
 		for _, e := range was {
-			body := api.Manifest{Entry: e}
-			if e.Kind == api.File {
-				body, err = d.Manifest(ctx, e.ID, e.Rev)
-				if err != nil {
-					return g, err
-				}
-			} else if e.Kind != api.Folder || hasChildren[e.ID] {
+			if e.Kind != api.File && (e.Kind != api.Folder || hasChildren[e.ID]) {
 				continue
 			}
+			body := api.Manifest{Entry: e}
+			switch {
+			case e.Kind != api.File:
+			case limited || api.BlockCount(e.Size) > 1:
+				// With limited access an entry can be listed there and not be
+				// readable any more.
+				ask = append(ask, len(g.copies))
+			case e.Size > 0:
+				body.Blocks = []string{e.CID} // see api.ContentID
+			}
 			g.copies = append(g.copies, copied{join(m.To, strings.TrimPrefix(strings.TrimPrefix(e.Path, m.Path), "/")), body})
+		}
+		if err := each(ctx, len(ask), func(ctx context.Context, i int) (err error) {
+			from := &g.copies[ask[i]].from
+			*from, err = d.Manifest(ctx, from.Entry.ID, from.Entry.Rev)
+			return err
+		}); err != nil {
+			return g, err
 		}
 		return g, free(ctx, d, &g, m.To)
 	}

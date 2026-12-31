@@ -119,6 +119,7 @@ type request struct {
 	body         []byte
 	contentType  string
 	repeatable   bool      // safe to send again after it may have arrived
+	dry          bool      // changes nothing, whatever its method
 	download     bool      // stalledFor holds for the reply
 	until        time.Time // keep asking at least until then, whatever the patience
 }
@@ -224,7 +225,7 @@ func (c *conn) call(ctx context.Context, req request, read func(*http.Response) 
 	deadline := time.Now().Add(c.patience)
 	// Once an attempt may have arrived, a later one that fails to connect cannot say nothing was saved.
 	arrived := false
-	writes := req.method != http.MethodGet && !strings.HasSuffix(req.path, "/grep") && !strings.HasSuffix(req.path, "/search") && !strings.HasSuffix(req.path, "/blocks/missing") &&
+	writes := !req.dry && req.method != http.MethodGet && !strings.HasSuffix(req.path, "/grep") && !strings.HasSuffix(req.path, "/search") && !strings.HasSuffix(req.path, "/blocks/missing") &&
 		!strings.HasSuffix(req.path, "/blocks/read") &&
 		req.path != "/v1/join/preview" && req.path != "/v1/device/token"
 	followed, waiting, stalled := false, false, false

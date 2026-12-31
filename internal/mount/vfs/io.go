@@ -47,7 +47,7 @@ func (f *FS) Release(ctx context.Context, ino fsys.Ino, write bool) {
 	if write {
 		n.writers = max(0, n.writers-1)
 		n.signal = time.Now()
-		nudge(f.wake)
+		f.changedHere(n)
 	}
 	if n.opens == 0 && !n.shown() && n != f.root {
 		f.forget(n)
@@ -350,7 +350,7 @@ func (f *FS) edited(n *node, d *data, record bool) error {
 	if record && n.shown() {
 		f.mark(n, now)
 	} else {
-		nudge(f.wake)
+		f.changedHere(n)
 	}
 	f.unlock()
 	if record {
@@ -558,9 +558,9 @@ func (f *FS) Sync(ctx context.Context, ino fsys.Ino) error {
 			if sync {
 				d.unsynced = false
 			}
+			f.changedHere(n)
 		}
 		f.mu.Unlock()
 	}
-	nudge(f.wake)
 	return err
 }

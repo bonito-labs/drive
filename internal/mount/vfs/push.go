@@ -29,6 +29,7 @@ const (
 	maxGap      = 5 * time.Second
 	maxDelete   = time.Minute
 	maxOpen     = 10 * time.Minute // a file that never comes to rest goes out as it is
+	maxRest     = 5 * time.Second  // between two looks at all that waits
 
 	maxCommitOps   = 500
 	maxCommitBytes = 2 << 20
@@ -140,6 +141,10 @@ func (f *FS) push() {
 		case <-f.ctx.Done():
 			return
 		case <-f.wake:
+			f.mu.Lock()
+			f.look = time.Time{}
+			f.mu.Unlock()
+		case <-f.edits:
 		case <-timer.C:
 		}
 		next := f.round()
@@ -166,7 +171,7 @@ func (f *FS) round() time.Duration {
 		}
 		f.pause = 0
 		if !sent {
-			return min(next, 5*time.Second)
+			return min(next, maxRest)
 		}
 	}
 	return time.Hour
@@ -183,6 +188,11 @@ func (f *FS) send(ctx context.Context) (sent bool, next time.Duration, err error
 		nudge(f.prod)
 		return false, next, nil
 	}
+	if wait := f.untilLook(now); wait > 0 {
+		f.mu.Unlock()
+		return false, wait, nil
+	}
+	f.look = time.Time{}
 	for _, h := range f.withdrawals {
 		if due, ok := f.restoredSave(h); ok {
 			// Give the restored file one turn to reclaim its own request.
@@ -198,8 +208,10 @@ func (f *FS) send(ctx context.Context) (sent bool, next time.Duration, err error
 		}
 		next = min(next, h.next.Sub(now))
 	}
+	tied := len(f.withdrawals) > 0
 	var ready []*node
 	for _, n := range f.dirty {
+		tied = tied || f.tied(n)
 		if n.MoveFrom != nil && f.changedSource(n, now) {
 			f.placeShadows()
 			f.stir()
@@ -261,6 +273,13 @@ func (f *FS) send(ctx context.Context) (sent bool, next time.Duration, err error
 		}
 		ready = append(ready, n)
 	}
+	if len(ready) == 0 {
+		if !tied {
+			f.look = now.Add(min(next, maxRest))
+		}
+		f.mu.Unlock()
+		return false, next, nil
+	}
 	slices.SortFunc(ready, func(a, b *node) int { return cmp.Or(a.since.Compare(b.since), cmp.Compare(a.Ino, b.Ino)) })
 	items := f.plan(ready)
 	f.mu.Unlock()
@@ -270,6 +289,27 @@ func (f *FS) send(ctx context.Context) (sent bool, next time.Duration, err error
 		return false, next, err
 	}
 	return true, 0, f.commit(ctx, items)
+}
+
+// untilLook is how long nothing can be due. Going over all that waits for each
+// change would make a large delete take the square of its size.
+func (f *FS) untilLook(now time.Time) time.Duration {
+	for _, n := range f.recent {
+		switch {
+		case f.dirty[n.Ino] != n:
+		case f.tied(n):
+			f.look = time.Time{}
+		case f.due(n).Before(f.look):
+			f.look = f.due(n)
+		}
+	}
+	f.recent = map[fsys.Ino]*node{}
+	return f.look.Sub(now)
+}
+
+// tied says that a change to another node can decide what happens to n.
+func (f *FS) tied(n *node) bool {
+	return n.MoveFrom != nil || n.WithdrawPath != "" || f.keeps(n) != nil
 }
 
 type slot struct{ parent, name string }
