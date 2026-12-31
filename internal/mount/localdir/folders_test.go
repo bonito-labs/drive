@@ -190,6 +190,10 @@ func TestParentChanges(t *testing.T) {
 			t.Run(name+"/"+who, func(t *testing.T) {
 				f, dir := newFS(t)
 				dirs, x := tree(t, f)
+				// On Windows the open x would keep others from renaming its parents.
+				f.mu.Lock()
+				f.unlock()
+				f.mu.Unlock()
 				change(t, env{f, dir, dirs})
 
 				// The old number must not lead into whatever took the place.
