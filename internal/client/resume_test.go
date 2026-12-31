@@ -21,6 +21,7 @@ import (
 // breaking is a server whose block replies break off. reply writes the answer to
 // ask number n and reports whether it is all there.
 type breaking struct {
+	server  *httptest.Server
 	drive   api.Drive
 	content []byte
 
@@ -69,6 +70,7 @@ func breaks(t *testing.T, http2 bool, patience time.Duration, size int, reply fu
 		s.Start()
 	}
 	t.Cleanup(s.Close)
+	b.server = s
 	d, err := New(Config{URL: s.URL, Token: token, Patience: patience, HTTP: s.Client()}).Open(t.Context(), "d")
 	if err != nil {
 		t.Fatal(err)

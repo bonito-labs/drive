@@ -122,6 +122,19 @@ func TestOneFetch(t *testing.T) {
 	}
 }
 
+// The client ends a fetch that brings nothing. One that is only slow may take
+// longer than any limit here.
+func TestFetchHasNoDeadline(t *testing.T) {
+	c := open(t, t.TempDir(), 1<<30)
+	hash, data := block(1000, 2)
+	read(t, c, hash, data, func(ctx context.Context, _ string) ([]byte, error) {
+		if at, ok := ctx.Deadline(); ok {
+			t.Errorf("a fetch has to end in %s", time.Until(at))
+		}
+		return data, nil
+	})
+}
+
 func TestWrongBytes(t *testing.T) {
 	c := open(t, t.TempDir(), 1<<30)
 	hash, data := block(100, 3)

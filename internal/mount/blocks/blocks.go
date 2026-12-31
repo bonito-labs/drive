@@ -18,11 +18,11 @@ import (
 	"github.com/bonito-labs/drive/internal/api"
 )
 
-// Fetch returns the bytes of a block from wherever it is kept.
+// Fetch returns the bytes of a block from wherever it is kept. The cache sets it
+// no time limit, so it has to end by itself when nothing arrives any more.
 type Fetch func(ctx context.Context, hash string) ([]byte, error)
 
 const (
-	fetchTimeout = 60 * time.Second
 	// Readers wait for these, and can still ask alone.
 	gatherTimeout = 5 * time.Second
 	touchEvery    = time.Hour
@@ -432,9 +432,7 @@ func (c *Cache) fly(fl *flight, hash string, size int64, fetch Fetch) {
 	if fl.data = c.fromDisk(hash, size); fl.data != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(c.ctx, fetchTimeout)
-	defer cancel()
-	data, err := fetch(ctx, hash)
+	data, err := fetch(c.ctx, hash)
 	switch {
 	case err != nil:
 		fl.err = err
