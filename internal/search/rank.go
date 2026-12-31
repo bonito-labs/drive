@@ -621,6 +621,17 @@ func (x *Index) Search(ctx context.Context, src Source, opt api.SearchOptions) (
 	return page, nil
 }
 
+// firstRun returns the files that one worker reads next. Small ones that follow
+// one another are often stored side by side, and then read faster by one.
+func firstRun(files []File) []File {
+	n, size := 0, int64(0)
+	for n < min(len(files), batchFiles) && size < api.MaxInline {
+		size += files[n].Size
+		n++
+	}
+	return files[:n]
+}
+
 // weighAll counts every file of the source. The files are dealt out in batches, as
 // there may be a million.
 func (r *ranking) weighAll(ctx context.Context, folder string, glob *regexp.Regexp) error {
@@ -668,15 +679,20 @@ func (r *ranking) weighAll(ctx context.Context, folder string, glob *regexp.Rege
 	for _, w := range workers {
 		later = append(later, w.later...)
 	}
-	var next atomic.Int64
+	var dealing sync.Mutex
 	for _, w := range workers[:min(len(workers), len(later))] {
 		wg.Go(func() {
 			for ctx.Err() == nil {
-				at := int(next.Add(1)) - 1
-				if at >= len(later) {
+				dealing.Lock()
+				run := firstRun(later)
+				later = later[len(run):]
+				dealing.Unlock()
+				if len(run) == 0 {
 					return
 				}
-				w.read(ctx, later[at])
+				for _, f := range run {
+					w.read(ctx, f)
+				}
 			}
 		})
 	}

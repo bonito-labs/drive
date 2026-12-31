@@ -181,7 +181,7 @@ func TestSearchSharesOutTheFilesItReads(t *testing.T) {
 		took     time.Duration
 		complete bool
 	}{
-		{100, 1300 * time.Millisecond, true}, // one after another they would take 10 s
+		{100 << 10, 1300 * time.Millisecond, true}, // one after another they would take 10 s
 		{batchBytes, 2100 * time.Millisecond, false},
 	} {
 		synctest.Test(t, func(t *testing.T) {
@@ -202,5 +202,23 @@ func TestSearchSharesOutTheFilesItReads(t *testing.T) {
 				t.Errorf("%d bytes were on their way at once", src.mostByte)
 			}
 		})
+	}
+}
+
+func TestSmallNeighboursAreReadByOneWorker(t *testing.T) {
+	for _, c := range []struct {
+		size int64
+		want int
+	}{{0, batchFiles}, {100, batchFiles}, {2 << 10, 32}, {60 << 10, 2}, {64 << 10, 1}, {5 << 20, 1}} {
+		files := make([]File, 100)
+		for i := range files {
+			files[i].Size = c.size
+		}
+		if got := len(firstRun(files)); got != c.want {
+			t.Errorf("%d files of %d bytes, want %d", got, c.size, c.want)
+		}
+	}
+	if len(firstRun(nil)) != 0 || len(firstRun(make([]File, 3))) != 3 {
+		t.Error("the end of the files")
 	}
 }
