@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/bonito-labs/drive/internal/api"
@@ -101,11 +102,14 @@ func TestEditFileIDTakesPrecedence(t *testing.T) {
 
 type editLookups struct {
 	api.Drive
+	mu             sync.Mutex
 	stats, uploads int
 }
 
 func (d *editLookups) Stat(ctx context.Context, p string) (api.Entry, error) {
+	d.mu.Lock()
 	d.stats++
+	d.mu.Unlock()
 	return d.Drive.Stat(ctx, p)
 }
 

@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -260,7 +262,9 @@ func (j *journal) write(rows map[uint64][]byte, meta map[string]string, blocks m
 	if err != nil {
 		return err
 	}
-	for ino, data := range rows {
+	// In random order a large batch outgrows SQLite's page cache and writes the same pages again and again.
+	for _, ino := range slices.Sorted(maps.Keys(rows)) {
+		data := rows[ino]
 		if data == nil {
 			_, err = tx.Exec(`DELETE FROM nodes WHERE ino = ?`, int64(ino))
 		} else {

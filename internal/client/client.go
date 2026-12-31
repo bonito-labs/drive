@@ -27,7 +27,7 @@ import (
 type Config struct {
 	URL, Token, Session string
 	HTTP                *http.Client
-	Patience            time.Duration // how long to retry when the server is unreachable; 0 means 10 s, negative means no retry
+	Patience            time.Duration // how long to retry when the server is unreachable; 0 means 10 s, negative means no retry except for the rest of a block
 	Fingerprint         string        // the only key the server may have, instead of one an authority vouches for
 	// Moved is called once the server that the old one moved to has answered,
 	// so that its address can be saved.
@@ -119,6 +119,7 @@ type request struct {
 	body         []byte
 	contentType  string
 	repeatable   bool // safe to send again after it may have arrived
+	dry          bool // changes nothing, whatever its method
 }
 
 func get(path string, query url.Values) request {
@@ -214,7 +215,7 @@ func (c *conn) call(ctx context.Context, req request, read func(*http.Response) 
 	deadline := time.Now().Add(c.patience)
 	// Once an attempt may have arrived, a later one that fails to connect cannot say nothing was saved.
 	arrived := false
-	writes := req.method != http.MethodGet && !strings.HasSuffix(req.path, "/grep") && !strings.HasSuffix(req.path, "/search") && !strings.HasSuffix(req.path, "/blocks/missing") &&
+	writes := !req.dry && req.method != http.MethodGet && !strings.HasSuffix(req.path, "/grep") && !strings.HasSuffix(req.path, "/search") && !strings.HasSuffix(req.path, "/blocks/missing") &&
 		!strings.HasSuffix(req.path, "/blocks/read") &&
 		req.path != "/v1/join/preview" && req.path != "/v1/device/token"
 	followed, waiting := false, false

@@ -74,7 +74,7 @@ func check(t *testing.T, pattern string, ignoreCase bool, text []byte) (matched,
 	if !holds(p.need, keysOf(text)) {
 		t.Fatalf("%q (ignore case %v) matches %q, which the index would rule out: %+v", pattern, ignoreCase, text, p.need)
 	}
-	found, _ := p.scan(text, 0, 0, 1<<30, newDFA(p.prog))
+	found, _, _ := p.scan(text, 0, 0, 1<<30, newDFA(p.prog))
 	if len(found) != len(want) {
 		t.Fatalf("%q (ignore case %v) in %q: %d lines found, want %d", pattern, ignoreCase, text, len(found), len(want))
 	}
@@ -157,7 +157,7 @@ func TestAutomatonThatIsTooLarge(t *testing.T) {
 	if _, ok := d.find(text, 0); ok {
 		t.Fatalf("%d states were enough", len(d.states))
 	}
-	if found, _ := p.scan(text, 0, 0, 10, newDFA(p.prog)); len(found) != 1 || found[0].Line != 2 {
+	if found, _, _ := p.scan(text, 0, 0, 10, newDFA(p.prog)); len(found) != 1 || found[0].Line != 2 {
 		t.Fatalf("found %+v", found)
 	}
 }

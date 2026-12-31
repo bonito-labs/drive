@@ -22,7 +22,9 @@ import (
 type grepWire struct {
 	limits []int // asked for, one per request
 	sizes  []int // matches in each reply that has any
+	counts int   // files counted in all replies
 	after  func(requests int)
+	old    bool // the server does not know Count
 }
 
 func wireGrep(d *desk) *grepWire {
@@ -43,6 +45,11 @@ func wireGrep(d *desk) *grepWire {
 		if err != nil || json.Unmarshal(body, &opt) != nil {
 			d.t.Errorf("not a search: %q %v", body, err)
 		}
+		if w.old {
+			opt.Count = false
+			body, _ = json.Marshal(opt)
+			r.ContentLength = int64(len(body))
+		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		r.Header.Del("Accept-Encoding")
 		reply := httptest.NewRecorder()
@@ -55,6 +62,7 @@ func wireGrep(d *desk) *grepWire {
 		if len(page.Matches) > 0 {
 			w.sizes = append(w.sizes, len(page.Matches))
 		}
+		w.counts += len(page.Counts)
 		if w.after != nil {
 			w.after(len(w.limits))
 		}
@@ -101,7 +109,8 @@ func TestGrepPagesOnTheWire(t *testing.T) {
 	}{
 		{[]string{"k", "one"}, printed, 0, api.MaxPage, []int{100, 1000, 1000, 250}},
 		{[]string{"k", "one/big.txt"}, printed, 0, api.MaxPage, []int{100, 1000, 1000, 250}},
-		{[]string{"-c", "-C", "3", "k", "one"}, "one/big.txt:2350\n", 0, api.MaxPage, []int{100, 1000, 1000, 250}},
+		{[]string{"-c", "-C", "3", "k", "one"}, "one/big.txt:2350\n", 0, 0, []int{}},
+		{[]string{"-c", "(k)", "one"}, "one/big.txt:2350\n", 0, api.MaxPage, []int{100, 1000, 1000, 250}},
 		{[]string{"k", "two"}, firstPrinted + secondPrinted, 0, api.MaxPage, nil},
 		{[]string{"-C", "1", "k[0-9]*[05]$", "one"}, "", 0, 0, []int{100, 100, 100, 100, 70}},
 		{[]string{"--limit", "5", "k", "one"}, top(5), 5, 5, []int{5}},
@@ -118,6 +127,57 @@ func TestGrepPagesOnTheWire(t *testing.T) {
 		}
 		if c.sizes != nil && !slices.Equal(w.sizes, c.sizes) {
 			t.Errorf("%q got pages of %v, want %v", c.args, w.sizes, c.sizes)
+		}
+	}
+}
+
+func TestGrepTotalsOnTheWire(t *testing.T) {
+	d := newDesk(t)
+	for _, path := range []string{"a/x.txt", "a-b.txt", "z/é \u4f60.txt"} {
+		text, _ := numbered(path, 1500)
+		d.at("team", path, text+"none\r\nk k\r\nk")
+	}
+	d.at("team", "a/binary", "k\x00")
+	d.at("team", "a/empty.txt", "")
+	const skipped = "1 files are not text or are too large and were not searched.\n"
+
+	for _, c := range []struct {
+		args            []string
+		out, errOut     string
+		requests, lines int // at most, from a server that counts
+	}{
+		{[]string{"-c", "k"}, "a-b.txt:1502\na/x.txt:1502\nz/é \u4f60.txt:1502\n", skipped, 1, 0},
+		{[]string{"-l", "k"}, "a-b.txt\na/x.txt\nz/é \u4f60.txt\n", skipped, 2, 100},
+		{[]string{"-l", "-c", "k"}, "a-b.txt\na/x.txt\nz/é \u4f60.txt\n", skipped, 2, 100},
+		{[]string{"-l", "(k)"}, "a-b.txt\na/x.txt\nz/é \u4f60.txt\n", skipped, 10, 4506},
+		{[]string{"-c", "(k) (k)|k1$"}, "a-b.txt:2\na/x.txt:2\nz/é \u4f60.txt:2\n", skipped, 1, 6},
+		{[]string{"-c", "-F", "(k)"}, "", skipped, 1, 0},
+		{[]string{"-c", "-i", "-g", "*.txt", "K", "a"}, "a/x.txt:1502\n", "", 1, 0},
+		{[]string{"-c", "k", "a/x.txt"}, "a/x.txt:1502\n", "", 1, 0},
+		{[]string{"-c", "--limit", "1501", "k", "a/x.txt"}, "a/x.txt:1501\n", "", 3, 1502},
+		{[]string{"-c", "--limit", "1503", "k"}, "a-b.txt:1502\na/x.txt:1\n", skipped, 2, 1503},
+		{[]string{"-l", "--limit", "1503", "k"}, "a-b.txt\na/x.txt\n", skipped, 2, 1503},
+		{[]string{"-c", "--json", "k", "a/x.txt"}, `{"count":1502,"path":"a/x.txt"}` + "\n", "", 1, 0},
+		{[]string{"-c", "absent"}, "", skipped, 1, 0},
+	} {
+		status := 0
+		if c.out == "" {
+			status = ExitFailed
+		}
+		for _, old := range []bool{false, true} {
+			w := wireGrep(d)
+			w.old = old
+			got := d.run(append([]string{"grep"}, c.args...)...)
+			if got.status != status || got.out != c.out || got.errOut != c.errOut {
+				t.Errorf("%q with an old server %v: got %+v, want status %d, %q and %q", c.args, old, got, status, c.out, c.errOut)
+			}
+			lines := 0
+			for _, n := range w.sizes {
+				lines += n
+			}
+			if !old && (len(w.limits) > c.requests || lines > c.lines) {
+				t.Errorf("%q took %d requests and %d lines, want at most %d and %d", c.args, len(w.limits), lines, c.requests, c.lines)
+			}
 		}
 	}
 }

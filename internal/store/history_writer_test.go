@@ -132,7 +132,8 @@ func TestHistoryOfAWriterReadsOnePage(t *testing.T) {
 	looked := func() (n int) {
 		t.Helper()
 		for range readerCount {
-			q := <-s.readers
+			<-s.readers
+			q := s.takeReader(true) // visit each reader once, oldest first
 			err := q.c.Raw(func(c any) error {
 				for _, op := range []sqlite.DBStatusOp{sqlite.DBStatusCacheHit, sqlite.DBStatusCacheMiss} {
 					now, _, err := c.(sqlite.DBStatus).Status(op, false)
@@ -143,7 +144,7 @@ func TestHistoryOfAWriterReadsOnePage(t *testing.T) {
 				}
 				return nil
 			})
-			s.readers <- q
+			s.putReader(q)
 			must(t, err)
 		}
 		return n
