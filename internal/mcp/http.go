@@ -105,6 +105,7 @@ func (h *handler) server(r *http.Request) *sdk.Server {
 	}
 	id := r.Header.Get(idHeader)
 	s := newServer(caller{
+		near: true,
 		open: func(context.Context) (api.Drive, error) { return v.drive, v.err },
 		session: func(client string) *session {
 			if id != "" {
