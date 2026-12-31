@@ -4,6 +4,7 @@ package search
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"iter"
 	"regexp"
 	"runtime"
@@ -76,8 +77,11 @@ func Grep(ctx context.Context, src Source, opt api.GrepOptions) (api.GrepPage, e
 type job struct {
 	file  File
 	skip  int
-	known bool // the index says it is not text
+	at    int64 // where line skip ends, or 0 when that is not known
+	known bool  // the index says it is not text
 	found []api.Match
+	ends  []int // where the line of each match ends, counted from base
+	base  int64
 	count map[string]int
 	text  bool
 	err   error
@@ -111,7 +115,7 @@ func (x *Index) Grep(ctx context.Context, src Source, opt api.GrepOptions) (page
 	if opt.Context < 0 || opt.Context > api.MaxContext {
 		return api.GrepPage{}, api.Errorf(api.CodeInvalid, "Context can be 0 to %d lines.", api.MaxContext)
 	}
-	from, line, err := parseCursor(opt.Cursor)
+	from, err := parseCursor(opt.Cursor)
 	if err != nil {
 		return api.GrepPage{}, err
 	}
@@ -168,17 +172,20 @@ func (x *Index) Grep(ctx context.Context, src Source, opt api.GrepOptions) (page
 			}
 			return true
 		}
-		for f, err := range src.Files(ctx, opt.Folder, from) {
-			skip, known := 0, false
+		for f, err := range src.Files(ctx, opt.Folder, from.path) {
+			skip, at, known := 0, int64(0), false
 			if err == nil {
 				if glob != nil && !glob.MatchString(f.Path) {
 					continue
 				}
-				if f.Path == from {
-					if line == wholeFile {
+				if f.Path == from.path {
+					if from.line == wholeFile {
 						continue
 					}
-					skip = line
+					skip = from.line
+					if f.CID == from.cid {
+						at = from.at
+					}
 				}
 				verdict := filter.verdict(f)
 				if verdict == cannotMatch {
@@ -189,7 +196,7 @@ func (x *Index) Grep(ctx context.Context, src Source, opt api.GrepOptions) (page
 					next.size += f.Size
 				}
 			}
-			next.jobs = append(next.jobs, &job{file: f, skip: skip, known: known, err: err})
+			next.jobs = append(next.jobs, &job{file: f, skip: skip, at: at, known: known, err: err})
 			if (len(next.jobs) >= most || next.size >= batchBytes) && !send() || err != nil {
 				break
 			}
@@ -201,6 +208,7 @@ func (x *Index) Grep(ctx context.Context, src Source, opt api.GrepOptions) (page
 
 	page = api.GrepPage{Matches: []api.Match{}, Complete: true}
 	skipped := 0 // up to the last match, as the next page goes on from there
+	next := ""
 	counts := map[string]int{}
 	defer func() {
 		filter.endPage(p, err == nil && page.Cursor != "")
@@ -228,15 +236,16 @@ func (x *Index) Grep(ctx context.Context, src Source, opt api.GrepOptions) (page
 			for of, lines := range j.count {
 				counts[of] += lines
 			}
-			for _, m := range j.found {
+			for i, m := range j.found {
 				if len(page.Matches) == limit {
-					last := page.Matches[limit-1]
-					page.Cursor, page.Complete, page.Skipped = cursor(last.Path, last.Line), false, skipped
+					page.Cursor, page.Complete, page.Skipped = next, false, skipped
 					return page, nil
 				}
 				skipped = page.Skipped
 				m.Path, m.ID, m.Rev = j.file.Path, j.file.ID, j.file.Rev
-				page.Matches = append(page.Matches, m)
+				if page.Matches = append(page.Matches, m); len(page.Matches) == limit {
+					next = cursorAfter(j.file, m.Line, j.base+int64(j.ends[i]))
+				}
 			}
 		}
 		if time.Now().After(deadline) || len(counts) >= maxCounts {
@@ -256,6 +265,11 @@ func (j *job) run(ctx context.Context, src Source, p *pattern, auto *dfa, opt ap
 		return buf
 	}
 	defer memory.Release(j.file.Size)
+	if parts, ok := src.(blockSource); ok && j.at > 0 && !opt.Count {
+		if buf, ok = j.resume(ctx, parts, p, auto, opt.Context, limit, buf); ok {
+			return buf
+		}
+	}
 	text, err := src.Read(ctx, j.file, buf)
 	if err != nil {
 		// Purged since the listing. It is no longer there to be found.
@@ -267,7 +281,7 @@ func (j *job) run(ctx context.Context, src Source, p *pattern, auto *dfa, opt ap
 	if opt.Count {
 		j.count, j.text = p.count(text, j.file.Path, auto)
 	} else {
-		j.found, j.text = p.scan(text, j.skip, opt.Context, limit, auto)
+		j.found, j.ends, j.text = p.scan(text, j.skip, opt.Context, limit, auto)
 	}
 	if cap(text) > 1<<20 {
 		return nil
@@ -279,15 +293,46 @@ const wholeFile = 1<<31 - 1
 
 func cursor(path string, line int) string { return path + "\x00" + strconv.Itoa(line) }
 
-func parseCursor(s string) (path string, line int, err error) {
+// cursorAfter is a cursor for what follows a line of f that ends at the offset
+// end. When f has blocks before that, it also names the content and the offset,
+// so that the next page need not read them again.
+func cursorAfter(f File, line int, end int64) string {
+	c := cursor(f.Path, line)
+	if f.Size > api.BlockSize {
+		c += fmt.Sprintf("\x00%d\x00%s", min(end+1, f.Size), f.CID)
+	}
+	return c
+}
+
+// place is where a page starts: after a line of a file. The line ends at the
+// offset at in the content cid, if the cursor says so.
+type place struct {
+	path string
+	line int
+	at   int64
+	cid  string
+}
+
+func parseCursor(s string) (p place, err error) {
 	if s == "" {
-		return "", 0, nil
+		return place{}, nil
 	}
-	path, number, ok := strings.Cut(s, "\x00")
-	if line, err = strconv.Atoi(number); !ok || err != nil || line < 0 {
-		return "", 0, api.Errorf(api.CodeInvalid, "That cursor did not come from this search. Start again without one.")
+	fields := strings.Split(s, "\x00")
+	ok := len(fields) == 2 || len(fields) == 4
+	if ok {
+		p.path = fields[0]
+		p.line, err = strconv.Atoi(fields[1])
+		ok = err == nil && p.line >= 0
 	}
-	return path, line, nil
+	if ok && len(fields) == 4 {
+		p.cid = fields[3]
+		p.at, err = strconv.ParseInt(fields[2], 10, 64)
+		ok = err == nil && p.at > 0
+	}
+	if !ok {
+		return place{}, api.Errorf(api.CodeInvalid, "That cursor did not come from this search. Start again without one.")
+	}
+	return p, nil
 }
 
 // Over searches any drive through its public methods.

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"iter"
+	"math"
 
 	"github.com/bonito-labs/drive/internal/api"
 	"github.com/bonito-labs/drive/internal/names"
@@ -96,10 +97,14 @@ func (s source) ReadsAhead() int {
 	return 8
 }
 
-// Read asks for large blocks only after it let go of the reader of the store,
-// which others would wait for as long as a download takes.
 func (s source) Read(ctx context.Context, f search.File, buf []byte) ([]byte, error) {
-	buf = buf[:0]
+	return s.ReadBlocks(ctx, f, 0, math.MaxInt64, buf[:0])
+}
+
+// ReadBlocks appends the blocks of the file from first up to last to buf. It
+// asks for large ones only after it let go of the reader of the store, which
+// others would wait for as long as a download takes.
+func (s source) ReadBlocks(ctx context.Context, f search.File, first, last int64, buf []byte) ([]byte, error) {
 	var blocks []string
 	var small [][]byte // by block; nil for a large one
 	if err := s.d.s.read(ctx, func(q *conn) error {
@@ -107,6 +112,8 @@ func (s source) Read(ctx context.Context, f search.File, buf []byte) ([]byte, er
 		if blocks, err = q.blocksOf(f.CID); err != nil {
 			return err
 		}
+		n := int64(len(blocks))
+		blocks = blocks[min(first, n):min(last, n)]
 		small = make([][]byte, len(blocks))
 		for i, hash := range blocks {
 			if _, err := q.get(smallBlock, []any{raw(hash)}, &small[i]); err != nil {
