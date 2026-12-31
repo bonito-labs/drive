@@ -184,6 +184,9 @@ func connectAgent(ctx context.Context, env Env, args []string) error {
 	same := connected && grant == nil && access == had
 	if len(plan.Changes) == 0 && same {
 		fmt.Fprintf(env.Stdout, "%s is already connected.\n", client.Name)
+		if plan.KeptSkillNote != "" {
+			fmt.Fprintln(env.Stderr, clean(plan.KeptSkillNote))
+		}
 		return nil
 	}
 	if !client.Installed(m) {
