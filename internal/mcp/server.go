@@ -33,13 +33,15 @@ type caller struct {
 	open    func(context.Context) (api.Drive, error)
 	again   func() // forgets the open drive, if it can be opened anew
 	session func(client string) *session
+	near    bool // the drive is in this process, so looking ahead only costs
 }
 
 // call is one tool call with its drive open.
 type call struct {
 	context.Context
-	d api.Drive
-	s *session
+	d    api.Drive
+	s    *session
+	near bool
 }
 
 // failure is an answer that tells the agent what to do next.
@@ -123,7 +125,7 @@ func (who caller) answer(ctx context.Context, t tool, req *sdk.CallToolRequest, 
 	for first := true; ; first = false {
 		d, err := who.open(ctx)
 		if err == nil {
-			c := &call{Context: ctx, d: d, s: who.session(client)}
+			c := &call{Context: ctx, d: d, s: who.session(client), near: who.near}
 			result, err = t.run(c, req.Params.Arguments)
 			c.s.keepFresh()
 			if err == nil {

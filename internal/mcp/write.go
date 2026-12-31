@@ -213,6 +213,11 @@ type batch struct {
 	first  map[string]string // original entry IDs by path, kept across retries
 	done   []api.Op          // moves and deletes, to find where a path was before them
 	inline int
+	items  []changeItem
+	looked map[string]*lookup // by path before the changes; nil until the first is needed
+	unread []string           // content IDs of small files still to be edited
+	small  map[string][]byte  // some of their contents, by ID
+	down   error              // the drive did not answer, and was given time to
 }
 
 // change makes one commit. If someone else changes a file between the look and
@@ -230,7 +235,7 @@ func (c *call) change(items []changeItem, message string) (*sdk.CallToolResult, 
 		if !info.Write {
 			return nil, api.Errorf(api.CodeForbidden, "This access is read only.")
 		}
-		b := &batch{call: c, seq: info.Seq, all: len(items) > 1, files: map[string]*staged{}, first: first}
+		b := &batch{call: c, seq: info.Seq, all: len(items) > 1, files: map[string]*staged{}, first: first, items: items}
 		if err := b.checkEdits(items); err != nil {
 			return nil, err
 		}
@@ -570,7 +575,7 @@ func (b *batch) at(p string) (*staged, error) {
 	if was == "" {
 		return nil, failf("An earlier change here took %s away.", p)
 	}
-	e, err := b.d.Stat(b, was)
+	e, err := b.stat(was)
 	if id := b.first[was]; id != "" && id != e.ID && (err == nil || api.CodeOf(err) == api.CodeNotFound) {
 		now, _ := b.d.StatID(b, id)
 		return nil, movedFile(was, now)
@@ -731,7 +736,7 @@ func (b *batch) edit(p string, item changeItem) (api.Op, error) {
 		return api.Op{}, b.merged(p, s)
 	}
 	if s.text == nil {
-		_, data, err := api.ReadFile(b, b.d, s.entry.ID, s.entry.Rev, maxEdit)
+		data, err := b.read(s.entry)
 		if err != nil {
 			return api.Op{}, err
 		}
