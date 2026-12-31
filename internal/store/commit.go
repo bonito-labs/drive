@@ -398,7 +398,10 @@ func (c *commit) write(message string, reads []api.Read, undoes []int64) (err er
 	for i, r := range c.log {
 		last[r.n.ID] = i
 	}
-	for id := range last {
+	for id, i := range last {
+		if c.log[i].prev == 0 {
+			continue
+		}
 		if old, existed, err := c.tree.stored(id); err != nil {
 			return err
 		} else if existed {
