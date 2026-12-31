@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -78,12 +79,30 @@ func (d *drive) made(path, text string, from ...string) {
 	}
 }
 
+func asJSON(d *drive, v any) string {
+	d.Helper()
+	data, err := json.Marshal(v)
+	if err != nil {
+		d.Fatal(err)
+	}
+	return string(data)
+}
+
 // stale lists what StaleWith finds as "output: input state, ..." lines.
 func (d *drive) stale(want string, hidden int, opt StaleOptions) {
 	d.Helper()
 	r, err := StaleWith(context.Background(), d, opt)
 	if err != nil {
 		d.Fatal(err)
+	}
+	var sent StaleReply
+	data, err := json.Marshal(r.Reply())
+	if err == nil {
+		err = json.Unmarshal(data, &sent)
+	}
+	got, ok := sent.report()
+	if a, b := asJSON(d, r), asJSON(d, got); err != nil || !ok || a != b {
+		d.Fatalf("%v; sent\n%s\ngot\n%s", err, a, b)
 	}
 	var lines []string
 	for _, o := range r.Outputs {
@@ -347,5 +366,18 @@ func TestHandoff(t *testing.T) {
 	}
 	if inside || shown > allLines || shown < allLines-fileLines {
 		t.Fatalf("open %v, %d lines of content", inside, shown)
+	}
+}
+
+func TestStaleRoom(t *testing.T) {
+	d := newDrive(t)
+	d.write("a.csv", "1")
+	d.write("b.csv", "1")
+	d.made("out.md", "x", "a.csv", "b.csv")
+	for room, want := range map[int]api.Code{0: "", 5: "", 4: api.CodeTooLarge, 2: api.CodeTooLarge} { // 3 files, 2 inputs
+		_, err := StaleWith(t.Context(), d, StaleOptions{Room: room})
+		if (err == nil) != (want == "") || err != nil && api.CodeOf(err) != want {
+			t.Errorf("room for %d: %v", room, err)
+		}
 	}
 }
