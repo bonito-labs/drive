@@ -685,42 +685,41 @@ func (m Moment) whole(ctx context.Context, d api.Drive, g goal, limited bool) (g
 		if err != nil {
 			return g, err
 		}
+		if g.prefix != "" {
+			g.targets = cameBack(g.targets, was, is)
+		}
 		is = slices.DeleteFunc(is, func(e api.Entry) bool {
 			had := known[e.ID]
 			known[e.ID] = true
 			return had
 		})
-		before := make([]*api.Entry, len(is)) // how it was then, if it was anywhere
-		if m.Path != "" {
+		before := make([]bool, len(is)) // it was there then, maybe in the trash
+		if m.Path != g.prefix {
 			if err := each(ctx, len(is), func(ctx context.Context, i int) error {
 				page, err := visibleHistory(ctx, d, api.HistoryOptions{ID: is[i].ID, Before: m.AsOf + 1, Limit: 1})
-				if err == nil && len(page.Changes) > 0 {
-					before[i] = &page.Changes[0].Entry
-				}
+				// What came along in a folder has no change that the token sees.
+				before[i] = len(page.Changes) > 0 || g.prefix != "" && is[i].Rev <= m.AsOf
 				return err
 			}); err != nil {
 				return g, err
 			}
 		}
-		var elsewhere map[string]bool // what was anywhere then
-		for i, e := range is {
+		elsewhere := map[string]api.Entry{} // what was anywhere then
+		if slices.Contains(before, true) {
+			everything, err := all(ctx, d, api.ListOptions{AsOf: m.AsOf, Recursive: true})
+			if err != nil {
+				return g, err
+			}
+			for _, e := range everything {
+				elsewhere[e.ID] = e
+			}
+		}
+		for _, e := range is {
 			// All that is new goes, so nothing in it can hold it back.
 			t := &target{id: e.ID, kind: e.Kind, path: e.Path, rev: e.Rev, now: stateOf(e), born: math.MaxInt64}
-			if before[i] != nil {
+			if then, ok := elsewhere[e.ID]; ok {
 				// It came from elsewhere and goes back there, unless it was in the trash.
-				if elsewhere == nil {
-					elsewhere = map[string]bool{}
-					everything, err := all(ctx, d, api.ListOptions{AsOf: m.AsOf, Recursive: true})
-					if err != nil {
-						return g, err
-					}
-					for _, e := range everything {
-						elsewhere[e.ID] = true
-					}
-				}
-				if elsewhere[e.ID] {
-					t.want = stateOf(*before[i])
-				}
+				t.want = stateOf(then)
 			}
 			if !t.want.same(t.now) {
 				g.targets = append(g.targets, t)
@@ -728,6 +727,36 @@ func (m Moment) whole(ctx context.Context, d api.Drive, g goal, limited bool) (g
 		}
 	}
 	return g, nil
+}
+
+// cameBack corrects targets by a listing. An entry can leave what the token
+// covers and come back inside another folder, and its own history as the token
+// sees it says neither that it came back nor what changed meanwhile.
+func cameBack(targets []*target, was, is []api.Entry) []*target {
+	then := map[string]api.Entry{}
+	for _, e := range was {
+		then[e.ID] = e
+	}
+	byID := map[string]*target{}
+	for _, t := range targets {
+		byID[t.id] = t
+	}
+	for _, e := range is {
+		old, ok := then[e.ID]
+		if !ok {
+			continue
+		}
+		t := byID[e.ID]
+		if t == nil {
+			t = &target{id: e.ID, kind: e.Kind, want: stateOf(old)}
+			byID[e.ID] = t
+			targets = append(targets, t)
+		}
+		if e.Rev >= t.rev {
+			t.path, t.rev, t.now, t.reason = e.Path, e.Rev, stateOf(e), ""
+		}
+	}
+	return slices.DeleteFunc(targets, func(t *target) bool { return t.want.same(t.now) })
 }
 
 // held lists what is in the folder now, and what comes back into it with folders
