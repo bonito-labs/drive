@@ -7,26 +7,27 @@ A shared drive for your team and your AI agents that runs on your own computer o
 - When two edits meet, Bonito merges them if that is safe and otherwise keeps both files. The older version stays in the history either way.
 - You can undo everything one agent session did. Later edits saved under another session stay. Writers who share a folder or sign-in cannot be undone separately.
 
-Bonito is new and there is no release yet. The storage format may still change, so keep another copy of anything you care about.
+Bonito is new. The storage format may still change, so keep another copy of anything you care about.
 
 For Windows, see [Windows (x64)](#windows-x64). The steps below are for macOS and Linux.
 
 ## Quickstart
 
-You need [Go](https://go.dev/dl/) 1.26 or newer; the version in your Linux distribution may be older. On Linux you also need FUSE to see the drive as a folder (`sudo apt install fuse3` on Debian and Ubuntu). macOS needs nothing else.
+On Linux you need FUSE to see the drive as a folder (`sudo apt install fuse3` on Debian and Ubuntu). macOS needs nothing else.
 
 ### 1. Install
 
-In a copy of this repository:
-
 ```sh
-mkdir -p ~/.local/bin
-go build -o ~/.local/bin/bonito ./cmd/bonito
-export PATH="$HOME/.local/bin:$PATH"
-bonito version
+curl -fsSL https://github.com/bonito-labs/drive/releases/latest/download/install.sh | sh
 ```
 
-Add the `export` line to your shell profile to keep it for new terminals.
+This puts `bonito` in `~/.local/bin` after checking the download against its published SHA-256 sum. If that folder is not on your `PATH`, the installer prints the line to add.
+
+To build it yourself instead, use [Go](https://go.dev/dl/) 1.26 or newer in a copy of this repository:
+
+```sh
+go build -o ~/.local/bin/bonito ./cmd/bonito
+```
 
 ### 2. Start your drive
 
@@ -82,7 +83,7 @@ You can use the browser, command line and connected agents. Windows does not mou
 
 ### Download and verify
 
-There is no release to download yet. If you build the ZIP yourself or get one from someone you trust, keep its `SHA256SUMS` beside it. Open PowerShell in the download folder. Replace `1.2.3` with the version in the ZIP name, without a leading `v`.
+Get the ZIP for Windows and `SHA256SUMS` from the [latest release](https://github.com/bonito-labs/drive/releases/latest) and keep them in one folder. Open PowerShell in the download folder. Replace `1.2.3` with the version in the ZIP name, without a leading `v`.
 
 Paste the whole block at once. It checks the ZIP and extracts it only if the program folder is new.
 
