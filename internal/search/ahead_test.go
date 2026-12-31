@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -180,6 +181,7 @@ func TestAddReadsAheadUntilCancelled(t *testing.T) {
 }
 
 func TestSearchSharesOutTheFilesItReads(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(8)) // as many workers on every machine
 	for _, c := range []struct {
 		size     int
 		took     time.Duration
