@@ -39,7 +39,8 @@ type settling struct {
 	log   []record        // what the last commit did
 	gone  []node          // and the files it deleted
 
-	repeated bool // another key will receive this commit's answer
+	folderSeen int64 // last commit safe to include in a recursive delete
+	repeated   bool  // another key will receive this commit's answer
 }
 
 // root is the token whose deletes count together with those of this one: the
@@ -211,6 +212,7 @@ func (c *commit) keepHeld(n node, why error) (api.OpResult, error) {
 // was, and keeps what changed since the rev base. What an earlier commit of the
 // hold did to a file does not hide that someone else had changed it before.
 func (c *commit) deleteUnchanged(n node, base int64) (api.OpResult, error) {
+	base = min(base, c.settling.folderSeen)
 	before := c.t.tree(c.drive, c.settling.since)
 	changed := func(n node) (bool, error) {
 		if n.Rev <= c.settling.since {
@@ -645,6 +647,13 @@ func (d *Drive) SettleHold(ctx context.Context, id string, approve bool, mark st
 	return result, cmp.Or(err, other)
 }
 
+// Old requests have no recorded sequence. An individual file's exact
+// revision can share a timestamp with the hold. A folder does not name its
+// children, so a tied revision could be a later addition.
+type holdRevisions struct {
+	seen, before int64
+}
+
 // carryOut applies or refuses what waits, and says what that did.
 func (d *Drive) carryOut(t *txn, by access, id string, approve bool, merges map[mergeKey]merged, preview *api.HeldDetail) (result api.HoldResult, work *settling, err error) {
 	var token string
@@ -669,10 +678,17 @@ func (d *Drive) carryOut(t *txn, by access, id string, approve bool, merges map[
 		return result, nil, err
 	}
 	work = &settling{since: by.seq, rule: reason == api.HeldByRule, kept: map[string]bool{}, made: map[string]bool{}, mark: heldMark{sha256.New()}}
-	// What was set aside before Seen was kept with it.
-	var then int64
-	if _, err := t.get(`SELECT seq FROM commits WHERE drive = ? AND time <= ? ORDER BY seq DESC LIMIT 1`, []any{d.n, created}, &then); err != nil {
+	var legacy holdRevisions
+	var lastTime int64
+	if _, err := t.get(`SELECT seq, time FROM commits WHERE drive = ? AND time <= ? ORDER BY seq DESC LIMIT 1`, []any{d.n, created}, &legacy.seen, &lastTime); err != nil {
 		return result, nil, err
+	}
+	if lastTime == created {
+		if _, err := t.get(`SELECT seq FROM commits WHERE drive = ? AND time < ? ORDER BY seq DESC LIMIT 1`, []any{d.n, created}, &legacy.before); err != nil {
+			return result, nil, err
+		}
+	} else {
+		legacy.before = legacy.seen
 	}
 	if err := d.removeHold(t, id); err != nil {
 		return result, nil, err
@@ -719,7 +735,7 @@ func (d *Drive) carryOut(t *txn, by access, id string, approve bool, merges map[
 				show = &preview.Commits[result.Applied+result.Stale]
 			}
 			work.repeated = w.repeated
-			done, err := d.applyHeld(t, w.token, w.actor, w.request, w.hash, merges, work, then, show)
+			done, err := d.applyHeld(t, w.token, w.actor, w.request, w.hash, merges, work, legacy, show)
 			if err == nil {
 				result.Applied++
 				work.did(w.n, w.token, w.hash, preview)
@@ -789,7 +805,7 @@ func (s *settling) did(n int64, token string, hash []byte, preview *api.HeldDeta
 }
 
 // applyHeld applies a held commit with what its token may do now. After a refusal nothing has changed.
-func (d *Drive) applyHeld(t *txn, token string, actor, request, hash []byte, merges map[mergeKey]merged, work *settling, then int64, show *api.HeldCommit) (result api.CommitResult, err error) {
+func (d *Drive) applyHeld(t *txn, token string, actor, request, hash []byte, merges map[mergeKey]merged, work *settling, legacy holdRevisions, show *api.HeldCommit) (result api.CommitResult, err error) {
 	a, err := d.heldAccess(t.conn, token)
 	if err != nil {
 		return result, err
@@ -798,7 +814,8 @@ func (d *Drive) applyHeld(t *txn, token string, actor, request, hash []byte, mer
 	if err := errors.Join(json.Unmarshal(actor, &a.actor), json.Unmarshal(request, &req)); err != nil {
 		return result, err
 	}
-	work.seen = cmp.Or(req.Seen, then)
+	work.seen = cmp.Or(req.Seen, legacy.seen)
+	work.folderSeen = cmp.Or(req.Seen, legacy.before)
 	err = t.attempt(func() (err error) {
 		result, _, err = d.s.commit(t, a, req.CommitRequest, hash, merges, false, work)
 		return err
