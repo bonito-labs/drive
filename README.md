@@ -2,9 +2,7 @@
 
 A shared drive for your team and your AI agents that runs on your own computer or server. It shows up as a normal folder, keeps earlier versions of your files, and records who changed what.
 
-[![An agent changes the prices and five other files, and one undo puts them all back](docs/media/launch.gif)](docs/media/launch.mp4)
-
-[Watch the video with sound](docs/media/launch.mp4) (28 seconds)
+![An agent changes the prices and five other files, and one undo puts them all back](docs/media/launch.gif)
 
 - People use it as a folder on macOS and Linux, in a desktop browser, or from the command line.
 - Agents such as Claude Code and Codex use it through MCP. Each has its own token, which you can limit to one folder. In the mounted folder an agent works with your access.
