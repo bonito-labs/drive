@@ -19,14 +19,18 @@ func Person(ctx context.Context, d api.Drive, text string, since *time.Time) (us
 	found, begins, all := map[key]string{}, map[key]string{}, map[string]bool{}
 	words := strings.ToLower(strings.ReplaceAll(text, "-", " ")) + " "
 	for before := int64(0); ; {
-		page, err := visibleHistory(ctx, d, api.HistoryOptions{Before: before})
+		page, err := visibleHistory(ctx, d, api.HistoryOptions{Before: before, ForWriters: true, Since: since})
 		if err != nil {
 			return "", "", err
 		}
+		writers := page.Writers
 		for _, c := range page.Changes {
-			a := c.Entry.Actor
+			if since == nil || !c.Time.Before(*since) {
+				writers = append(writers, c.Entry.Actor)
+			}
+		}
+		for _, a := range writers {
 			switch {
-			case since != nil && c.Time.Before(*since):
 			case a.User == text || strings.EqualFold(a.Name, text):
 				found[key{a.User, ""}] = a.Name + " [" + a.User + "]"
 			case a.Label != "" && (strings.EqualFold(a.Label, text) || strings.EqualFold(who(a), text)):
