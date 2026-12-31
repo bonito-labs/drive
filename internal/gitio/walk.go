@@ -1,6 +1,8 @@
 package gitio
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -62,6 +64,9 @@ type walker struct {
 	marks map[string]int // by content
 	mark  int
 	have  map[string]string // by content, blobs that git already has
+	page  []api.Change      // the page at hand, in the order that git gets its files
+	ahead map[string][]byte // by content, small files got together; nil for one to read alone
+	room  int64             // the most bytes in ahead
 	stats Stats
 
 	// of the commit at hand
@@ -83,6 +88,11 @@ func Export(ctx context.Context, d api.Drive, out *Writer, opt Options) (Stats, 
 		opt.Info = info
 	}
 	w := &walker{d: d, out: out, opt: opt, seq: opt.After, marks: map[string]int{}, have: map[string]string{}}
+	// With less access a version can be hidden while another file shows the same
+	// content, so there each version has to be asked for.
+	if opt.Info.Prefix == "" && opt.Info.Draft == "" {
+		w.room = aheadBytes
+	}
 	check := !opt.Checked || opt.UpTo != opt.Info.Seq
 	w.reset()
 	if opt.After > 0 {
@@ -102,6 +112,10 @@ func Export(ctx context.Context, d api.Drive, out *Writer, opt Options) (Stats, 
 		if err := w.snapshot(page.Snapshot); err != nil {
 			return w.stats, err
 		}
+		w.page = slices.Clone(page.Changes)
+		slices.SortStableFunc(w.page, func(a, b api.Change) int {
+			return cmp.Or(cmp.Compare(a.Seq, b.Seq), strings.Compare(a.Entry.Path, b.Entry.Path))
+		})
 		for changes := page.Changes; len(changes) > 0; {
 			n := 1
 			for n < len(changes) && changes[n].Seq == changes[0].Seq {
@@ -480,12 +494,14 @@ func (w *walker) commit(ctx context.Context, changes []api.Change, from string) 
 			byPath[p] = n
 		}
 	}
-	for _, p := range slices.Sorted(maps.Keys(byPath)) {
+	paths := slices.Sorted(maps.Keys(byPath))
+	for i, p := range paths {
 		n := byPath[p]
 		if !w.opt.gitName(p) {
 			w.stats.GitNames = append(w.stats.GitNames, p)
 			continue
 		}
+		w.fetch(ctx, paths[i:], byPath)
 		mark, err := w.blob(ctx, n)
 		switch api.CodeOf(err) {
 		case api.CodeNotFound, api.CodeForbidden:
@@ -524,6 +540,14 @@ func (w *walker) blob(ctx context.Context, n *node) (int, error) {
 	if mark, ok := w.marks[n.cid]; ok {
 		return mark, nil
 	}
+	if data := w.ahead[n.cid]; data != nil {
+		w.mark++
+		if err := w.out.Blob(w.mark, n.size, bytes.NewReader(data)); err != nil {
+			return 0, err
+		}
+		w.marks[n.cid] = w.mark
+		return w.mark, nil
+	}
 	r, err := api.OpenFile(ctx, w.d, n.id, n.rev)
 	if err != nil {
 		return 0, err
@@ -544,6 +568,72 @@ func (w *walker) blob(ctx context.Context, n *node) (int, error) {
 	}
 	w.marks[n.cid] = w.mark
 	return w.mark, nil
+}
+
+// aheadBytes is small enough for a slow link to deliver in seconds.
+const aheadBytes = 1 << 20
+
+func (w *walker) small(cid string, size int64) bool {
+	return size > 0 && size <= min(api.MaxInline, w.room) && api.ValidHash(cid) && w.marks[cid] == 0 && w.have[cid] == ""
+}
+
+// fetch gets the first path with the small files that git needs after it, in
+// this commit and the later ones of the page. What it does not get is read alone.
+func (w *walker) fetch(ctx context.Context, paths []string, byPath map[string]*node) {
+	first := byPath[paths[0]]
+	if _, asked := w.ahead[first.cid]; asked || !w.small(first.cid, first.size) {
+		return
+	}
+	var ask []string
+	ahead, total := map[string][]byte{}, int64(0)
+	add := func(p, cid string, size int64) bool {
+		if _, twice := ahead[cid]; twice || !w.small(cid, size) || !w.opt.gitName(p) {
+			return true
+		}
+		if total += size; total > w.room {
+			return false
+		}
+		data, here := w.ahead[cid]
+		if !here {
+			if len(ask) == api.MaxReadBlocks {
+				return false
+			}
+			ask = append(ask, cid)
+		}
+		ahead[cid] = bytes.Clone(data) // else it keeps the whole reply in memory
+		return true
+	}
+	more := true
+	for i := 0; more && i < len(paths); i++ {
+		n := byPath[paths[i]]
+		more = add(paths[i], n.cid, n.size)
+	}
+	for i := 0; more && i < len(w.page) && w.page[i].Seq <= w.opt.UpTo; i++ {
+		c, e := w.page[i], w.page[i].Entry
+		p, inside := e.Path, true
+		if w.opt.Part != "" {
+			p, inside = strings.CutPrefix(p, w.opt.Part+"/")
+		}
+		if inside && c.Seq > w.seq && c.Kind != api.OpDelete && e.Kind == api.File {
+			more = add(p, e.CID, e.Size)
+		}
+	}
+	got, err := api.ReadBlocks(ctx, w.d, ask)
+	if err != nil {
+		// An old server has no such request, and a bad link may only let short
+		// replies through.
+		if w.room /= 4; w.room < api.MaxInline {
+			w.room = 0
+		}
+	}
+	for i, cid := range ask {
+		if i >= len(got) {
+			delete(ahead, cid)
+		} else if api.HashBlock(got[i]) == cid {
+			ahead[cid] = got[i]
+		}
+	}
+	w.ahead = ahead
 }
 
 // joined reads bytes and then a reader, filling the buffer from one of them at a
