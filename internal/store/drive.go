@@ -363,9 +363,14 @@ func (sc *scope) revision(id string, rev int64) (node, error) {
 		n.Path = p
 		return n, nil
 	}
-	n, ok, err := t.q.version(t.drive, id, rev)
-	if err != nil {
-		return node{}, err
+	// last may have loaded this revision. Reuse only the stored row,
+	// never an edit from the running commit.
+	n, ok := t.known[id]
+	if !ok || n.Rev != rev || rev <= 0 || t.seq != forever || t.under != nil {
+		n, ok, err = t.q.version(t.drive, id, rev)
+		if err != nil {
+			return node{}, err
+		}
 	}
 	if !ok || n.Deleted {
 		return node{}, notFound()
