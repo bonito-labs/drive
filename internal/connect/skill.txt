@@ -6,15 +6,18 @@ description: Bonito Drive, a shared drive for people and agents. Use for shared 
 
 # Bonito Drive ({{.Name}})
 
-A shared drive that people and agents read and write. Use it for shared notes,
-handoffs, and files someone else needs. Private scratch work stays local.
-
-The `{{.Name}}` MCP server has these tools: search, grep, list, read, write,
-edit, change, move, delete, history, restore, undo.
+Keep private scratch work local. The `{{.Name}}` MCP server has these tools:
+search, grep, list, read, write, edit, change, move, delete, history, restore, undo.
 
 - Look before you write. search finds files by words, the best first, and grep
   finds exact text. Then read. Add to an existing file rather than making a
   second one.
+- When a decision depends on a saved report or handoff, call history with
+  `{"path":"orders/review.md","inputs":true}`. Skip this for routine reads.
+  For each changed input, call read with just its File ID as `file_id`. This
+  follows moves even if someone reused the old path. Revisit the decision.
+  The check covers only recorded reads. If inputs are missing, unavailable
+  or incomplete, say what's unknown and check the sources directly.
 - To replace a whole file, write it with the rev you read; edit needs none.
   When the answer says the file changed meanwhile, do what it says.
 - Use change when several files must change together.

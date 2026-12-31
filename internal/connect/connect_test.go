@@ -660,6 +660,11 @@ func TestSkill(t *testing.T) {
 			t.Error("the skill does not name", tool)
 		}
 	}
+	for _, part := range []string{`{"path":"orders/review.md","inputs":true}`, "file_id", "recorded reads", "unknown"} {
+		if !strings.Contains(text, part) {
+			t.Errorf("the installed skill lacks %q for checking a report's sources", part)
+		}
+	}
 
 	// Where the command line cannot tell that an agent runs it, it acts as the
 	// person, so no skill may send an agent there.
