@@ -61,8 +61,10 @@ type Store struct {
 	now     func() time.Time
 	lock    *os.File
 	db      *sql.DB
-	readers chan *conn
-	opened  int // readers
+	readers chan struct{} // one for each of idle
+	idleMu  sync.Mutex
+	idle    []*conn // the last used at the end
+	opened  int     // readers
 	jobs    chan *job
 	closing chan struct{}
 	drained chan struct{} // closed when the writer has ended
@@ -225,7 +227,7 @@ func (s *Store) start(attached bool) (err error) {
 			return fmt.Errorf("cannot open the search index in %s: %w", s.dir, err)
 		}
 	}
-	s.readers = make(chan *conn, readerCount)
+	s.readers = make(chan struct{}, readerCount)
 	for range readerCount {
 		reader, err := s.connect(-8 << 10)
 		if err != nil {
@@ -234,7 +236,7 @@ func (s *Store) start(attached bool) (err error) {
 		if err := reader.exec("PRAGMA query_only = 1"); err != nil {
 			return errors.Join(err, reader.close())
 		}
-		s.readers <- reader
+		s.putReader(reader)
 		s.opened++
 	}
 	// Finish opening connections before handing the writer to its goroutine.
@@ -354,8 +356,8 @@ func (s *Store) release() error {
 		late := time.After(5 * time.Second)
 		for ; s.opened > 0; s.opened-- {
 			select {
-			case q := <-s.readers:
-				err = errors.Join(err, q.close())
+			case <-s.readers:
+				err = errors.Join(err, s.takeReader(false).close())
 				continue
 			case <-late: // someone still reads
 			}
@@ -479,16 +481,38 @@ func (s *Store) read(ctx context.Context, fn func(q *conn) error) error {
 	return s.catchingUp(ctx, func() error { return s.readOnce(ctx, fn) })
 }
 
+// takeReader may be called after a receive from s.readers. Each reader fills a
+// cache of its own, so reads take the one used last.
+func (s *Store) takeReader(oldest bool) *conn {
+	s.idleMu.Lock()
+	defer s.idleMu.Unlock()
+	i := len(s.idle) - 1
+	if oldest {
+		i = 0
+	}
+	q := s.idle[i]
+	s.idle = slices.Delete(s.idle, i, i+1)
+	return q
+}
+
+func (s *Store) putReader(q *conn) {
+	s.idleMu.Lock()
+	s.idle = append(s.idle, q)
+	s.idleMu.Unlock()
+	s.readers <- struct{}{}
+}
+
 func (s *Store) readOnce(ctx context.Context, fn func(q *conn) error) error {
 	var q *conn
 	select {
-	case q = <-s.readers:
+	case <-s.readers:
+		q = s.takeReader(false)
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-s.closing:
 		return closed()
 	}
-	defer func() { s.readers <- q }()
+	defer func() { s.putReader(q) }()
 	next, err := s.renew(q)
 	q = next
 	if err != nil {

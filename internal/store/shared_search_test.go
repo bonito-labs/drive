@@ -63,8 +63,8 @@ func TestSearchDownloadsSideBySideWithoutReaders(t *testing.T) {
 	var free []*conn
 	for range readerCount {
 		select {
-		case q := <-c.s[1].readers:
-			free = append(free, q)
+		case <-c.s[1].readers:
+			free = append(free, c.s[1].takeReader(false))
 		case <-time.After(time.Second):
 		}
 	}
@@ -72,7 +72,7 @@ func TestSearchDownloadsSideBySideWithoutReaders(t *testing.T) {
 		t.Errorf("%d readers wait for downloads", readerCount-len(free))
 	}
 	for _, q := range free {
-		c.s[1].readers <- q
+		c.s[1].putReader(q)
 	}
 	close(release)
 	if err := <-done; err != nil {

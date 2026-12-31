@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path"
 	"regexp"
 	"strings"
@@ -121,6 +122,129 @@ func TestEtagAndGzip(t *testing.T) {
 	if w := get(h, "GET", "/assets/fonts/next.woff2", "Accept-Encoding", "gzip"); w.Header().Get("Content-Encoding") != "" {
 		t.Error("a font was compressed")
 	}
+}
+
+// askedFor follows every address the page reaches: from index.html, from
+// scripts to the modules they import, and from styles to their fonts.
+func askedFor(t *testing.T, h http.Handler) map[string]*httptest.ResponseRecorder {
+	t.Helper()
+	found := map[string]*httptest.ResponseRecorder{}
+	var follow func(from *url.URL, address string)
+	follow = func(from *url.URL, address string) {
+		to, err := from.Parse(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if to.Scheme == "data" || found[to.Path] != nil {
+			return
+		}
+		w := get(h, "GET", to.Path)
+		found[to.Path] = w
+		if w.Code != 200 {
+			t.Errorf("%s, from %s = %d", to.Path, from.Path, w.Code)
+		}
+		rule := map[string]*regexp.Regexp{".html": attributes, "": attributes, ".js": imports, ".css": styleURLs}[path.Ext(to.Path)]
+		if rule != nil {
+			for _, m := range rule.FindAllStringSubmatch(w.Body.String(), -1) {
+				if path.Ext(to.Path) != ".js" || strings.HasPrefix(m[1], ".") || strings.HasPrefix(m[1], "/") {
+					follow(to, m[1])
+				}
+			}
+		}
+	}
+	follow(&url.URL{Scheme: "http", Host: "x", Path: "/"}, "/")
+	return found
+}
+
+var (
+	attributes = regexp.MustCompile(`(?:href|src)="([^"]+)"`)
+	styleURLs  = regexp.MustCompile(`(?:url\(|@import\s+)["']?([^"')]+)`)
+)
+
+func TestReloadAsksOnlyForThePage(t *testing.T) {
+	files, err := fs.Sub(static, "static")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := HandlerFS(files)
+	reached := askedFor(t, Handler())
+	var again []string
+	kinds := map[string]int{}
+	for address, w := range reached {
+		if !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+			again = append(again, address)
+			continue
+		}
+		kinds[path.Ext(address)]++
+		_, name, _ := strings.Cut(strings.TrimPrefix(address, "/assets/"), "/")
+		if old := get(plain, "GET", "/assets/"+name); old.Code != 200 || w.Body.String() != old.Body.String() || w.Header().Get("ETag") != old.Header().Get("ETag") {
+			t.Errorf("%s differs from /assets/%s", address, name)
+		}
+	}
+	if len(again) != 1 || again[0] != "/" {
+		t.Errorf("a reload asks again for %d of %d addresses: %q", len(again), len(reached), again)
+	}
+	if kinds[".js"] < 70 || kinds[".css"] < 5 || kinds[".woff2"] < 2 || kinds[".svg"] < 1 {
+		t.Errorf("followed too little: %v", kinds)
+	}
+	entries, err := fs.ReadDir(files, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), buildPrefix) {
+			t.Errorf("%s looks like a build", e.Name())
+		}
+	}
+}
+
+func TestBuildsDoNotMix(t *testing.T) {
+	site := func(app string) *console {
+		return newConsole(fstest.MapFS{
+			"index.html": {Data: []byte(`<script src="/assets/app.js"></script>`)},
+			"app.js":     {Data: []byte(app)},
+			"same.js":    {Data: []byte("same")},
+		})
+	}
+	first, second := site("one"), site("two")
+	if first.build == second.build || first.build != site("one").build {
+		t.Fatalf("builds %s and %s", first.build, second.build)
+	}
+	const revalidate, forever = "no-cache", "public, max-age=31536000, immutable"
+	check := func(h http.Handler, address, etag, body, keep string, status int) string {
+		t.Helper()
+		w := get(h, "GET", address, "If-None-Match", etag)
+		if w.Code != status || status == 200 && w.Body.String() != body || w.Header().Get("Cache-Control") != keep {
+			t.Errorf("%s = %d %q, %q", address, w.Code, w.Body, w.Header().Get("Cache-Control"))
+		}
+		return w.Header().Get("ETag")
+	}
+	page := func(c *console) string { return `<script src="/assets/` + c.build + `/app.js"></script>` }
+
+	// The page itself changes with any file, so its old copy is never confirmed.
+	old := check(first, "/", "", page(first), revalidate, 200)
+	check(first, "/", old, "", revalidate, 304)
+	check(second, "/", old, page(second), revalidate, 200)
+
+	// A tab of the first build asks the second, and later the first again.
+	app := "/assets/" + first.build + "/app.js"
+	one := check(first, app, "", "one", forever, 200)
+	check(first, app, one, "", forever, 304)
+	two := check(second, app, one, "two", revalidate, 200)
+	check(second, app, two, "", revalidate, 304)
+	check(first, app, two, "one", forever, 200)
+	same := "/assets/" + first.build + "/same.js"
+	check(first, same, check(second, same, "", "same", revalidate, 200), "", forever, 304)
+
+	check(first, "/assets/app.js", "", "one", revalidate, 200)
+	check(first, "/assets/"+buildPrefix+"/app.js", "", "one", revalidate, 200)
+	for _, missing := range []string{"/none.js", "/", "", "/" + first.build + "/app.js"} {
+		check(first, "/assets/"+first.build+missing, "", "", "", 404)
+	}
+
+	edited := HandlerFS(first.files)
+	check(edited, "/", "", `<script src="/assets/app.js"></script>`, revalidate, 200)
+	check(edited, app, "", "one", revalidate, 200)
 }
 
 func TestFileHeaders(t *testing.T) {

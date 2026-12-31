@@ -96,6 +96,23 @@ func TestHistoryOfAPathIsTheSameByEntry(t *testing.T) {
 	}
 }
 
+// A folder above the caller's that was once inside it leads to the folders above
+// that one, which moved the caller's folder too.
+func TestHistoryOfAPathBelowAFolderThatWasInside(t *testing.T) {
+	t.Parallel()
+	all, in := folderReader(t)
+	commitPaths(t, all, api.Op{Kind: api.OpMkdir, Path: "p/g/m"}, api.Op{Kind: api.OpMkdir, Path: "secret"})
+	for _, m := range [][2]string{{"p/g/m", "m"}, {"p/g", "m/g"}, {"m", "z/m"}, {"z", "y"}} {
+		commitPaths(t, all, api.Op{Kind: api.OpMove, Path: m[0], To: m[1]})
+	}
+	commitPaths(t, all, api.Op{Kind: api.OpMove, Path: "secret", To: "y/secret"})
+	page, err := in.History(bg, api.HistoryOptions{Path: "y/m/g"})
+	must(t, err)
+	if got, want := brief(page.Changes), []string{"move y/m/g from z/m/g"}; !slices.Equal(got, want) {
+		t.Errorf("told %q, want %q", got, want)
+	}
+}
+
 // folderDraft is a draft of the folder that in sees, with changes of its own.
 func folderDraft(t *testing.T, rng *rand.Rand, all, in *Drive) *Drive {
 	t.Helper()

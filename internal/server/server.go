@@ -100,7 +100,7 @@ func New(cfg Config) (*Server, error) {
 		s.now = time.Now
 	}
 	s.net.data = cfg.Data
-	s.live = &live{now: s.now, drives: map[string]map[string]*Working{}}
+	s.live = &live{now: s.now, drives: map[string]map[string]*Working{}, drafts: map[string]string{}}
 	s.life, s.end = context.WithCancel(context.Background())
 	s.SetPlace(Place{URL: "http://127.0.0.1:7420"})
 	s.Handler = exact(http.HandlerFunc(s.dispatch))
@@ -116,7 +116,7 @@ func (s *Server) routes(st *store.Store) http.Handler {
 	b := storeBackend{st, s.live}
 	v1 := serverBackend{b, s}
 	mux := http.NewServeMux()
-	mux.Handle("/v1/", s.quietThroughProxies(newHandler(v1, s.signInRoutes(v1), s.linkRoutes, steeringRoutes, s.liveRoutes)))
+	mux.Handle("/v1/", s.quietThroughProxies(s.plainOnThisComputer(newHandler(v1, s.signInRoutes(v1), s.linkRoutes, steeringRoutes, s.liveRoutes))))
 	mux.HandleFunc("/l/{secret}/{name...}", s.openLink)
 	if s.cfg.MCP != nil {
 		mux.Handle("/mcp", s.cfg.MCP(b.open))
