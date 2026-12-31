@@ -9,6 +9,7 @@ import (
 	"errors"
 	"hash"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -74,6 +75,18 @@ func (d *remote) Manifest(ctx context.Context, id string, rev int64) (api.Manife
 }
 
 func (d *remote) ReadBlock(ctx context.Context, hash string, offset, length int64) (io.ReadCloser, error) {
+	body, err := d.openBlock(ctx, hash, offset, length)
+	if err != nil {
+		return nil, err
+	}
+	b := &block{ReadCloser: body, ctx: ctx, d: d, hash: hash, offset: offset, length: length}
+	if offset == 0 && length == -1 {
+		b.sum = sha256.New()
+	}
+	return b, nil
+}
+
+func (d *remote) openBlock(ctx context.Context, hash string, offset, length int64) (io.ReadCloser, error) {
 	q := url.Values{"offset": {strconv.FormatInt(offset, 10)}, "length": {strconv.FormatInt(length, 10)}}
 	var body io.ReadCloser
 	err := d.c.call(ctx, get(d.path+"/blocks/"+seg(hash), q), func(resp *http.Response) (bool, error) {
@@ -83,42 +96,86 @@ func (d *remote) ReadBlock(ctx context.Context, hash string, offset, length int6
 		body = resp.Body
 		return true, nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	b := &block{ReadCloser: body, ctx: ctx, c: d.c}
-	if offset == 0 && length == -1 {
-		b.sum, b.want = sha256.New(), hash
-	}
-	return b, nil
+	return body, err
 }
 
-// block is the body of a block read. A whole block is checked against its name.
+// maxStuck is how many replies in a row may break off without a new byte.
+const maxStuck = 5
+
+// block is the body of a block read. When the connection drops, it asks for the
+// rest. A whole block is checked against its name.
 type block struct {
 	io.ReadCloser
-	ctx  context.Context
-	c    *conn
-	sum  hash.Hash // nil when only part was asked for
-	want string
+	ctx            context.Context
+	d              *remote
+	hash           string
+	offset, length int64
+	sum            hash.Hash // nil when only part was asked for
+	got            int64
+	stuck          int
 }
 
 func (b *block) Read(p []byte) (int, error) {
-	n, err := b.ReadCloser.Read(p)
-	if b.sum != nil {
-		b.sum.Write(p[:n])
-	}
-	switch {
-	case err == nil:
-	case err == io.EOF:
-		if b.sum != nil && hex.EncodeToString(b.sum.Sum(nil)) != b.want {
-			return n, damaged()
+	for {
+		n, err := b.ReadCloser.Read(p)
+		if b.sum != nil {
+			b.sum.Write(p[:n])
 		}
-	case b.ctx.Err() != nil:
-		return n, b.ctx.Err()
-	default:
-		return n, b.c.unreachable(err, false)
+		if n > 0 {
+			b.got += int64(n)
+			b.stuck = 0
+		}
+		switch {
+		case err == nil:
+			return n, nil
+		case err == io.EOF:
+			if b.sum != nil && !b.whole() {
+				return n, damaged()
+			}
+			return n, err
+		case b.ctx.Err() != nil:
+			return n, b.ctx.Err()
+		case b.got == b.length || b.sum != nil && b.whole():
+			return n, io.EOF // Only the end of the reply was lost.
+		}
+		if err := b.resume(err); err != nil {
+			return n, err
+		}
+		if n > 0 {
+			return n, nil
+		}
 	}
-	return n, err
+}
+
+func (b *block) whole() bool { return hex.EncodeToString(b.sum.Sum(nil)) == b.hash }
+
+// resume replaces a reply that broke off with one that starts at the next byte.
+func (b *block) resume(cause error) error {
+	c, tries := b.d.c, maxStuck
+	if c.patience < 0 {
+		tries = 1 // The caller retries, but one drop should not cost it what is here.
+	}
+	if b.stuck == tries {
+		return c.unreachable(cause, false)
+	}
+	b.ReadCloser.Close()
+	pause := firstPause << b.stuck
+	b.stuck++
+	select {
+	case <-time.After(pause/2 + rand.N(pause/2)):
+	case <-b.ctx.Done():
+		return b.ctx.Err()
+	}
+	length := b.length
+	if length >= 0 {
+		length -= b.got
+	}
+	body, err := b.d.openBlock(b.ctx, b.hash, b.offset+b.got, length)
+	if err != nil {
+		return err
+	}
+	b.ReadCloser = body
+	return nil
 }
 
 func damaged() error {
