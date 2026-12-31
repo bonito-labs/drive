@@ -60,7 +60,7 @@ export function FileView({ entry, version, full = false, find, onOpen }) {
   const revision = asked || entry.rev;
   // History groups identical bytes, but a restore can have different sources.
   const ready = !missing && (!asText || mode === "changes" || arrived === revision);
-  const origin = useOrigin(store, entry.id, ready ? revision : undefined);
+  const origin = useOrigin(store, entry, ready ? revision : undefined);
   const isText = found.rev === entry.rev ? found.isText : undefined;
   const canEdit = store.info.write && !old && !entry.deleted && textual
     && (Boolean(draft) || (entry.size <= EDIT_LIMIT && (TEXT_KINDS.includes(kind) ? isText !== false : isText === true)));

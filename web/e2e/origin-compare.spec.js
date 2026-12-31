@@ -1,10 +1,12 @@
-import { dialog, expect, link, test } from "./helpers.js";
+import { dialog, expect, link, test, toggleHistory } from "./helpers.js";
 
 test.use({ seed: "empty" });
 
 const source = "counts.csv";
 const report = "summary.txt";
 const compare = (page) => page.getByRole("button", { name: "See what changed" });
+const request = (page) => dialog(page).getByRole("textbox", { name: "Refresh request" });
+const copy = (page) => dialog(page).getByRole("button", { name: "Copy request" });
 
 async function make(drive, input, path = report, options = {}) {
   const { id, rev } = await drive.stat(input);
@@ -46,18 +48,122 @@ test("a source link follows the file even when identical bytes take its place wh
   await expect(page.locator(".file-body .sheet")).toContainText("2");
 });
 
+test("copying by keyboard uses the displayed report, moved source and only visible metadata", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ [source]: "private row\n" });
+  const { rev } = await make(drive, source);
+  const moved = await replace(drive, await drive.stat(report), "orders/review.md", "1");
+  const { entry } = await drive.write(source, "new private row\n");
+  const latest = await replace(drive, entry, 'orders/"print"\u200D.csv', "new private row\n");
+  await drive.write(source, "template");
+  await signIn();
+  const writes = [];
+  await page.exposeFunction("recordCopy", (text) => writes.push(text));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: (text) => window.recordCopy(text) } });
+    document.execCommand = () => false;
+  });
+  await page.route(`**${drive.base}/inputs?*`, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.inputs[0].was = source;
+    data.inputs.push({ id: "private", rev: 47, state: "gone", path: "", was: "hidden/path.txt" });
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto(drive.url(moved.path));
+  await compare(page).press("Enter");
+  const text = [`Recheck "orders/review.md" (revision ${moved.rev}).`,
+    `"counts.csv" moved to "orders/\\"print\\"\\u200D.csv" and changed from revision ${rev} to ${latest.rev}.`,
+    "1 source is unavailable."].join("\n");
+  await expect(dialog(page).getByText("This source is unavailable.")).toBeVisible();
+  await expect(request(page)).toHaveValue(text);
+  await expect(request(page)).not.toBeEditable();
+  expect(writes).toEqual([]);
+  await copy(page).press("Enter");
+  await expect(dialog(page).getByRole("status")).toHaveText("Copied");
+  expect(writes).toEqual([text]);
+
+  await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error("Blocked"); }; });
+  await copy(page).press("Space");
+  await expect(dialog(page).getByRole("status")).toContainText("manually");
+  await expect(request(page)).toBeFocused();
+  expect(await request(page).evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe(text);
+  expect(writes).toEqual([text]);
+});
+
 test("an open comparison follows later edits by ID", async ({ page, client, signIn }) => {
   const drive = await client.drive({ [source]: "A,1\n" });
-  await make(drive, source);
-  await drive.write(source, "A,2\n");
+  const { rev } = await make(drive, source);
+  const { entry } = await drive.write(source, "A,2\n");
   await signIn();
   await page.goto(drive.url(report));
   await compare(page).click();
   const added = dialog(page).locator(".line.add .src");
   await expect(added).toHaveText("A,2");
-  await drive.write(source, "A,3\n");
+  await expect(request(page)).toHaveValue(new RegExp(`revision ${rev} to ${entry.rev}\\.$`));
+  await page.evaluate(() => {
+    const writeText = () => new Promise((_, reject) => { window.denyCopy = reject; });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText } });
+  });
+  await copy(page).press("Enter");
+  await expect(copy(page)).toBeDisabled();
+  const { entry: latest } = await drive.write(source, "A,3\n");
   await expect(added).toHaveText("A,3");
   await expect(dialog(page).locator(".line.del .src")).toHaveText("A,1");
+  await expect(request(page)).toHaveValue(new RegExp(`revision ${rev} to ${latest.rev}\\.$`));
+  await page.evaluate(() => {
+    window.denyCopy(new Error("Blocked"));
+    navigator.clipboard.writeText = (text) => { window.copied = text; };
+  });
+  await expect(dialog(page).getByRole("status")).toBeEmpty();
+  await expect(request(page)).not.toBeFocused();
+  await copy(page).press("Enter");
+  expect(await page.evaluate(() => window.copied)).toBe(await request(page).inputValue());
+  await drive.write(source, "A,1\n");
+  await expect(dialog(page).getByText("Not changed")).toBeVisible();
+  await expect(copy(page)).toHaveCount(0);
+  await expect(request(page)).toHaveCount(0);
+});
+
+test("the request disappears on refresh and stays unavailable until retry succeeds", async ({ page, client, signIn, problems }) => {
+  const drive = await client.drive({ [source]: "A,1\n" });
+  const { rev } = await make(drive, source);
+  await drive.write(source, "A,2\n");
+  await signIn();
+  await page.goto(drive.url(report));
+  await compare(page).click();
+  await expect(copy(page)).toBeEnabled();
+  const held = Promise.withResolvers(), release = Promise.withResolvers();
+  problems.allow(/status of 403 .*\/inputs/);
+  await page.route(`**${drive.base}/inputs?*`, async (route) => {
+    held.resolve();
+    await release.promise;
+    await route.fulfill({ status: 403 });
+  }, { times: 1 });
+  const { entry: latest } = await drive.write(source, "A,3\n");
+  try {
+    await held.promise;
+    await expect(request(page)).toHaveCount(0);
+    await expect(copy(page)).toHaveCount(0);
+  } finally {
+    release.resolve();
+  }
+  await expect(dialog(page).getByRole("alert")).toBeVisible();
+  await expect(copy(page)).toHaveCount(0);
+  await dialog(page).getByRole("button", { name: "Try again" }).press("Enter");
+  await expect(request(page)).toHaveValue(new RegExp(`revision ${rev} to ${latest.rev}\\.$`));
+  await expect(copy(page)).toBeEnabled();
+});
+
+test("unchanged sources have no refresh request", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ [source]: "A,1\n" });
+  await make(drive, source);
+  await signIn();
+  await page.goto(drive.url(report));
+  await toggleHistory(page);
+  await page.getByRole("button", { name: "Made from counts.csv" }).press("Enter");
+  await expect(dialog(page).getByText("Not changed")).toBeVisible();
+  await expect(copy(page)).toHaveCount(0);
+  await expect(request(page)).toHaveCount(0);
 });
 
 for (const width of [640, 1280]) test.describe(`comparison at ${width}px`, () => {
@@ -88,6 +194,7 @@ for (const width of [640, 1280]) test.describe(`comparison at ${width}px`, () =>
     const box = dialog(page);
     await expect(box.getByRole("link", { name: latest.path })).toBeVisible();
     await expect(box).toContainText(`Recorded v${rev} · Latest v${latest.rev}`);
+    await expect(request(page)).toHaveValue(`Recheck "${report}" (revision ${(await drive.stat(report)).rev}).\n"${latest.path}" changed from revision ${rev} to ${latest.rev}.`);
     const exact = async () => {
       await expect(box.locator(".line.add .src")).toHaveText("A,24");
       expect(await box.locator(".line.del .src").allTextContents()).toEqual(["A,1\n"]);
@@ -179,6 +286,7 @@ test("lost access to the recorded revision offers a retry without a path lookup"
     (route) => route.fulfill({ status: 403, json: { error: { code: "forbidden", message: "This version is private." } } }), { times: 1 });
   await compare(page).click();
   await expect(dialog(page).getByRole("alert")).toContainText("This version is private.");
+  await expect(copy(page)).toHaveCount(0);
   await expect(dialog(page).locator(".diff, .modes, [download]")).toHaveCount(0);
   expect(paths).toEqual([]);
   await dialog(page).getByRole("button", { name: "Try again" }).click();
@@ -241,6 +349,7 @@ test("a source list with many changes reads only the chosen file", async ({ page
   await expect(chosen.locator(".line.del .src")).toHaveText(names[7]);
   await expect(chosen.locator(".line.add .src")).toHaveText("newest");
   await expect(chosen.getByRole("button", { name: "Hide comparison" })).toBeInViewport();
+  await expect(request(page)).toHaveValue(/"file-7.txt" changed from revision \d+ to \d+\.\n11 other sources also changed\.$/);
   expect(asked).toEqual([reads[7].id]);
 });
 
@@ -296,6 +405,7 @@ test("hidden and mismatched sources never become file links or comparisons", asy
   await compare(page).click();
   const box = dialog(page);
   await expect(box.getByText("This source is unavailable.")).toHaveCount(2);
+  await expect(copy(page)).toHaveCount(0);
   await expect(box).not.toContainText("deleted");
   await expect(box.locator("a, .diff, .modes")).toHaveCount(0);
 });
