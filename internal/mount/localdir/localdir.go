@@ -19,7 +19,9 @@ import (
 )
 
 const (
-	maxHandles = 256
+	// Together these are how many files may be open without a use for them now.
+	maxHandles = 224
+	maxFolders = 32
 	handleIdle = 30 * time.Second
 	maxLists   = 8
 	listAge    = 2 * time.Second
@@ -92,6 +94,7 @@ type FS struct {
 	byKey   aliasIndex
 	handles map[fsys.Ino]*handle
 	lists   map[fsys.Ino]*listing
+	folders map[fileKey]*openFolder
 }
 
 var _ fsys.FS = (*FS)(nil)
@@ -116,6 +119,7 @@ func New(dir string) (*FS, error) {
 		byKey:   newAliasIndex(),
 		handles: map[fsys.Ino]*handle{},
 		lists:   map[fsys.Ino]*listing{},
+		folders: map[fileKey]*openFolder{},
 	}
 	go f.sweep()
 	return f, nil
@@ -134,6 +138,10 @@ func (f *FS) Close() error {
 		h.close()
 	}
 	clear(f.handles)
+	for _, d := range f.folders {
+		d.root.Close()
+	}
+	clear(f.folders)
 	return errno(f.root.Close())
 }
 
@@ -146,6 +154,12 @@ func (f *FS) sweep() {
 			return
 		case now := <-tick.C:
 			f.mu.Lock()
+			for key, d := range f.folders {
+				if now.Sub(d.used) > handleIdle {
+					d.root.Close()
+					delete(f.folders, key)
+				}
+			}
 			for ino, h := range f.handles {
 				if h.refs == 0 && h.pins == 0 && now.Sub(h.used) > handleIdle {
 					h.close()
@@ -216,7 +230,7 @@ func (f *FS) stat(ino fsys.Ino) (string, fs.FileInfo, error) {
 			f.drop(n.at)
 			continue
 		}
-		info, err := f.root.Lstat(rel)
+		info, err := f.lstat(rel)
 		if err != nil {
 			// An error without a number is the root refusing a link that leads out.
 			var num syscall.Errno
@@ -258,7 +272,7 @@ func (f *FS) child(dir fsys.Ino, name string) (rel string, info fs.FileInfo, err
 		return "", nil, err
 	}
 	rel = join(rel, name)
-	info, err = f.root.Lstat(rel)
+	info, err = f.lstat(rel)
 	if err != nil {
 		if e := errno(err); e != syscall.ENOENT {
 			return "", nil, e
@@ -359,7 +373,7 @@ func (f *FS) holds(at dname, key fileKey) bool {
 	if !ok {
 		return false
 	}
-	info, err := f.root.Lstat(join(rel, at.name))
+	info, err := f.lstat(join(rel, at.name))
 	if err != nil {
 		return false
 	}
@@ -370,7 +384,7 @@ func (f *FS) holds(at dname, key fileKey) bool {
 // fresh binds a name this FS just made, which is a new file whatever the disk
 // says its number is.
 func (f *FS) fresh(dir fsys.Ino, name, rel string) (fsys.Attr, error) {
-	info, err := f.root.Lstat(rel)
+	info, err := f.lstat(rel)
 	if err != nil {
 		return fsys.Attr{}, errno(err)
 	}
@@ -450,12 +464,13 @@ func (f *FS) Setattr(_ context.Context, ino fsys.Ino, set fsys.SetAttr) (fsys.At
 	// Both calls below follow links, and a link has no mode or time to set.
 	if !gone && typeOf(info) != fsys.Symlink {
 		if set.Mode != nil {
-			if err := f.root.Chmod(rel, fs.FileMode(*set.Mode&0o777)); err != nil {
+			if err := f.chmod(rel, fs.FileMode(*set.Mode&0o777)); err != nil {
 				return fsys.Attr{}, errno(err)
 			}
 		}
 		if set.ModTime != nil {
-			if err := f.root.Chtimes(rel, time.Time{}, *set.ModTime); err != nil {
+			dir, name := f.in(rel)
+			if err := dir.Chtimes(name, time.Time{}, *set.ModTime); err != nil {
 				return fsys.Attr{}, errno(err)
 			}
 		}
@@ -500,7 +515,8 @@ func (f *FS) Readdir(ctx context.Context, dir fsys.Ino, after uint64, limit int)
 	if err != nil {
 		return nil, false, err
 	}
-	sub, err := f.root.OpenRoot(rel)
+	up, name := f.in(rel)
+	sub, err := up.OpenRoot(name)
 	if err != nil {
 		return nil, false, errno(err)
 	}
@@ -603,7 +619,7 @@ func (f *FS) Create(_ context.Context, dir fsys.Ino, name string, mode uint32, e
 		return attr(f.bind(dname{dir, name}, info, false).ino, info), nil
 	}
 	perm := fs.FileMode(mode&0o777) | 0o600
-	file, err := f.root.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	file, err := f.openFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
 		return fsys.Attr{}, errno(err)
 	}
@@ -627,10 +643,11 @@ func (f *FS) Mkdir(_ context.Context, dir fsys.Ino, name string, mode uint32) (f
 		return fsys.Attr{}, err
 	}
 	perm := fs.FileMode(mode&0o777) | 0o700
-	if err := f.root.Mkdir(rel, perm); err != nil {
+	up, last := f.in(rel)
+	if err := up.Mkdir(last, perm); err != nil {
 		return fsys.Attr{}, errno(err)
 	}
-	if err := f.root.Chmod(rel, perm); err != nil && !noChmod {
+	if err := f.chmod(rel, perm); err != nil && !noChmod {
 		return fsys.Attr{}, errno(err)
 	}
 	return f.fresh(dir, name, rel)
@@ -646,7 +663,8 @@ func (f *FS) Symlink(_ context.Context, dir fsys.Ino, name, target string) (fsys
 	if err != nil {
 		return fsys.Attr{}, err
 	}
-	if err := f.root.Symlink(target, rel); err != nil {
+	up, last := f.in(rel)
+	if err := up.Symlink(target, last); err != nil {
 		return fsys.Attr{}, errno(err)
 	}
 	return f.fresh(dir, name, rel)
@@ -662,7 +680,8 @@ func (f *FS) Readlink(_ context.Context, ino fsys.Ino) (string, error) {
 	if typeOf(info) != fsys.Symlink {
 		return "", syscall.EINVAL
 	}
-	target, err := f.root.Readlink(rel)
+	up, name := f.in(rel)
+	target, err := up.Readlink(name)
 	return target, errno(err)
 }
 
@@ -683,10 +702,11 @@ func (f *FS) Link(_ context.Context, ino, dir fsys.Ino, name string) (fsys.Attr,
 	if err != nil {
 		return fsys.Attr{}, err
 	}
-	if err := f.root.Link(old, rel); err != nil {
+	up, x, y := f.both(old, rel)
+	if err := up.Link(x, y); err != nil {
 		return fsys.Attr{}, errno(err)
 	}
-	if info, err = f.root.Lstat(rel); err != nil {
+	if info, err = f.lstat(rel); err != nil {
 		return fsys.Attr{}, errno(err)
 	}
 	at := dname{dir, name}
@@ -726,7 +746,8 @@ func (f *FS) remove(dir fsys.Ino, name string, folder bool) error {
 	// On a case-blind disk name may not be the spelling that is remembered.
 	at := dname{dir, name}
 	at = f.spelled(f.bind(at, info, false).ino, at)
-	if err := f.root.Remove(rel); err != nil {
+	up, last := f.in(rel)
+	if err := up.Remove(last); err != nil {
 		return errno(err)
 	}
 	f.drop(at)
@@ -784,11 +805,13 @@ func (f *FS) Rename(_ context.Context, dir fsys.Ino, name string, toDir fsys.Ino
 				return syscall.EINVAL
 			}
 		}
-		if err := f.root.Remove(toRel); err != nil {
+		up, last := f.in(toRel)
+		if err := up.Remove(last); err != nil {
 			return errno(err)
 		}
 	}
-	if err := f.root.Rename(rel, toRel); err != nil {
+	up, x, y := f.both(rel, toRel)
+	if err := up.Rename(x, y); err != nil {
 		return errno(err)
 	}
 	cookie := d.cookie
@@ -860,7 +883,7 @@ func (f *FS) acquire(ino fsys.Ino, write bool) (*handle, error) {
 		if write {
 			flag = os.O_RDWR
 		}
-		file, err := f.root.OpenFile(rel, flag|openFlags, 0)
+		file, err := f.openFile(rel, flag|openFlags, 0)
 		if err != nil {
 			return nil, errno(err)
 		}
