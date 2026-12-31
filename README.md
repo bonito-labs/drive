@@ -160,6 +160,7 @@ Disconnect each agent first, for example `& $exe disconnect claude`. Quit the ag
 |---|---|
 | See who changed what | `bonito history`, or `bonito history plan.md` |
 | See what a commit changed | `bonito diff --commit 12` |
+| [Check the sources of a report](#check-a-report-before-you-use-it) | `bonito stale orders/review.md` |
 | Go back to an older version of a file | `bonito restore --rev 12 plan.md`, with the number from `bonito history plan.md` |
 | Bring back a deleted file | `bonito trash`, then `bonito restore plan.md`. A file deleted in the folder is listed after a few seconds |
 | See a folder as it was after a commit | `bonito ls --as-of 12 docs` |
@@ -171,6 +172,21 @@ Disconnect each agent first, for example `& $exe disconnect claude`. Quit the ag
 | Copy everything out | `bonito export ~/copy Drive`; `--git DIR` makes a git repository with the whole history |
 
 With more than one drive, write the drive in front of a path, as in `bonito ls team:docs`, or add `--drive team`. `bonito help` lists all commands and `bonito COMMAND --help` explains one. Undoing something and restoring a folder show what will happen and ask first. Restoring one file happens at once. All of these are commits too, so you can undo them.
+
+### Check a report before you use it
+
+An agent reviewed a print order for 400 copies. Someone moved the order, left a template at the old path and changed the quantity to 1,400. The review still says 400.
+
+- `bonito stale orders/review.md` follows the original order by ID and shows the quantity change.
+- `bonito history --inputs orders/review.md` compares the versions the writer read with the files now. In MCP, call `history` with `{"path":"orders/review.md","inputs":true}`.
+
+Bonito can only check recorded reads. If you write reports with the CLI, use a fresh `BONITO_SESSION` value for each task and keep it for both the reads and the write. Use `bonito stale --all orders/review.md` to include changes the default view filters out. If a source you need is missing from the list, check it yourself.
+
+Try the [two-worker example](sdk/python/examples/order_handoff/README.md) from the repository root with Go 1.26 or newer and Python 3.10 or newer. It starts a temporary local drive, updates the review and checks it again.
+
+```sh
+python3 sdk/python/examples/order_handoff/smoke.py
+```
 
 ### Share a file with someone outside the drive
 
