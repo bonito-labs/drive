@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/bonito-labs/drive/internal/api"
+	"github.com/bonito-labs/drive/internal/client"
 )
 
 // maxCatJSON is the most content cat --json holds for one file.
@@ -106,15 +107,18 @@ On a terminal, characters that would drive it show as �.
 				if cut != nil {
 					start, length = cut(r.Entry.Size)
 				}
-				source := &catSource{ReaderAt: r}
+				var lost error // a read that failed
 				write := func(w io.Writer) error {
-					section := io.NewSectionReader(source, start, length)
+					out := &catOutput{Writer: w}
+					var err error
 					if first > 0 {
-						return copyLines(w, section, first, last)
+						err = copyLines(out, io.NewSectionReader(r, start, length), first, last)
+					} else {
+						err = copyBytes(ctx, out, r, start, length)
 					}
-					// Whole blocks are asked for, so that they are checked.
-					buf := make([]byte, max(1, min(length, api.BlockSize)))
-					_, err := io.CopyBuffer(struct{ io.Writer }{w}, section, buf)
+					if out.err == nil {
+						lost = err
+					}
 					return err
 				}
 				if c.json {
@@ -134,8 +138,8 @@ On a terminal, characters that would drive it show as �.
 				} else {
 					err = write(c.env.Stdout)
 				}
-				if source.err != nil && errors.Is(err, source.err) {
-					return c.cutShort(ctx, readLabel(p, id), source.err)
+				if lost != nil {
+					return c.cutShort(ctx, readLabel(p, id), lost)
 				}
 				if err != nil {
 					return err
@@ -146,18 +150,28 @@ On a terminal, characters that would drive it show as �.
 	})
 }
 
-// catSource tells a read that failed from output that could not be written.
-type catSource struct {
-	io.ReaderAt
+// catOutput tells output that could not be written from a read that failed.
+type catOutput struct {
+	io.Writer
 	err error
 }
 
-func (s *catSource) ReadAt(p []byte, off int64) (int, error) {
-	n, err := s.ReaderAt.ReadAt(p, off)
-	if err != nil && !errors.Is(err, io.EOF) {
-		s.err = err
+func (o *catOutput) Write(p []byte) (int, error) {
+	n, err := o.Writer.Write(p)
+	if err != nil {
+		o.err = err
 	}
 	return n, err
+}
+
+// copyBytes reads ahead only once the first block is out: head often wants no
+// more than that, and on a slow line the others would hold it up.
+func copyBytes(ctx context.Context, w io.Writer, r *api.Reader, start, length int64) error {
+	first := min(length, api.BlockSize-start%api.BlockSize)
+	if err := client.Stream(ctx, r, start, first, w); err != nil {
+		return err
+	}
+	return client.Stream(ctx, r, start+first, length-first, w)
 }
 
 func (c *fileCall) cutShort(ctx context.Context, p string, err error) error {

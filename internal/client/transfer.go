@@ -225,6 +225,55 @@ func Download(ctx context.Context, d api.Drive, m api.Manifest, w io.WriterAt) e
 	})
 }
 
+// Stream writes length bytes of a file revision from start on to w, in order.
+// Several blocks can be in flight at a time, and each one is checked before it is
+// written if all of it was asked for.
+func Stream(ctx context.Context, r *api.Reader, start, length int64, w io.Writer) error {
+	if length <= 0 {
+		return nil
+	}
+	first, end := start/api.BlockSize, start+length
+	n := int((end-1)/api.BlockSize - first + 1)
+	// No two of the blocks in flight share a turn, since each waits for the one before it.
+	var turns [parallel]chan struct{}
+	for i := range turns {
+		turns[i] = make(chan struct{}, 1)
+	}
+	turns[0] <- struct{}{}
+	written := 0
+	err := each(ctx, n, func(ctx context.Context, i int, buf []byte) error {
+		block := (first + int64(i)) * api.BlockSize
+		from := max(start, block)
+		data := buf[:min(end, block+api.BlockSize)-from]
+		got, failed := r.WithContext(ctx).ReadAt(data, from)
+		select {
+		case <-turns[i%parallel]:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		if got > 0 {
+			if n, err := w.Write(data[:got]); err != nil {
+				return err
+			} else if n != got {
+				return io.ErrShortWrite
+			}
+		}
+		if failed != nil {
+			return failed
+		}
+		written++
+		turns[(i+1)%parallel] <- struct{}{}
+		return nil
+	})
+	switch {
+	case written == n:
+		return nil
+	case ctx.Err() != nil:
+		return ctx.Err()
+	}
+	return err
+}
+
 // Reader reads one file revision at any offset, fetching only the parts asked
 // for. ReadAt asks for exactly its range. Read keeps one request open to the end
 // of the block, so reading on costs no more requests.

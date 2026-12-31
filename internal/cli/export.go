@@ -26,7 +26,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/sync/semaphore"
+
 	"github.com/bonito-labs/drive/internal/api"
+	"github.com/bonito-labs/drive/internal/client"
 	"github.com/bonito-labs/drive/internal/gitio"
 	"github.com/bonito-labs/drive/internal/history"
 	"github.com/bonito-labs/drive/internal/names"
@@ -36,6 +39,9 @@ const (
 	exportMark = ".bonito-export"
 	exportTemp = ".bonito-tmp-"
 	gitRef     = "refs/heads/main"
+
+	// exportBlocks bounds the blocks of large files in flight, and so in memory.
+	exportBlocks = 12
 )
 
 func init() {
@@ -1357,8 +1363,9 @@ func (c *fileCall) exportFiles(ctx context.Context, d api.Drive, info api.DriveI
 		}
 		send = append(send, it)
 	}
+	big := semaphore.NewWeighted(exportBlocks)
 	write := func(it exportItem, data []byte) {
-		wrote, err := writeFile(ctx, d, root, folder, it, data, known[it.local], resume)
+		wrote, err := writeFile(ctx, d, root, folder, it, data, big, known[it.local], resume)
 		switch {
 		case err == nil:
 			exported.Add(1)
@@ -1752,10 +1759,24 @@ func exportTarget(root *os.Root, folder string, it exportItem, ours []string) (f
 	return nil, nil
 }
 
+// exportContent waits until big has room for as many blocks as Stream has in
+// flight. A file with one block needs none.
+func exportContent(ctx context.Context, r *api.Reader, big *semaphore.Weighted, w io.Writer) error {
+	if r.Entry.Size > api.BlockSize {
+		slots := min(api.BlockCount(r.Entry.Size), 6)
+		if err := big.Acquire(ctx, slots); err != nil {
+			return err
+		}
+		defer big.Release(slots)
+	}
+	return client.Stream(ctx, r, 0, r.Entry.Size, w)
+}
+
 // writeFile puts one file in place under a temporary name first. A file that is
 // there already is only replaced if an earlier export put it there. data is the
-// checked content, or nil to ask for it.
-func writeFile(ctx context.Context, d api.Drive, root *os.Root, folder string, it exportItem, data []byte, ours []string, resume bool) (bool, error) {
+// checked content, or nil to ask for it. big has room for the blocks of files with
+// more than one.
+func writeFile(ctx context.Context, d api.Drive, root *os.Root, folder string, it exportItem, data []byte, big *semaphore.Weighted, ours []string, resume bool) (bool, error) {
 	e := it.entry
 	if resume && path.Dir(it.local) != "." {
 		// Keep a handle to the actual directory throughout the download.
@@ -1786,17 +1807,15 @@ func writeFile(ctx context.Context, d api.Drive, root *os.Root, folder string, i
 		}
 		return false, root.Chtimes(it.local, time.Time{}, e.ModTime)
 	}
-	var from io.ReaderAt = bytes.NewReader(data)
-	size := e.Size
+	var r *api.Reader
 	if data == nil {
-		r, err := api.OpenFile(ctx, d, e.ID, e.Rev)
+		r, err = api.OpenFile(ctx, d, e.ID, e.Rev)
 		if err != nil {
 			return false, err
 		}
 		if resume && (r.Entry.ID != e.ID || r.Entry.Rev != e.Rev || r.Entry.Size != e.Size || api.ContentID(e.Size, r.Blocks) != e.CID) {
 			return false, errors.New("The file no longer matches the requested commit.")
 		}
-		from, size = r, r.Entry.Size
 	}
 	tmp := path.Join(path.Dir(it.local), exportTemp+api.NewKey())
 	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
@@ -1819,11 +1838,13 @@ func writeFile(ctx context.Context, d api.Drive, root *os.Root, folder string, i
 			_ = root.Remove(tmp)
 		}
 	}()
-	buf := make([]byte, max(1, min(size, api.BlockSize)))
-	// Whole blocks are asked for, so that they are checked.
-	n, err := io.CopyBuffer(struct{ io.Writer }{f}, io.NewSectionReader(from, 0, size), buf)
-	if err == nil && n != e.Size {
-		err = io.ErrUnexpectedEOF
+	if r == nil {
+		_, err = f.Write(data)
+	} else {
+		err = exportContent(ctx, r, big, f)
+		if err == nil && r.Entry.Size != e.Size {
+			err = io.ErrUnexpectedEOF
+		}
 	}
 	if closeErr := f.Close(); err == nil {
 		err = closeErr

@@ -28,6 +28,11 @@ func OpenFile(ctx context.Context, d Drive, id string, rev int64) (*Reader, erro
 	return &Reader{Manifest: m, ctx: ctx, drive: d}, nil
 }
 
+// WithContext returns a reader of the same revision that asks under ctx.
+func (r *Reader) WithContext(ctx context.Context) *Reader {
+	return &Reader{Manifest: r.Manifest, ctx: ctx, drive: r.drive}
+}
+
 // ReadAt implements io.ReaderAt. Whole blocks are checked against their hash.
 func (r *Reader) ReadAt(p []byte, off int64) (int, error) {
 	if off < 0 {
