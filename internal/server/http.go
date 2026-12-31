@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +23,7 @@ import (
 
 	"github.com/bonito-labs/drive/internal/api"
 	"github.com/bonito-labs/drive/internal/history"
+	"github.com/bonito-labs/drive/web"
 )
 
 // Backend finds the account behind a token. Errors are *api.Error.
@@ -274,6 +277,10 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	data, err := json.Marshal(v)
+	writeData(w, status, data, err)
+}
+
+func writeData(w http.ResponseWriter, status int, data []byte, err error) {
 	if err != nil {
 		slog.Error("encoding a reply", "error", err)
 		status, data = http.StatusInternalServerError, []byte(`{"error":{"code":"internal","message":"The server could not do that. Check the server log."}}`)
@@ -288,6 +295,40 @@ func reply(w http.ResponseWriter, v any, err error) error {
 		writeJSON(w, http.StatusOK, v)
 	}
 	return err
+}
+
+// packFrom is the size from which compressing saves more than it costs.
+const packFrom = 2 << 10
+
+var packers = sync.Pool{New: func() any {
+	z, _ := gzip.NewWriterLevel(nil, gzip.BestSpeed)
+	return z
+}}
+
+// replyPacked is reply for long lists, compressed if the caller takes that. The
+// size of a compressed reply hints at what is in it, and others choose some of the
+// names and messages there. So never use it for a reply with a token, a code, a
+// link or any other secret.
+func replyPacked(w http.ResponseWriter, r *http.Request, v any, err error) error {
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Vary", "Accept-Encoding")
+	data, err := json.Marshal(v)
+	if err != nil || len(data) < packFrom || !web.AcceptsGzip(r.Header.Get("Accept-Encoding")) {
+		writeData(w, http.StatusOK, data, err)
+		return nil
+	}
+	var packed bytes.Buffer
+	z := packers.Get().(*gzip.Writer)
+	z.Reset(&packed)
+	z.Write(data)
+	z.Close()
+	packers.Put(z)
+	w.Header().Set("Content-Encoding", "gzip")
+	w.Header().Set("Content-Length", strconv.Itoa(packed.Len()))
+	writeData(w, http.StatusOK, packed.Bytes(), nil)
+	return nil
 }
 
 func replyList[T any](w http.ResponseWriter, name string, items []T, err error) error {
@@ -553,7 +594,7 @@ func getEntries(w http.ResponseWriter, r *http.Request, d api.Drive) error {
 		return q.err
 	}
 	page, err := d.List(r.Context(), opt)
-	return reply(w, page, err)
+	return replyPacked(w, r, page, err)
 }
 
 func getStat(w http.ResponseWriter, r *http.Request, d api.Drive) error {
@@ -791,7 +832,7 @@ func getChanges(w http.ResponseWriter, r *http.Request, d api.Drive) error {
 		return q.err
 	}
 	page, err := d.Changes(r.Context(), after, int(limit))
-	return reply(w, page, err)
+	return replyPacked(w, r, page, err)
 }
 
 func getHolds(w http.ResponseWriter, r *http.Request, d api.Drive) error {
@@ -851,7 +892,7 @@ func getHistory(w http.ResponseWriter, r *http.Request, d api.Drive) error {
 		opt.Until = &until
 	}
 	page, err := d.History(r.Context(), opt)
-	return reply(w, page, err)
+	return replyPacked(w, r, page, err)
 }
 
 func postGrep(w http.ResponseWriter, r *http.Request, d api.Drive) error {

@@ -127,7 +127,7 @@ func serve(w http.ResponseWriter, r *http.Request, name string, a *asset) {
 	body, tag := a.data, a.tag
 	if strings.HasPrefix(kind, "text/") || kind == "image/svg+xml" {
 		h.Set("Vary", "Accept-Encoding")
-		if acceptsGzip(r.Header.Get("Accept-Encoding")) {
+		if AcceptsGzip(r.Header.Get("Accept-Encoding")) {
 			h.Set("Content-Encoding", "gzip")
 			body, tag = a.compressed(), tag+"-gz"
 		}
@@ -149,7 +149,8 @@ func serve(w http.ResponseWriter, r *http.Request, name string, a *asset) {
 	}
 }
 
-func acceptsGzip(header string) bool {
+// AcceptsGzip reads an Accept-Encoding header.
+func AcceptsGzip(header string) bool {
 	for part := range strings.SplitSeq(header, ",") {
 		coding, params, _ := strings.Cut(part, ";")
 		if strings.EqualFold(strings.TrimSpace(coding), "gzip") {
