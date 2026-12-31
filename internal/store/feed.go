@@ -120,13 +120,17 @@ func (d *Drive) history(ctx context.Context, opt api.HistoryOptions, byEntry boo
 	where, path := "", ""
 	var args []any
 	from := ` FROM changes c` + nodeJoin
+	// Order by the table that is read first, or SQLite sorts every match for each page.
+	order := ` ORDER BY c.seq DESC, c.n DESC`
 	switch {
 	case opt.ID != "":
 		from = ` FROM changes c INDEXED BY changes_id` + nodeJoin
 	case opt.Session != "":
 		from = ` FROM commits k INDEXED BY commits_session CROSS JOIN changes c ON c.drive = k.drive AND c.seq = k.seq `
+		order = ` ORDER BY k.seq DESC, c.n DESC`
 	case opt.User != "":
 		from = ` FROM commits k INDEXED BY commits_user CROSS JOIN changes c ON c.drive = k.drive AND c.seq = k.seq `
+		order = ` ORDER BY k.seq DESC, c.n DESC`
 	}
 	if opt.ID != "" {
 		args = append(args, opt.ID)
@@ -217,7 +221,7 @@ func (d *Drive) history(ctx context.Context, opt api.HistoryOptions, byEntry boo
 			if opt.ForStale {
 				params = append([]any{span.after, spans[0].drive, scoped}, params...)
 			}
-			if err := a.tree.q.each(`SELECT `+columns+from+`WHERE k.drive = ? AND c.drive = ? AND c.seq <= ? `+where+` ORDER BY c.seq DESC, c.n DESC`,
+			if err := a.tree.q.each(`SELECT `+columns+from+`WHERE k.drive = ? AND c.drive = ? AND c.seq <= ? `+where+order,
 				append(params, args...), func(rows *sql.Rows) (bool, error) {
 					r, err := scanLogged(rows, scoped, extra...)
 					if err != nil {
