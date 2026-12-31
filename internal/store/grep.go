@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"iter"
+	"math"
 
 	"github.com/bonito-labs/drive/internal/api"
 	"github.com/bonito-labs/drive/internal/names"
@@ -89,13 +90,18 @@ func (a access) searchFolder(folder string) (string, string, error) {
 }
 
 func (s source) Read(ctx context.Context, f search.File, buf []byte) ([]byte, error) {
-	buf = buf[:0]
+	return s.ReadBlocks(ctx, f, 0, math.MaxInt64, buf[:0])
+}
+
+// ReadBlocks appends the blocks of the file from first up to last to buf.
+func (s source) ReadBlocks(ctx context.Context, f search.File, first, last int64, buf []byte) ([]byte, error) {
 	err := s.d.s.read(ctx, func(q *conn) error {
 		blocks, err := q.blocksOf(f.CID)
 		if err != nil {
 			return err
 		}
-		for _, hash := range blocks {
+		n := int64(len(blocks))
+		for _, hash := range blocks[min(first, n):min(last, n)] {
 			data, err := s.d.s.block(ctx, q, hash)
 			if err != nil {
 				return err

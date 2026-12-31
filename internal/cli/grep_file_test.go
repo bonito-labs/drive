@@ -42,18 +42,19 @@ func TestGrepFileWithGlob(t *testing.T) {
 		status int
 		out    string
 		sizes  []int
+		counts int
 	}{
-		{[]string{"-c", "hit", file}, 0, file + ":1\n", []int{1}},
-		{[]string{"-g", "docs/*.md", "--limit", "1", "hit", "docs/" + file}, 0, "docs/" + file + ":1:hit first\n", []int{2}},
-		{[]string{"-g", "*.txt", "hit", "docs/" + file}, ExitFailed, "", nil},
+		{[]string{"-c", "hit", file}, 0, file + ":1\n", nil, 1},
+		{[]string{"-g", "docs/*.md", "--limit", "1", "hit", "docs/" + file}, 0, "docs/" + file + ":1:hit first\n", []int{2}, 0},
+		{[]string{"-g", "*.txt", "hit", "docs/" + file}, ExitFailed, "", nil, 0},
 	} {
 		w := wireGrep(d)
 		got := d.run(append([]string{"grep"}, c.args...)...)
 		if got.status != c.status || got.out != c.out || got.errOut != "" {
 			t.Errorf("%q got %+v, want status %d and output %q", c.args, got, c.status, c.out)
 		}
-		if len(w.limits) > 1 || !slices.Equal(w.sizes, c.sizes) {
-			t.Errorf("%q got %d requests with pages %v, want pages %v", c.args, len(w.limits), w.sizes, c.sizes)
+		if len(w.limits) > 1 || !slices.Equal(w.sizes, c.sizes) || w.counts != c.counts {
+			t.Errorf("%q got %d requests with pages %v and %d counts, want pages %v and %d", c.args, len(w.limits), w.sizes, w.counts, c.sizes, c.counts)
 		}
 	}
 }

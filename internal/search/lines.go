@@ -18,6 +18,22 @@ import (
 // maxShown is the most bytes of a line that is shown.
 const maxShown = 300
 
+// lineBlock is how much of a text is cut into words at a time.
+const lineBlock = 64 << 10
+
+// blockEnd returns the end of the block that begins at from. It is the end of a
+// line, as no word goes on past one.
+func blockEnd(text []byte, from int) int {
+	if len(text)-from <= lineBlock {
+		return len(text)
+	}
+	i := bytes.IndexByte(text[from+lineBlock:], '\n')
+	if i < 0 {
+		return len(text)
+	}
+	return from + lineBlock + i + 1
+}
+
 // A mask has a bit for each term and, above them, for each phrase.
 func (q *sought) marks() []uint64 {
 	marks := make([]uint64, len(q.terms))
@@ -58,7 +74,15 @@ func (q *sought) lines(text []byte, places []doctext.Place, weight []float64) []
 		return sum
 	}
 	marks := q.marks()
-	ranges := q.phraseRanges(text)
+	phrases := q.phraseReader(text)
+	var ranges []phraseRange
+	var every uint64
+	for _, mask := range marks {
+		every |= mask
+	}
+	for _, p := range phrases.wanted {
+		every |= 1 << (maxTerms + p)
+	}
 	// Of the lines that show the same words only the first few can be picked.
 	kept := map[uint64][]lineMark{}
 	var cur lineMark
@@ -85,7 +109,9 @@ func (q *sought) lines(text []byte, places []doctext.Place, weight []float64) []
 		}
 	}
 	var c cutter
-	c.cut(text, func(w wordAt) {
+	from := 0
+	word := func(w wordAt) {
+		w.start, w.end = w.start+from, w.end+from
 		var mask uint64
 		if i := slices.Index(q.terms, w.term); i >= 0 {
 			mask = marks[i]
@@ -106,8 +132,15 @@ func (q *sought) lines(text []byte, places []doctext.Place, weight []float64) []
 		if mask != 0 {
 			mark(w.start, mask)
 		}
-	})
-	flush()
+	}
+	// No later line is picked over enough lines that show every word.
+	for from < len(text) && len(kept[every]) < api.MaxHitLines {
+		to := blockEnd(text, from)
+		ranges = phrases.through(to, ranges)
+		c.cut(text[from:to], word)
+		flush()
+		from = to
+	}
 
 	var all []lineMark
 	for _, some := range kept {
@@ -205,42 +238,64 @@ func clip(line []byte, best, first int) (from, to int) {
 
 type phraseRange struct{ start, end, phrase int }
 
-// phraseRanges returns where the wanted phrases are, in the order they begin.
-func (q *sought) phraseRanges(text []byte) []phraseRange {
-	var wanted []int
+// phraseReader finds where the wanted phrases are, a block of the text at a time.
+type phraseReader struct {
+	q      *sought
+	text   []byte
+	wanted []int
+	cutter cutter
+	at     int // where the next block begins
+	recent [maxSeq]wordAt
+	length int
+	found  int
+}
+
+const maxRanges = 1 << 14
+
+func (q *sought) phraseReader(text []byte) *phraseReader {
+	r := &phraseReader{q: q, text: text}
 	for _, cl := range q.wanted {
 		if cl.phrase >= 0 {
-			wanted = append(wanted, cl.phrase)
+			r.wanted = append(r.wanted, cl.phrase)
 		}
 	}
-	if len(wanted) == 0 {
+	return r
+}
+
+// through adds to ranges at least all that begin before end, and returns them
+// in the order they begin.
+func (r *phraseReader) through(end int, ranges []phraseRange) []phraseRange {
+	if len(r.wanted) == 0 {
 		return nil
 	}
-	var ranges []phraseRange
-	var recent [maxSeq]wordAt
-	length := 0
-	var c cutter
-	c.cut(text, func(w wordAt) {
-		if w.kind != part || len(ranges) >= 1<<14 {
-			return
-		}
-		length++
-		recent[length%maxSeq] = w
-	phrases:
-		for _, p := range wanted {
-			words := q.phrases[p]
-			n := len(words)
-			if length < n {
-				continue
+	// The next word may end a phrase that began maxSeq-1 words before it.
+	for r.at < len(r.text) && r.found < maxRanges && (r.length < maxSeq || r.recent[(r.length+2)%maxSeq].start < end) {
+		from := r.at
+		r.at = blockEnd(r.text, from)
+		r.cutter.cut(r.text[from:r.at], func(w wordAt) {
+			if w.kind != part || r.found >= maxRanges {
+				return
 			}
-			for back := range n {
-				if recent[(length-back)%maxSeq].term != q.terms[words[n-1-back]] {
-					continue phrases
+			w.start, w.end = w.start+from, w.end+from
+			r.length++
+			r.recent[r.length%maxSeq] = w
+		phrases:
+			for _, p := range r.wanted {
+				words := r.q.phrases[p]
+				n := len(words)
+				if r.length < n {
+					continue
 				}
+				for back := range n {
+					if r.recent[(r.length-back)%maxSeq].term != r.q.terms[words[n-1-back]] {
+						continue phrases
+					}
+				}
+				ranges = append(ranges, phraseRange{r.recent[(r.length-n+1)%maxSeq].start, w.end, p})
+				r.found++
 			}
-			ranges = append(ranges, phraseRange{recent[(length-n+1)%maxSeq].start, w.end, p})
-		}
-	})
+		})
+	}
 	slices.SortStableFunc(ranges, func(a, b phraseRange) int { return cmp.Compare(a.start, b.start) })
 	return ranges
 }

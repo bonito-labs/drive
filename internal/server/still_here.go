@@ -3,6 +3,7 @@ package server
 import (
 	"maps"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -30,12 +31,27 @@ type stillHere struct {
 // and never passes on the real one.
 func (s *Server) quietThroughProxies(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		proxied := s.behindProxy.Load()
-		for _, name := range []string{"X-Forwarded-For", "X-Forwarded-Proto", "Forwarded", "Via"} {
-			proxied = proxied || r.Header.Get(name) != ""
-		}
-		if proxied {
+		if s.proxied(r) {
 			r.Header.Del(api.WaitHeader)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) proxied(r *http.Request) bool {
+	proxied := s.behindProxy.Load()
+	for _, name := range []string{"X-Forwarded-For", "X-Forwarded-Proto", "Forwarded", "Via"} {
+		proxied = proxied || r.Header.Get(name) != ""
+	}
+	return proxied
+}
+
+// plainOnThisComputer sends nothing compressed to a program on this computer,
+// where that takes longer than it saves. An SSH tunnel looks the same from here.
+func (s *Server) plainOnThisComputer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if loopback(peer(r)) && loopback((&url.URL{Host: r.Host}).Hostname()) && !s.proxied(r) {
+			r.Header.Del("Accept-Encoding")
 		}
 		next.ServeHTTP(w, r)
 	})

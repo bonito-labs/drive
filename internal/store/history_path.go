@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"maps"
 	"strings"
 
 	"github.com/bonito-labs/drive/internal/api"
@@ -60,12 +61,15 @@ func (q *conn) everAt(spans []span, p, scope string) (ids []string, ok bool, err
 		}
 	}
 	if scope != "" {
-		all[scope] = true
+		// A folder above may also have been below the path, so all cannot tell
+		// which ones the way up has been to.
+		above := map[string]bool{scope: true}
 		for up := []string{scope}; len(up) > 0; {
-			if up, err = look(`SELECT parent FROM changes INDEXED BY changes_id WHERE drive = ? AND id = ?`, up, all); err != nil {
+			if up, err = look(`SELECT parent FROM changes INDEXED BY changes_id WHERE drive = ? AND id = ?`, up, above); err != nil {
 				return nil, false, err
 			}
 		}
+		maps.Copy(all, above)
 	}
 	for id := range all {
 		ids = append(ids, id)

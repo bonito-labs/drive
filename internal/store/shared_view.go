@@ -131,7 +131,14 @@ func (s *Store) upgraded() {
 	s.stopped.Go(func() { // the idle readers let go of it
 		for v.used.Load() > 0 { // one may be in use for long
 			for range readerCount {
-				if s.readOnce(bg, func(*conn) error { return nil }) != nil {
+				select {
+				case <-s.readers:
+				case <-s.closing:
+					return
+				}
+				q, err := s.renew(s.takeReader(true))
+				s.putReader(q)
+				if s.fault(err) != nil {
 					return
 				}
 			}

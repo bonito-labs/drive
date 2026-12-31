@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"path"
@@ -42,16 +43,38 @@ func Handler() http.Handler {
 	if err != nil {
 		panic(err)
 	}
-	return &console{files: files, cache: &sync.Map{}}
+	return newConsole(files)
+}
+
+func newConsole(files fs.FS) *console {
+	sum := sha256.New()
+	err := fs.WalkDir(files, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(files, name)
+		fmt.Fprintf(sum, "%q %d\n", name, len(data))
+		sum.Write(data)
+		return err
+	})
+	if err != nil {
+		panic(err)
+	}
+	return &console{files: files, cache: &sync.Map{}, build: buildPrefix + hex.EncodeToString(sum.Sum(nil)[:16])}
 }
 
 // HandlerFS is Handler over other files, read again for every request, so that
 // an edit shows on reload.
 func HandlerFS(files fs.FS) http.Handler { return &console{files: files} }
 
+const buildPrefix = "v-"
+
 type console struct {
 	files fs.FS
 	cache *sync.Map // name to *asset; nil to read every time
+	// build is a folder in the addresses index.html asks for. Scripts and styles
+	// must name each other by relative paths, which stay inside it.
+	build string
 }
 
 type asset struct {
@@ -82,6 +105,9 @@ func (c *console) load(name string) (*asset, bool) {
 	if err != nil {
 		return nil, false
 	}
+	if c.build != "" && name == "index.html" {
+		data = bytes.ReplaceAll(data, []byte(`"/assets/`), []byte(`"/assets/`+c.build+"/"))
+	}
 	sum := sha256.Sum256(data)
 	a := &asset{data: data, tag: hex.EncodeToString(sum[:16])}
 	if c.cache != nil {
@@ -104,21 +130,29 @@ func (c *console) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	candidates := []string{"index.html"}
+	keep := "no-cache"
 	if name, ok := strings.CutPrefix(r.URL.Path, "/assets/"); ok {
+		// A page of another build still gets this build's files, but must not keep them.
+		if build, rest, ok := strings.Cut(name, "/"); ok && strings.HasPrefix(build, buildPrefix) {
+			name = rest
+			if build == c.build {
+				keep = "public, max-age=31536000, immutable"
+			}
+		}
 		candidates = []string{name}
 	} else if r.URL.Path == "/favicon.ico" {
 		candidates = []string{"favicon.ico", "favicon.svg"}
 	}
 	for _, name := range candidates {
 		if a, ok := c.load(name); ok {
-			serve(w, r, name, a)
+			serve(w, r, name, a, keep)
 			return
 		}
 	}
 	http.NotFound(w, r)
 }
 
-func serve(w http.ResponseWriter, r *http.Request, name string, a *asset) {
+func serve(w http.ResponseWriter, r *http.Request, name string, a *asset, keep string) {
 	h := w.Header()
 	kind, ok := assetTypes[path.Ext(name)]
 	if !ok {
@@ -127,14 +161,14 @@ func serve(w http.ResponseWriter, r *http.Request, name string, a *asset) {
 	body, tag := a.data, a.tag
 	if strings.HasPrefix(kind, "text/") || kind == "image/svg+xml" {
 		h.Set("Vary", "Accept-Encoding")
-		if acceptsGzip(r.Header.Get("Accept-Encoding")) {
+		if AcceptsGzip(r.Header.Get("Accept-Encoding")) {
 			h.Set("Content-Encoding", "gzip")
 			body, tag = a.compressed(), tag+"-gz"
 		}
 	}
 	tag = `"` + tag + `"`
 	h.Set("ETag", tag)
-	h.Set("Cache-Control", "no-cache")
+	h.Set("Cache-Control", keep)
 	for match := range strings.SplitSeq(r.Header.Get("If-None-Match"), ",") {
 		if match = strings.TrimPrefix(strings.TrimSpace(match), "W/"); match == tag || match == "*" {
 			h.Del("Content-Encoding")
@@ -149,7 +183,8 @@ func serve(w http.ResponseWriter, r *http.Request, name string, a *asset) {
 	}
 }
 
-func acceptsGzip(header string) bool {
+// AcceptsGzip reads an Accept-Encoding header.
+func AcceptsGzip(header string) bool {
 	for part := range strings.SplitSeq(header, ",") {
 		coding, params, _ := strings.Cut(part, ";")
 		if strings.EqualFold(strings.TrimSpace(coding), "gzip") {

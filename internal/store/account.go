@@ -350,7 +350,8 @@ func (a *Account) Open(ctx context.Context, name string) (api.Drive, error) {
 			return err
 		}
 		d.n, d.id = row.n, row.id
-		_, err = q.access(c, row.n)
+		in, err := q.access(c, row.n)
+		d.of = in.of
 		return err
 	})
 	if err != nil {
@@ -361,6 +362,9 @@ func (a *Account) Open(ctx context.Context, name string) (api.Drive, error) {
 
 // ID names the drive on this server.
 func (d *Drive) ID() string { return d.id }
+
+// DraftOf is the id of the drive that a draft belongs to, or empty for a drive.
+func (d *Drive) DraftOf() string { return d.of }
 
 // change runs fn as the caller in a write transaction.
 func (a *Account) change(ctx context.Context, fn func(t *txn, c caller) error) error {
