@@ -47,8 +47,12 @@ func tree(t *testing.T, f *FS) (dirs [3]fsys.Ino, x fsys.Attr) {
 	if got := must(f.Lookup(ctx, at, "x")); got.Ino != x.Ino {
 		t.Fatal(got)
 	}
-	if n := len(opened(f)); !closeBeforeRename && n != 3 {
-		t.Fatalf("%d folders open", n)
+	want := 3
+	if closeBeforeRename {
+		want = 0
+	}
+	if n := len(opened(f)); n != want {
+		t.Fatalf("%d folders open, want %d", n, want)
 	}
 	return dirs, x
 }
