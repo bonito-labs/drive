@@ -111,6 +111,7 @@ func newHandler(b Backend, more ...func(*http.ServeMux, func(string, accountFunc
 	drive("PUT /v1/drives/{d}/rules", putRules)
 	drive("GET /v1/drives/{d}/events", getEvents)
 	drive("GET /v1/drives/{d}/history", getHistory)
+	drive("GET /v1/drives/{d}/stale", getStale)
 	drive("POST /v1/drives/{d}/grep", postGrep)
 	drive("POST /v1/drives/{d}/search", postSearch)
 	drive("GET /v1/drives/{d}/files/{path...}", getFile)
@@ -846,6 +847,25 @@ func getHistory(w http.ResponseWriter, r *http.Request, d api.Drive) error {
 	}
 	page, err := d.History(r.Context(), opt)
 	return reply(w, page, err)
+}
+
+// staleRoom bounds the memory of one scan. The client does a larger one itself.
+const staleRoom = 500000
+
+func getStale(w http.ResponseWriter, r *http.Request, d api.Drive) error {
+	q := readQuery(r)
+	opt := history.StaleOptions{
+		Folder: q.Get("folder"), Limit: int(q.number("limit", 0)),
+		All: q.flag("all"), RequireCoverage: q.flag("coverage"), Room: staleRoom,
+	}
+	if q.err != nil {
+		return q.err
+	}
+	report, err := history.StaleWith(r.Context(), d, opt)
+	if err != nil && r.Context().Err() != nil {
+		return api.Errorf(api.CodeUnavailable, "The server is stopping. Try again in a moment.")
+	}
+	return reply(w, report.Reply(), err)
 }
 
 func postGrep(w http.ResponseWriter, r *http.Request, d api.Drive) error {

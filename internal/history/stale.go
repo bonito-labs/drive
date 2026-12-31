@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -26,6 +27,10 @@ type StaleOptions struct {
 	// best-effort list. Signal missing writer hints and surface lookup errors
 	// for listed outputs even if the writer is no longer visible.
 	RequireCoverage bool
+
+	// Room is the most files, plus the most inputs of outputs, to hold in
+	// memory; 0 is any number. A scan that needs more fails with CodeTooLarge.
+	Room int
 }
 
 // StaleReport has the outputs written from something that has changed since,
@@ -52,7 +57,11 @@ func Stale(ctx context.Context, d api.Drive, folder string, limit int) (found []
 
 // StaleWith is Stale with options.
 func StaleWith(ctx context.Context, d api.Drive, opt StaleOptions) (StaleReport, error) {
-	files, err := all(ctx, d, api.ListOptions{Folder: opt.Folder, Recursive: true, Limit: api.MaxPage})
+	if r, ok, err := staleNear(ctx, d, opt); ok || err != nil {
+		return r, err
+	}
+	room := &staleRoom{Drive: d, most: int64(opt.Room)}
+	files, err := all(ctx, room, api.ListOptions{Folder: opt.Folder, Recursive: true, Limit: api.MaxPage})
 	if err != nil {
 		return StaleReport{}, err
 	}
@@ -85,6 +94,9 @@ func StaleWith(ctx context.Context, d api.Drive, opt StaleOptions) (StaleReport,
 	err = each(ctx, len(seqs), func(ctx context.Context, i int) (err error) {
 		if commits[i], err = d.CommitAt(ctx, seqs[i]); !opt.RequireCoverage && isGone(err) {
 			return nil
+		}
+		if err == nil {
+			err = room.take(len(of[seqs[i]]) * len(commits[i].Reads))
 		}
 		return err
 	})
@@ -128,6 +140,28 @@ func StaleWith(ctx context.Context, d api.Drive, opt StaleOptions) (StaleReport,
 		return cmp.Or(cmp.Compare(b.Entry.Rev, a.Entry.Rev), strings.Compare(a.Entry.Path, b.Entry.Path))
 	})
 	return r, nil
+}
+
+// staleRoom counts what a scan holds.
+type staleRoom struct {
+	api.Drive
+	most int64
+	held atomic.Int64
+}
+
+func (r *staleRoom) take(n int) error {
+	if held := r.held.Add(int64(n)); r.most > 0 && held > r.most {
+		return api.Errorf(api.CodeTooLarge, "That is too much to check at once. Name a folder to check less.")
+	}
+	return nil
+}
+
+func (r *staleRoom) List(ctx context.Context, opt api.ListOptions) (api.EntryPage, error) {
+	page, err := r.Drive.List(ctx, opt)
+	if err == nil {
+		err = r.take(len(page.Entries))
+	}
+	return page, err
 }
 
 // StaleFile is StaleWith for one file. An incomplete Origin means the
