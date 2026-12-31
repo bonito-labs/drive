@@ -85,6 +85,9 @@ func (a access) recentIn(ctx context.Context, part span, within string, want, li
 		inside bool
 	}
 	parents := make(map[string]parentPath)
+	// Changes from one commit are contiguous within this span.
+	lastSeq := part.after
+	var lastTime time.Time
 	q := a.tree.q
 	err := q.each(`SELECT id, parent, seq, kind = 'file' AND deleted = 0 AND until > ?
 		FROM changes WHERE drive = ? AND seq > ? AND seq <= ? ORDER BY seq DESC, n DESC LIMIT ?`,
@@ -127,11 +130,14 @@ func (a access) recentIn(ctx context.Context, part span, within string, want, li
 					return true, err
 				}
 			}
-			var at int64
-			if _, err := q.get(`SELECT time FROM commits WHERE drive = ? AND seq = ?`, []any{part.drive, seq}, &at); err != nil {
-				return false, err
+			if seq != lastSeq {
+				var at int64
+				if _, err := q.get(`SELECT time FROM commits WHERE drive = ? AND seq = ?`, []any{part.drive, seq}, &at); err != nil {
+					return false, err
+				}
+				lastSeq, lastTime = seq, time.Unix(0, at).UTC()
 			}
-			files = append(files, RecentFile{id, path.Join(dir.path, n.Name), n.Actor, time.Unix(0, at).UTC()})
+			files = append(files, RecentFile{id, path.Join(dir.path, n.Name), n.Actor, lastTime})
 			return len(files) < want, nil
 		})
 	return files, scanned, err
