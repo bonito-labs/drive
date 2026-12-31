@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -115,6 +116,35 @@ func TestSlowBlockIsNotAskedForAgain(t *testing.T) {
 		if err != nil || !bytes.Equal(got, b.content) || len(b.offsets()) != 1 {
 			t.Fatalf("http2 %v: %d bytes, %v, asks %v", http2, len(got), err, b.offsets())
 		}
+	}
+}
+
+// The server may send a block as one chunk, and reading that returns at its end.
+func TestSlowChunkIsNotSilence(t *testing.T) {
+	ctx := hurry(t, 200*time.Millisecond, 400*time.Millisecond)
+	b := breaks(t, false, 0, 20_000, func(w http.ResponseWriter, _ int, rest []byte) bool {
+		c, _, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			t.Error(err)
+			return true
+		}
+		defer c.Close()
+		fmt.Fprintf(c, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nTransfer-Encoding: chunked\r\n\r\n%x\r\n", len(rest))
+		for part := range slices.Chunk(rest, 1000) {
+			c.Write(part)
+			time.Sleep(50 * time.Millisecond)
+		}
+		io.WriteString(c, "\r\n0\r\n\r\n")
+		return true
+	})
+	d, err := New(Config{URL: b.server.URL, Token: token}).Open(ctx, "d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.drive = d
+	got, err := readings[1].read(ctx, b)
+	if err != nil || !bytes.Equal(got, b.content) || len(b.offsets()) != 1 {
+		t.Fatalf("%d bytes, %v, asks %v", len(got), err, b.offsets())
 	}
 }
 

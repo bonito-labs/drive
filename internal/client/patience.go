@@ -30,9 +30,9 @@ func afterStall() time.Time { return time.Now().Add(silentFor - stalledFor) }
 
 var errStalled = errors.New("no byte arrived for too long")
 
-// wire is a connection that knows when it last brought something. On a slow line
-// one reply can wait long for its turn, or for the end of a TLS record, while
-// bytes keep arriving.
+// wire is a connection that knows when it last brought something. Reading a reply
+// can wait for the end of a chunk or a TLS record, or for the turn of other
+// replies, for as long as a slow line needs, while bytes keep arriving.
 type wire struct {
 	net.Conn
 	heard atomic.Int64 // since epoch
@@ -67,17 +67,20 @@ type listening struct {
 	timer   *time.Timer
 	last    time.Time
 	wire    *wire // nil if unknown
+	shared  bool  // by several replies, so that what it brings may be for others
 	over    bool
 	stalled bool
 }
 
 func (s *listening) on(c net.Conn) {
+	shared := false
 	if t, ok := c.(*tls.Conn); ok {
-		c = t.NetConn()
+		c, shared = t.NetConn(), t.ConnectionState().NegotiatedProtocol == "h2"
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.wire, _ = c.(*wire)
+	s.shared = shared
 }
 
 func (s *listening) heard() {
@@ -106,8 +109,11 @@ func (s *listening) check() {
 	quiet := time.Since(s.last)
 	left := s.limit - quiet
 	if s.whole && s.wire != nil {
-		quietWire := time.Since(epoch) - time.Duration(s.wire.heard.Load())
-		left = max(left, min(s.limit-quietWire, silentFor-quiet))
+		moving := s.limit - (time.Since(epoch) - time.Duration(s.wire.heard.Load()))
+		if s.shared {
+			moving = min(moving, silentFor-quiet)
+		}
+		left = max(left, moving)
 	}
 	if left > 0 {
 		s.timer.Reset(left)
