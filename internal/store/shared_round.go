@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -52,6 +53,11 @@ var (
 const (
 	readAhead  = 8        // rounds
 	largeRound = 16 << 20 // after one of these, only the next is read ahead. Not more than this waits in memory
+
+	// Limits for a computer that was away for long, once it has a listing.
+	farAhead = 32          // rounds
+	farBytes = 2 << 20     // of them together, compressed
+	farTime  = time.Second // for the listing, and for the rounds before
 )
 
 // offer is a round on its way to the log.
@@ -901,21 +907,46 @@ func (s *Store) pullFor(ctx context.Context, have *sharedlog.Round, most time.Du
 	if have != nil && have.Seq == sh.at.seq+1 {
 		next = append(next, fetched{r: *have})
 	}
+	var sizes map[int64]int64
+	far, narrow, answered := false, false, false
+	var few, many pace
 	for width := 1; ; {
 		if n > 0 && time.Since(start) > most {
 			return n, nil
 		}
 		if len(next) == 0 {
+			if far && sizes[sh.at.seq+1] == 0 {
+				var err error
+				ctx, cancel := context.WithTimeout(ctx, farTime)
+				sizes, err = sharedlog.Sizes(ctx, sh.log.Objects(), sh.at.seq, 1000)
+				cancel()
+				narrow = err != nil
+			}
+			if far && !narrow {
+				width = max(width, fitting(sizes, sh.at.seq+1))
+			}
+			asked := time.Now()
 			next = s.fetch(ctx, sh.at.seq+1, width)
+			took := time.Since(asked)
+			if width > readAhead {
+				many.add(width, took)
+			} else if width == readAhead {
+				few.add(width, took)
+			}
+			// Storage that refuses some of the requests makes many at once slower.
+			narrow = narrow || many.slower(few)
+			// More at once is no help on a slow line, and would delay opening.
+			far = !narrow && width >= readAhead && took < farTime
+			answered = width > readAhead && slices.ContainsFunc(next, func(f fetched) bool { return f.err == nil })
 			width = min(2*width, readAhead)
 		}
 		one := next[0]
 		if errors.Is(one.err, errLater) {
-			next, width = nil, 1
+			next, width, far = nil, 1, false
 			continue
 		}
 		if sizeOf(one.r) > largeRound {
-			width = 1
+			width, far = 1, false
 		}
 		next = next[1:]
 		switch {
@@ -929,6 +960,10 @@ func (s *Store) pullFor(ctx context.Context, have *sharedlog.Round, most time.Du
 			}
 			next, n = nil, n+1
 			continue
+		case answered && errors.Is(one.err, remote.ErrUnavailable):
+			// The storage is there, but may not take so many requests at once.
+			next, far, narrow, answered = nil, false, true, false
+			continue
 		case one.err != nil:
 			return n, s.offline(one.err)
 		}
@@ -937,6 +972,33 @@ func (s *Store) pullFor(ctx context.Context, have *sharedlog.Round, most time.Du
 		}
 		n++
 	}
+}
+
+// pace is how long rounds took to come.
+type pace struct {
+	rounds int
+	took   time.Duration
+}
+
+func (p *pace) add(rounds int, took time.Duration) { p.rounds, p.took = p.rounds+rounds, p.took+took }
+
+func (p pace) slower(than pace) bool {
+	return p.took*time.Duration(than.rounds) > than.took*time.Duration(p.rounds)
+}
+
+// fitting is how many of the rounds from one on may be read at once.
+func fitting(sizes map[int64]int64, from int64) int {
+	sum := int64(0)
+	for n := range farAhead {
+		size, ok := sizes[from+int64(n)]
+		if !ok {
+			return n + 1 // to find out in the same turn that there are no more
+		}
+		if sum += size; sum > farBytes {
+			return n
+		}
+	}
+	return farAhead
 }
 
 type fetched struct {
@@ -949,11 +1011,18 @@ func (s *Store) fetch(ctx context.Context, from int64, n int) []fetched {
 	all := make([]fetched, n)
 	var group sync.WaitGroup
 	var ahead atomic.Int64
+	others, full := context.WithCancel(ctx)
+	defer full()
 	for i := range all {
 		group.Go(func() {
-			r, err := s.sh.log.Read(ctx, from+int64(i))
-			if i > 0 && ahead.Add(sizeOf(r)) > largeRound {
+			its := others
+			if i == 0 {
+				its = ctx
+			}
+			r, err := s.sh.log.Read(its, from+int64(i))
+			if i > 0 && (ahead.Add(sizeOf(r)) > largeRound || err != nil && others.Err() != nil && ctx.Err() == nil) {
 				r, err = sharedlog.Round{}, errLater
+				full()
 			}
 			all[i] = fetched{r, err}
 		})
