@@ -268,9 +268,12 @@ func (l *Log) Save(ctx context.Context, s Snapshot, file string) error {
 	if err != nil {
 		return err
 	}
-	there, err := l.chunks(ctx)
-	if err != nil {
-		return err
+	var there map[chunk]bool
+	if len(all) > 0 {
+		there, err = l.chunks(ctx)
+		if err != nil {
+			return err
+		}
 	}
 	type source struct {
 		chunk
@@ -367,6 +370,9 @@ func (l *Log) Save(ctx context.Context, s Snapshot, file string) error {
 
 // still checks that Compact has not removed any of names.
 func (l *Log) still(ctx context.Context, names map[string]bool) error {
+	if len(names) == 0 {
+		return ctx.Err()
+	}
 	found := 0
 	if err := l.list(ctx, snapDir, "", func(name string) error {
 		if names[name] {
