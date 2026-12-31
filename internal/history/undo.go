@@ -67,6 +67,7 @@ func Undo(ctx context.Context, d api.Drive, s Selection, o Options) (Result, err
 	}
 	if !o.DryRun {
 		o.Preview = nil
+		d = &reread{Drive: d}
 	}
 	if near, ok := d.(undoPlanner); ok && o.DryRun && o.Preview == nil {
 		if r, ok, err := s.planNear(ctx, near, o); ok || err != nil {
