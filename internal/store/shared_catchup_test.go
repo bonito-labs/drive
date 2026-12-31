@@ -1,0 +1,287 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/bonito-labs/drive/internal/api"
+	"github.com/bonito-labs/drive/internal/remote"
+	"github.com/bonito-labs/drive/internal/sharedlog"
+)
+
+// trip is a way to the storage on which each request takes a while.
+type trip struct {
+	remote.Objects
+	takes time.Duration
+	most  int // requests at once, or 0. The storage refuses the others
+
+	mu     sync.Mutex
+	now    int
+	asked  map[string]bool // which rounds
+	lists  int             // of rounds
+	bytes  int64
+	flying int64 // bytes of the rounds that are asked for now
+	peak   int64
+	before func(name string) error
+}
+
+func (w *trip) begin(name string) (end func(), err error) {
+	w.mu.Lock()
+	w.now++
+	busy, before := w.most > 0 && w.now > w.most, w.before
+	w.mu.Unlock()
+	time.Sleep(w.takes)
+	if before != nil {
+		err = before(name)
+	}
+	if busy {
+		err = remote.ErrUnavailable
+	}
+	return func() { w.mu.Lock(); w.now--; w.mu.Unlock() }, err
+}
+
+func (w *trip) Get(ctx context.Context, name string, offset, length int64) (io.ReadCloser, error) {
+	size, _ := w.Objects.Size(ctx, name)
+	w.mu.Lock()
+	w.flying += size
+	w.peak = max(w.peak, w.flying)
+	w.mu.Unlock()
+	end, err := w.begin(name)
+	defer func() { end(); w.mu.Lock(); w.flying -= size; w.mu.Unlock() }()
+	if err != nil {
+		return nil, err
+	} else if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	w.mu.Lock()
+	if strings.HasPrefix(name, "log/") {
+		w.asked[name] = true
+	}
+	w.bytes += size
+	w.mu.Unlock()
+	return w.Objects.Get(ctx, name, offset, length)
+}
+
+func (w *trip) List(ctx context.Context, prefix, after string, fn func(remote.Object) error) error {
+	end, err := w.begin(prefix)
+	defer end()
+	if err != nil {
+		return err
+	}
+	if prefix == "log/" {
+		w.mu.Lock()
+		w.lists++
+		w.mu.Unlock()
+	}
+	return w.Objects.List(ctx, prefix, after, fn)
+}
+
+// absent is a computer that was off while another one, which is still there, went on.
+type absent struct {
+	here  *Store
+	d     api.Drive
+	dir   string
+	way   *trip
+	key   string
+	drive string
+}
+
+// goAway runs in a bubble of synctest, where only the trips take time.
+func goAway(t *testing.T, dirs [2]string) *absent {
+	t.Helper()
+	b := remote.NewMemory()
+	a := &absent{dir: dirs[1], way: &trip{Objects: b, asked: map[string]bool{}}}
+	a.here = a.open(t, dirs[0], b)
+	made, err := a.here.Setup(bg, "Ada", "laptop")
+	check(t, err)
+	a.key = made.Secret
+	who, err := a.here.Account(a.key, "")
+	check(t, err)
+	info, err := who.CreateDrive(bg, "Work")
+	check(t, err)
+	a.drive = info.ID
+	a.d, err = who.Open(bg, info.ID)
+	check(t, err)
+	check(t, a.open(t, a.dir, a.way).Close())
+	return a
+}
+
+func (a *absent) open(t *testing.T, dir string, objects remote.Objects) *Store {
+	t.Helper()
+	log, err := sharedlog.Open(bg, objects, sharedlog.Options{})
+	check(t, err)
+	s, err := Open(dir, Options{Shared: log, Log: quiet()})
+	check(t, err)
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func (a *absent) saves(t *testing.T, n, size int) {
+	t.Helper()
+	for range n {
+		save(t, a.d, api.NewKey()+".txt", 0, send(t, a.d, noise(size)))
+	}
+}
+
+// back opens the computer without letting it catch up, and then sees what that takes.
+func (a *absent) back(t *testing.T) (*Store, time.Duration) {
+	t.Helper()
+	w := a.way
+	w.mu.Lock()
+	w.before = func(name string) error {
+		if strings.HasPrefix(name, "log/") {
+			return remote.ErrUnavailable
+		}
+		return nil
+	}
+	w.mu.Unlock()
+	s := a.open(t, a.dir, w)
+	w.mu.Lock()
+	w.before, w.takes, w.lists, w.bytes, w.peak = nil, 100*time.Millisecond, 0, 0, 0
+	clear(w.asked)
+	w.mu.Unlock()
+	start := time.Now()
+	check(t, s.call(bg, func() error { return s.catchUp(nil) }))
+	return s, time.Since(start)
+}
+
+func bubble(t *testing.T, fn func(t *testing.T, dirs [2]string)) {
+	dirs := [2]string{t.TempDir(), t.TempDir()}
+	synctest.Test(t, func(t *testing.T) { fn(t, dirs) })
+}
+
+func TestSharedCatchesUpInFewTrips(t *testing.T) {
+	bubble(t, func(t *testing.T, dirs [2]string) {
+		a := goAway(t, dirs)
+		a.saves(t, 200, 300)
+		s, took := a.back(t)
+		if took > 1300*time.Millisecond || a.way.lists != 1 || len(a.way.asked) > 210 {
+			t.Errorf("200 rounds took %v, %d listings and asked for %d rounds", took, a.way.lists, len(a.way.asked))
+		}
+		equalAll(t, a.here, s)
+	})
+}
+
+// Whoever missed little asks for no more than before.
+func TestSharedCatchesUpWithLittle(t *testing.T) {
+	for missed, asks := range map[int]int{0: 1, 1: 3, 3: 7, 8: 15, 14: 15} {
+		t.Run(fmt.Sprint(missed), func(t *testing.T) {
+			bubble(t, func(t *testing.T, dirs [2]string) {
+				a := goAway(t, dirs)
+				a.saves(t, missed, 300)
+				s, _ := a.back(t)
+				if len(a.way.asked) != asks || a.way.lists != 0 {
+					t.Errorf("it asked for %d rounds instead of %d, with %d listings", len(a.way.asked), asks, a.way.lists)
+				}
+				equalAll(t, a.here, s)
+			})
+		})
+	}
+}
+
+// Storage that takes few requests at once makes it slower and no more.
+func TestSharedCatchesUpWhereRequestsAreLimited(t *testing.T) {
+	bubble(t, func(t *testing.T, dirs [2]string) {
+		a := goAway(t, dirs)
+		a.saves(t, 100, 300)
+		a.way.most = readAhead
+		s, _ := a.back(t)
+		if at := s.Shared(); at.Offline || at.Seq != a.here.Shared().Seq {
+			t.Errorf("%+v", at)
+		}
+		equalAll(t, a.here, s)
+	})
+}
+
+// Large rounds after many small ones are neither all in memory at once nor
+// loaded again and again.
+func TestSharedCatchesUpWithLargeRounds(t *testing.T) {
+	for name, c := range map[string]struct{ large, size int }{"whole": {16, 2 << 20}, "in parts": {6, 9 << 20}} {
+		t.Run(name, func(t *testing.T) {
+			large, size := c.large, c.size
+			bubble(t, func(t *testing.T, dirs [2]string) {
+				a := goAway(t, dirs)
+				a.saves(t, 20, 300)
+				for i := range large {
+					check(t, a.here.write(bg, func(x *txn) error {
+						return x.exec(`INSERT INTO meta (key, value) VALUES (?, randomblob(?))`, fmt.Sprint("large ", i), size)
+					}))
+				}
+				s, _ := a.back(t)
+				if most := int64(2*large) * int64(size); a.way.bytes > most {
+					t.Errorf("%d MB were loaded for %d MB", a.way.bytes>>20, large*size>>20)
+				}
+				if a.way.peak > int64(readAhead)*int64(size)*5/4 {
+					t.Errorf("%d MB came at once", a.way.peak>>20)
+				}
+				equalAll(t, a.here, s)
+			})
+		})
+	}
+}
+
+// The connection breaks in the middle, and the computer starts again. What it
+// then changes without having seen the newest version becomes a copy.
+func TestSharedCatchesUpAfterACut(t *testing.T) {
+	bubble(t, func(t *testing.T, dirs [2]string) {
+		a := goAway(t, dirs)
+		first := save(t, a.d, "plan.txt", 0, send(t, a.d, []byte("first")))
+		a.saves(t, 60, 300)
+		save(t, a.d, "plan.txt", first.Rev, send(t, a.d, []byte("theirs")))
+		a.saves(t, 60, 300)
+		s := a.open(t, a.dir, &trip{Objects: a.way.Objects, asked: map[string]bool{}, before: func(name string) error {
+			if name > "log/0000000000000000050" && name < "log/1" {
+				return remote.ErrUnavailable
+			}
+			return nil
+		}})
+		if at := s.Shared(); !at.Offline || at.Seq < 40 || at.Seq > 50 {
+			t.Fatalf("%+v", at)
+		}
+		check(t, s.Close())
+		s, _ = a.back(t)
+		who, err := s.Account(a.key, "")
+		check(t, err)
+		d, err := who.Open(bg, a.drive)
+		check(t, err)
+		made, err := d.Commit(bg, api.CommitRequest{Key: api.NewKey(), Ops: []api.Op{{Kind: api.OpPut, Path: "plan.txt", Base: first.Rev, Content: send(t, d, []byte("mine")), OnConflict: api.Copy}}})
+		check(t, err)
+		if made.Results[0].Copy == nil || textOf(t, d, "plan.txt") != "theirs" || textOf(t, d, made.Results[0].Copy.Path) != "mine" {
+			t.Errorf("%+v", made)
+		}
+		equalAll(t, a.here, s)
+	})
+}
+
+// A round among many that are read at once is damaged or gone.
+func TestSharedCatchesUpPastDamage(t *testing.T) {
+	for _, gone := range []bool{false, true} {
+		t.Run(fmt.Sprint("gone ", gone), func(t *testing.T) {
+			bubble(t, func(t *testing.T, dirs [2]string) {
+				a := goAway(t, dirs)
+				a.saves(t, 60, 300)
+				a.here.sh.saving.Lock()
+				err := a.here.snapshot(bg)
+				a.here.sh.saving.Unlock()
+				check(t, err)
+				a.saves(t, 60, 300)
+				if gone {
+					for n := range 45 {
+						check(t, a.way.Objects.Delete(bg, fmt.Sprintf("log/%019d", n+1)))
+					}
+					check(t, a.way.Objects.Put(bg, fmt.Sprintf("floor/%019d", 45), []byte("x")))
+				} else {
+					check(t, a.way.Objects.Put(bg, fmt.Sprintf("log/%019d", 45), noise(3000)))
+				}
+				s, _ := a.back(t)
+				equalAll(t, a.here, s)
+			})
+		})
+	}
+}

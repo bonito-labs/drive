@@ -270,6 +270,25 @@ func (l *Log) list(ctx context.Context, prefix, after string, fn func(name strin
 	})
 }
 
+// Sizes returns the sizes of at most most objects in log/ after a round. It is
+// only a hint. A round in parts looks small, and Read may refuse one that is here.
+func Sizes(ctx context.Context, objects remote.Objects, after int64, most int) (map[int64]int64, error) {
+	sizes := map[int64]int64{}
+	err := objects.List(ctx, logDir, logName(after), func(o remote.Object) error {
+		if seq, ok := numberIn(o.Name, logDir); ok {
+			sizes[seq] = o.Size
+		}
+		if len(sizes) == most {
+			return errStop
+		}
+		return nil
+	})
+	if errors.Is(err, errStop) {
+		err = nil
+	}
+	return sizes, err
+}
+
 // each runs fn for 0 to n-1, a few at a time, and stops at the first error.
 func each(ctx context.Context, n int, fn func(ctx context.Context, i int) error) error {
 	ctx, cancel := context.WithCancelCause(ctx)
