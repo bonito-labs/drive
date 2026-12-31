@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/bonito-labs/drive/internal/api"
@@ -87,6 +88,10 @@ The exit status is 1 when nothing matches.
 			printer := &grepPrinter{w: out, encoder: jsonLines(out), json: c.json, list: *list, count: *count,
 				context: opt.Context > 0, clean: !*raw && isOutTerminal(c.env.Stdout)}
 			found, skipped := 0, 0
+			// The server counts by the text of a group, not by file, if the pattern has one.
+			totals := (*list || *count) && *limit == 0 && !hasGroup(opt)
+			// Lines name the first files sooner, as a page of counts takes in many files.
+			opt.Count = totals && !*list
 			for {
 				if only == "" && *limit > 0 {
 					opt.Limit = min(*limit-found, api.MaxPage)
@@ -108,6 +113,15 @@ The exit status is 1 when nothing matches.
 						return err
 					}
 				}
+				for _, n := range page.Counts {
+					if only != "" && n.Of != only {
+						continue
+					}
+					found += n.Lines
+					if err := printer.total(n); err != nil {
+						return err
+					}
+				}
 				if err := out.Flush(); err != nil {
 					return err
 				}
@@ -120,6 +134,7 @@ The exit status is 1 when nothing matches.
 				if opt.Context == 0 {
 					opt.Limit = api.MaxPage
 				}
+				opt.Count = totals
 			}
 			if err := printer.end(); err != nil {
 				return err
@@ -136,6 +151,14 @@ The exit status is 1 when nothing matches.
 			return nil
 		}
 	})
+}
+
+func hasGroup(opt api.GrepOptions) bool {
+	if opt.Literal {
+		return false
+	}
+	re, err := regexp.Compile(opt.Pattern)
+	return err != nil || re.NumSubexp() > 0
 }
 
 type grepLine struct {
@@ -209,6 +232,13 @@ func (g *grepPrinter) add(m api.Match) error {
 		g.held = append(g.held, grepLine{n: m.Line + 1 + i, text: text})
 	}
 	return nil
+}
+
+// total adds the lines of a file that the server counted.
+func (g *grepPrinter) total(n api.Count) error {
+	err := g.add(api.Match{Path: n.Of})
+	g.matches += n.Lines - 1
+	return err
 }
 
 // end writes what is left of the current file.
