@@ -42,7 +42,7 @@ const (
 	minRoom    = 4 << 20
 	maxRoom    = 128 << 20
 	minShare   = 512 << 10 // a smaller file counts as this much
-	minUploads = 2         // whatever their size
+	minUploads = 3         // whatever their size
 )
 
 func (f *FS) isAppendLog(n *node) bool {
