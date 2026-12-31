@@ -1,8 +1,10 @@
 package store
 
 import (
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bonito-labs/drive/internal/api"
 	"github.com/bonito-labs/drive/internal/apitest"
@@ -163,19 +165,47 @@ func TestTheUploadLimitTellsNothingOfOtherFolders(t *testing.T) {
 
 // What an earlier version set aside can name a revision that was still to come.
 func TestWaitingDeleteFromTheFuture(t *testing.T) {
-	s, a, d := owned(t, t.TempDir(), nil)
-	defer s.Close()
-	many(t, d, "team", 30)
-	_, bot := agent(t, a, d, "", 0)
-	info, err := d.Info(bg)
-	must(t, err)
-	_, id := putAside(t, bot, api.Op{Kind: api.OpDelete, Path: "team", Base: info.Seq})
-	must(t, s.write(bg, func(tx *txn) error {
-		return tx.exec(`UPDATE held SET request = CAST(json_remove(json_set(CAST(request AS TEXT), '$.ops[0].base', 4611686018427387904), '$.seen') AS BLOB)`)
-	}))
-	must(t, commitOps(d, put("team/new", &api.Content{Size: 1, Inline: []byte("n")})))
-	settle(t, d, id, api.HoldResult{Applied: 1, Files: 30, Kept: 1})
-	if _, err := d.Stat(bg, "team/new"); err != nil {
-		t.Fatal(err)
+	partial := api.HoldResult{Applied: 1, Files: 30, Kept: 1}
+	for _, tc := range []struct {
+		name          string
+		legacy        bool
+		before, after time.Duration
+		want          api.HoldResult
+	}{
+		{"legacy same tick", true, time.Second, 0, partial},
+		{"legacy later", true, time.Second, time.Nanosecond, partial},
+		{"legacy all tied", true, 0, 0, api.HoldResult{Stale: 1, Kept: 31}},
+		{"recorded sequence all tied", false, 0, 0, partial},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &clock{at: time.Unix(1_700_000_000, 0)}
+			s, a, d := owned(t, t.TempDir(), c.now)
+			defer s.Close()
+			many(t, d, "team", 30)
+			_, bot := agent(t, a, d, "", 0)
+			info, err := d.Info(bg)
+			must(t, err)
+			c.add(tc.before)
+			_, id := putAside(t, bot, api.Op{Kind: api.OpDelete, Path: "team", Base: info.Seq})
+			if tc.legacy {
+				must(t, s.write(bg, func(tx *txn) error {
+					return tx.exec(`UPDATE held SET request = CAST(json_remove(json_set(CAST(request AS TEXT), '$.ops[0].base', 4611686018427387904), '$.seen') AS BLOB) WHERE hold = ?`, id)
+				}))
+			}
+			c.add(tc.after)
+			save(t, d, "team/new", 0, text("n"))
+
+			shown, err := d.Held(bg, id)
+			must(t, err)
+			if shown.Would == nil || *shown.Would != tc.want || slices.Contains(shown.Goes, "team/new") {
+				t.Fatalf("preview %+v, files %v, want %+v", shown.Would, shown.Goes, tc.want)
+			}
+			got, err := d.SettleHold(bg, id, true, shown.Mark)
+			must(t, err)
+			if got != *shown.Would {
+				t.Fatalf("applied %+v, previewed %+v", got, *shown.Would)
+			}
+			reads(t, d, entry(t, d, "team/new").ID, 0, []byte("n"))
+		})
 	}
 }
