@@ -141,7 +141,7 @@ func (m Moment) goal(ctx context.Context, d api.Drive, review *planReview) (goal
 	}
 	g := goal{seq: info.Seq, prefix: info.Prefix, review: review}
 	if m.AsOf != 0 {
-		return m.whole(ctx, d, g)
+		return m.whole(ctx, d, g, info.Prefix != "" || info.Draft != "")
 	}
 	now, err := d.Stat(ctx, m.Path)
 	switch {
@@ -418,21 +418,125 @@ func (o occupants) at(p string) (*api.Entry, error) {
 	return nil, nil
 }
 
+// then lists what was at the path and in it, without all that was beside it.
+func (m Moment) then(ctx context.Context, d api.Drive) ([]api.Entry, error) {
+	list := api.ListOptions{Folder: m.Path, AsOf: m.AsOf, Recursive: true}
+	if m.Path == "" {
+		return all(ctx, d, list)
+	}
+	var top, inside []api.Entry
+	var gone error // it was a file, or was not there
+	if err := each(ctx, 2, func(ctx context.Context, i int) (err error) {
+		if i == 0 {
+			if inside, err = all(ctx, d, list); isGone(err) {
+				gone, err = err, nil
+			}
+			return err
+		}
+		folder, _ := names.Split(m.Path)
+		for list := (api.ListOptions{Folder: folder, AsOf: m.AsOf}); ; {
+			page, err := d.List(ctx, list)
+			if err != nil {
+				return err
+			}
+			for _, e := range page.Entries {
+				if e.Path == m.Path {
+					top = []api.Entry{e}
+					return nil
+				}
+			}
+			if list.Cursor = page.Cursor; list.Cursor == "" {
+				return nil
+			}
+		}
+	}); err != nil {
+		return nil, err
+	}
+	if len(top) > 0 && top[0].Kind == api.Folder && gone != nil {
+		return nil, gone
+	}
+	return append(top, inside...), nil
+}
+
+// sight is what a listing or the change feed tells about an entry.
+type sight struct {
+	now  api.Entry
+	held content // before it was deleted
+}
+
+// few entries are asked about one by one, all in one round.
+var few = 8
+
+// sights finds how entries of an earlier listing are now, for as many as it can
+// without reading much more than the history of each one would take.
+func sights(ctx context.Context, d api.Drive, m Moment, seq int64, was []api.Entry, limited bool) (map[string]sight, error) {
+	seen := map[string]sight{}
+	most := 2 * len(was)
+	// With limited access the history can say that an entry had left its folder
+	// for a while, which neither a listing nor the feed does.
+	if limited || len(was) <= few {
+		return seen, nil
+	}
+	if seq-m.AsOf <= int64(most) {
+		for _, e := range was {
+			seen[e.ID] = sight{e, stateOf(e).content}
+		}
+		for after, read := m.AsOf, 0; ; {
+			page, err := d.Changes(ctx, after, 0)
+			if err != nil {
+				return nil, err
+			}
+			for _, c := range page.Changes {
+				if s, ok := seen[c.Entry.ID]; ok {
+					if s.now = c.Entry; !c.Entry.Deleted {
+						s.held = stateOf(c.Entry).content
+					}
+					seen[c.Entry.ID] = s
+				}
+			}
+			if !page.More {
+				return seen, nil
+			}
+			if read += len(page.Changes); read >= most || page.Next <= after {
+				break
+			}
+			after = page.Next
+		}
+		clear(seen)
+	}
+	for list, read := (api.ListOptions{Folder: m.Path, Recursive: true}), 0; read < most; {
+		list.Limit = min(api.MaxPage, most-read)
+		page, err := d.List(ctx, list)
+		if isGone(err) {
+			break
+		} else if err != nil {
+			return nil, err
+		}
+		for _, e := range page.Entries {
+			seen[e.ID] = sight{now: e}
+		}
+		read += len(page.Entries)
+		if list.Cursor = page.Cursor; list.Cursor == "" {
+			break
+		}
+	}
+	return seen, nil
+}
+
 // whole aims for a file, a folder or the whole drive as it was after a seq.
-func (m Moment) whole(ctx context.Context, d api.Drive, g goal) (goal, error) {
+func (m Moment) whole(ctx context.Context, d api.Drive, g goal, limited bool) (goal, error) {
 	if m.AsOf == g.seq && m.To == "" {
 		return g, nil
 	} else if m.AsOf > g.seq {
 		return g, api.Errorf(api.CodeNotFound, "There is no commit %d yet. The last one is %d.", m.AsOf, g.seq)
 	}
 	folder, _ := names.Split(m.Path)
-	was, err := all(ctx, d, api.ListOptions{Folder: folder, AsOf: m.AsOf, Recursive: true})
+	was, err := m.then(ctx, d)
 	if isGone(err) {
 		return g, api.Errorf(api.CodeNotFound, "There was no %s then.", m.Path)
 	} else if err != nil {
 		return g, err
 	}
-	was = slices.DeleteFunc(was, func(e api.Entry) bool { return !names.Within(e.Path, m.Path) })
 	if len(was) == 0 && m.Path != "" {
 		return g, api.Errorf(api.CodeNotFound, "There was no %s then.", m.Path)
 	}
@@ -475,18 +579,31 @@ func (m Moment) whole(ctx context.Context, d api.Drive, g goal) (goal, error) {
 		}
 		return g, api.Errorf(api.CodeNotFound, "The folder %s is deleted. Restore that first, or choose another place.", folder)
 	}
+	seen, err := sights(ctx, d, m, g.seq, was, limited)
+	if err != nil {
+		return g, err
+	}
 	targets := make([]*target, len(was))
 	err = each(ctx, len(was), func(ctx context.Context, i int) error {
 		e := was[i]
-		page, err := visibleHistory(ctx, d, api.HistoryOptions{ID: e.ID, Limit: 1})
-		if err != nil {
-			return err
+		is, ok := seen[e.ID]
+		if !ok || e.Path == m.Path {
+			page, err := visibleHistory(ctx, d, api.HistoryOptions{ID: e.ID, Limit: 1})
+			if err != nil {
+				return err
+			}
+			if len(page.Changes) == 0 {
+				return nil
+			}
+			is = sight{now: page.Changes[0].Entry}
 		}
-		if len(page.Changes) == 0 || page.Changes[0].Entry.Rev == e.Rev && page.Changes[0].Entry.Parent == e.Parent {
+		if is.now.Rev == e.Rev && is.now.Parent == e.Parent {
 			return nil
 		}
-		t := &target{id: e.ID, kind: e.Kind, path: page.Changes[0].Entry.Path, rev: page.Changes[0].Entry.Rev, now: stateOf(page.Changes[0].Entry), want: stateOf(e)}
-		if !t.now.exists {
+		t := &target{id: e.ID, kind: e.Kind, path: is.now.Path, rev: is.now.Rev, now: stateOf(is.now), want: stateOf(e)}
+		if !t.now.exists && is.held.rev != 0 {
+			t.now.content = is.held
+		} else if !t.now.exists {
 			changes, err := changesOf(ctx, d, e.ID, 0)
 			if err != nil {
 				return err
@@ -522,19 +639,28 @@ func (m Moment) whole(ctx context.Context, d api.Drive, g goal) (goal, error) {
 		if err != nil {
 			return g, err
 		}
-		var elsewhere map[string]bool // what was anywhere then
-		for _, e := range is {
-			if known[e.ID] {
-				continue
-			}
+		is = slices.DeleteFunc(is, func(e api.Entry) bool {
+			had := known[e.ID]
 			known[e.ID] = true
-			// All that is new goes, so nothing in it can hold it back.
-			t := &target{id: e.ID, kind: e.Kind, path: e.Path, rev: e.Rev, now: stateOf(e), born: math.MaxInt64}
-			page, err := visibleHistory(ctx, d, api.HistoryOptions{ID: e.ID, Before: m.AsOf + 1, Limit: 1})
-			if err != nil {
+			return had
+		})
+		before := make([]*api.Entry, len(is)) // how it was then, if it was anywhere
+		if m.Path != "" {
+			if err := each(ctx, len(is), func(ctx context.Context, i int) error {
+				page, err := visibleHistory(ctx, d, api.HistoryOptions{ID: is[i].ID, Before: m.AsOf + 1, Limit: 1})
+				if err == nil && len(page.Changes) > 0 {
+					before[i] = &page.Changes[0].Entry
+				}
+				return err
+			}); err != nil {
 				return g, err
 			}
-			if len(page.Changes) > 0 && m.Path != "" {
+		}
+		var elsewhere map[string]bool // what was anywhere then
+		for i, e := range is {
+			// All that is new goes, so nothing in it can hold it back.
+			t := &target{id: e.ID, kind: e.Kind, path: e.Path, rev: e.Rev, now: stateOf(e), born: math.MaxInt64}
+			if before[i] != nil {
 				// It came from elsewhere and goes back there, unless it was in the trash.
 				if elsewhere == nil {
 					elsewhere = map[string]bool{}
@@ -547,7 +673,7 @@ func (m Moment) whole(ctx context.Context, d api.Drive, g goal) (goal, error) {
 					}
 				}
 				if elsewhere[e.ID] {
-					t.want = stateOf(page.Changes[0].Entry)
+					t.want = stateOf(*before[i])
 				}
 			}
 			if !t.want.same(t.now) {
@@ -591,17 +717,20 @@ func (m Moment) held(ctx context.Context, d api.Drive, g goal) ([]api.Entry, err
 		if err != nil && !isGone(err) {
 			return nil, err
 		}
-		for _, e := range had {
-			if list.AsOf != 0 {
-				page, err := visibleHistory(ctx, d, api.HistoryOptions{ID: e.ID, Limit: 1})
-				if err != nil {
-					return nil, err
-				}
-				if len(page.Changes) == 0 || page.Changes[0].Entry.Rev != e.Rev {
-					continue // it was taken out since
-				}
+		out := make([]bool, len(had)) // taken out since
+		if list.AsOf != 0 {
+			if err := each(ctx, len(had), func(ctx context.Context, i int) error {
+				page, err := visibleHistory(ctx, d, api.HistoryOptions{ID: had[i].ID, Limit: 1})
+				out[i] = len(page.Changes) == 0 || page.Changes[0].Entry.Rev != had[i].Rev
+				return err
+			}); err != nil {
+				return nil, err
 			}
-			is = append(is, e)
+		}
+		for i, e := range had {
+			if !out[i] {
+				is = append(is, e)
+			}
 		}
 	}
 	return is, nil
