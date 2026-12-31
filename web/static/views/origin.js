@@ -50,7 +50,7 @@ export function touches(changes, inputs) {
  * @param {number|undefined} rev unset while the content has not arrived
  * @returns {any} the origin, or null when there is nothing to say
  */
-export function useOrigin(store, id, rev) {
+export function useOrigin(store, { id, path }, rev) {
   const [state, setState] = useState({});
   const [turn, setTurn] = useState(0);
   const missed = useRef(null);
@@ -63,7 +63,7 @@ export function useOrigin(store, id, rev) {
   };
 
   // The dialog lives outside the viewer. Keep it on the same lookup and close it with this version.
-  useLayoutEffect(() => () => dialog.current?.close(), [store, id, rev]);
+  useLayoutEffect(() => () => dialog.current?.close(), [store, id, path, rev]);
   useLayoutEffect(() => {
     if (!rev) return;
     const controller = new AbortController();
@@ -105,7 +105,7 @@ export function useOrigin(store, id, rev) {
   });
   if (state.key === key && state.error) return { inputs: [], error: state.error, refresh };
   if (!data?.incomplete && !data?.inputs.length) return null;
-  return { ...data, show: () => showOrigin(store, data, dialog, refresh) };
+  return { ...data, show: () => showOrigin(store, data, dialog, refresh, { path, rev }) };
 }
 
 export function StaleNotice({ origin }) {
@@ -125,7 +125,7 @@ export function MadeFrom({ origin }) {
     <bdi>${text}</bdi></button>`;
 }
 
-function showOrigin(store, origin, dialog, refresh) {
+function showOrigin(store, origin, dialog, refresh, report) {
   const title = changedInputs(origin).length ? "What changed" : "What this was made from";
   return openDialog(({ close }) => {
     const [{ data, error, loading }, update] = useState({});
@@ -137,36 +137,79 @@ function showOrigin(store, origin, dialog, refresh) {
     return html`<h2>${title}</h2>
       ${error ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${refresh}>Try again<//>`}>${cause(error)}<//>`
         : !data ? html`<${Loading} label="Checking sources" />`
-        : html`<${Inputs} origin=${data} store=${store} onLeave=${close} refresh=${refresh} loading=${loading} />`}
+        : html`<${Inputs} origin=${data} report=${report} store=${store} onLeave=${close} refresh=${refresh} loading=${loading} />`}
       <div class="actions"><${Button} autofocus onClick=${() => close()}>Close<//></div>`;
   }, { label: title, wide: true });
 }
 
-function Inputs({ origin, refresh, ...props }) {
+function Inputs({ origin, report, refresh, loading, ...props }) {
   const now = useNow();
   const [chosen, setChosen] = useState();
+  const [compared, setCompared] = useState([]);
   if (origin.incomplete) return html`<p>${staleText(origin)}</p>`;
   if (!origin.inputs.length) return html`<p>No sources are available for this version.</p>`;
   const changed = changedInputs(origin);
   const rest = origin.inputs.length - changed.length;
   // One report can name a thousand inputs. Only load a pair on demand in long lists.
-  const many = changed.filter((input) => input.state === "changed").length > 2;
+  const available = changed.filter(knownInput);
+  const many = available.length > 2;
+  const shown = many ? available.filter((input) => input.id === chosen) : available;
+  const ready = !loading && shown.length > 0 && shown.every((input) => compared.includes(input));
   const choose = (id) => {
     setChosen(id);
     if (id) refresh();
   };
   return html`<ul class="inputs">${(changed.length ? changed : origin.inputs).map((input) => html`
     <${Input} key=${input.id} input=${input} ...${props} now=${now} refresh=${refresh}
-      expanded=${!many || chosen === input.id} choose=${many && choose} />`)}</ul>
-    ${changed.length > 0 && rest > 0 && html`<p class="muted">${plural(rest, "other file")} did not change.</p>`}`;
+      loading=${loading} setCompared=${setCompared} expanded=${!many || chosen === input.id} choose=${many && choose} />`)}</ul>
+    ${changed.length > 0 && rest > 0 && html`<p class="muted">${plural(rest, "other file")} did not change.</p>`}
+    ${ready && html`<${RefreshRequest} report=${report} inputs=${shown}
+      others=${available.length - shown.length} unavailable=${changed.length - available.length} />`}`;
 }
 
-function Input({ input, store, now, onLeave, refresh, loading, expanded, choose }) {
-  const { state, id, path, rev, now: current } = input;
-  const known = path && id && current?.id === id && current.path === path && !current.deleted && current.kind === "file"
+function knownInput({ state, id, path, rev, now: current }) {
+  return path && id && current?.id === id && current.path === path && !current.deleted && current.kind === "file"
     && Number.isSafeInteger(rev) && rev > 0 && Number.isSafeInteger(current.rev)
     && (state === "current" ? current.rev >= rev : state === "changed" && current.rev > rev);
-  if (!known) {
+}
+
+function RefreshRequest({ report, inputs, others, unavailable }) {
+  const field = useRef();
+  const [status, setStatus] = useState("");
+  const quote = (path) => visibleName(JSON.stringify(String(path)));
+  const lines = [`Recheck ${quote(report.path)} (revision ${report.rev}).`];
+  for (const { path, was, rev, now } of inputs) {
+    const source = was ? `${quote(was)} moved to ${quote(path)} and` : quote(path);
+    lines.push(`${source} changed from revision ${rev} to ${now.rev}.`);
+  }
+  if (others) lines.push(`${plural(others, "other source")} also changed.`);
+  if (unavailable) lines.push(`${plural(unavailable, "source")} ${unavailable === 1 ? "is" : "are"} unavailable.`);
+  const text = lines.join("\n");
+  const copying = status === "Copying…";
+  const copy = async () => {
+    if (copying) return;
+    setStatus("Copying…");
+    try {
+      await navigator.clipboard.writeText(text);
+      if (field.current) setStatus("Copied");
+    } catch {
+      // A late rejection must not copy an old request or select a new one.
+      if (!field.current) return;
+      field.current.focus();
+      field.current.select();
+      setStatus("Copy the selected request manually.");
+    }
+  };
+  return html`<div class="field">
+    <div class="input-head"><h3>Refresh request</h3><span class="muted" role="status">${status}</span>
+      <${Button} aria-disabled=${copying} onClick=${copy}>Copy request<//></div>
+    <textarea ref=${field} aria-label="Refresh request" readonly rows=${lines.length + 1} value=${text} />
+  </div>`;
+}
+
+function Input({ input, store, now, onLeave, refresh, loading, expanded, choose, setCompared }) {
+  const { state, id, path, rev, now: current } = input;
+  if (!knownInput(input)) {
     return html`<li><h3>${path ? html`<${Name}>${path}<//>` : "A file you cannot see"}</h3>
       <p class="muted">${state === "gone" && path ? "deleted" : "This source is unavailable."}</p></li>`;
   }
@@ -190,7 +233,7 @@ function Input({ input, store, now, onLeave, refresh, loading, expanded, choose 
         ${expanded ? "Hide comparison" : "Compare versions"}<//>`}
     </div>
     ${state === "changed" && expanded && (loading ? html`<${Loading} label="Checking source" />`
-      : html`<${InputDiff} key=${`${rev}/${current.rev}`} input=${input} store=${store} refresh=${refresh} />`)}
+      : html`<${InputDiff} key=${`${rev}/${current.rev}`} input=${input} store=${store} refresh=${refresh} setCompared=${setCompared} />`)}
   </li>`;
 }
 
@@ -212,7 +255,7 @@ async function readSource(store, entry, signal) {
   return { text: decodeText(bytes, { cut }), cut };
 }
 
-function InputDiff({ input, store, refresh }) {
+function InputDiff({ input, store, refresh, setCompared }) {
   const { id, rev, path, now: current } = input;
   const [view, setView] = useState("diff");
   const { data, error } = useLoad(async (signal) => {
@@ -225,6 +268,12 @@ function InputDiff({ input, store, refresh }) {
     const cut = recorded.cut || latest.cut;
     return { entry, recorded, latest, rows: a === b ? [] : diffLines(a, b), notes: diffNotes(a, b, cut), cut };
   }, [id, rev, current.rev]);
+  // Only include revision pairs that finished loading for this exact inputs response.
+  useLayoutEffect(() => {
+    if (!data) return;
+    setCompared((list) => [...list, input]);
+    return () => setCompared((list) => list.filter((one) => one !== input));
+  }, [input, data]);
   if (error) return html`<${Notice} tone="error" action=${html`<${Button} onClick=${refresh}>Try again<//>`}>
     Could not compare these versions. ${error.message}<//>`;
   if (!data) return html`<${Loading} label="Comparing" />`;
