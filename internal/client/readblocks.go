@@ -25,7 +25,7 @@ func (d *remote) ReadBlocks(ctx context.Context, hashes []string) ([][]byte, err
 	if err != nil {
 		return nil, err
 	}
-	req.repeatable = true
+	req.repeatable, req.download = true, true
 	var out [][]byte
 	err = d.c.call(ctx, req, func(resp *http.Response) (bool, error) {
 		if !hasType(resp, "application/octet-stream") {

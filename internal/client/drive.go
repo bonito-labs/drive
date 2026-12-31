@@ -71,11 +71,13 @@ func (d *remote) List(ctx context.Context, opt api.ListOptions) (api.EntryPage, 
 }
 
 func (d *remote) Manifest(ctx context.Context, id string, rev int64) (api.Manifest, error) {
-	return fetch[api.Manifest](ctx, d.c, get(d.path+"/manifest", values("id", id, "rev", rev)))
+	req := get(d.path+"/manifest", values("id", id, "rev", rev))
+	req.download = true
+	return fetch[api.Manifest](ctx, d.c, req)
 }
 
 func (d *remote) ReadBlock(ctx context.Context, hash string, offset, length int64) (io.ReadCloser, error) {
-	body, err := d.openBlock(ctx, hash, offset, length)
+	body, err := d.openBlock(ctx, hash, offset, length, time.Time{})
 	if err != nil {
 		return nil, err
 	}
@@ -86,10 +88,12 @@ func (d *remote) ReadBlock(ctx context.Context, hash string, offset, length int6
 	return b, nil
 }
 
-func (d *remote) openBlock(ctx context.Context, hash string, offset, length int64) (io.ReadCloser, error) {
+func (d *remote) openBlock(ctx context.Context, hash string, offset, length int64, until time.Time) (io.ReadCloser, error) {
 	q := url.Values{"offset": {strconv.FormatInt(offset, 10)}, "length": {strconv.FormatInt(length, 10)}}
+	req := get(d.path+"/blocks/"+seg(hash), q)
+	req.download, req.until = true, until
 	var body io.ReadCloser
-	err := d.c.call(ctx, get(d.path+"/blocks/"+seg(hash), q), func(resp *http.Response) (bool, error) {
+	err := d.c.call(ctx, req, func(resp *http.Response) (bool, error) {
 		if !hasType(resp, "application/octet-stream") {
 			return false, d.c.foreign(resp.StatusCode)
 		}
@@ -116,6 +120,7 @@ type block struct {
 }
 
 func (b *block) Read(p []byte) (int, error) {
+	var until time.Time
 	for {
 		n, err := b.ReadCloser.Read(p)
 		if b.sum != nil {
@@ -138,7 +143,10 @@ func (b *block) Read(p []byte) (int, error) {
 		case b.got == b.length || b.sum != nil && b.whole():
 			return n, io.EOF // Only the end of the reply was lost.
 		}
-		if err := b.resume(err); err != nil {
+		if until.IsZero() && errors.Is(err, errStalled) {
+			until = afterStall()
+		}
+		if err := b.resume(err, until); err != nil {
 			return n, err
 		}
 		if n > 0 {
@@ -149,18 +157,24 @@ func (b *block) Read(p []byte) (int, error) {
 
 func (b *block) whole() bool { return hex.EncodeToString(b.sum.Sum(nil)) == b.hash }
 
-// resume replaces a reply that broke off with one that starts at the next byte.
-func (b *block) resume(cause error) error {
+// resume replaces a reply that broke off or went silent with one that starts at
+// the next byte. After silence it keeps asking until then.
+func (b *block) resume(cause error, until time.Time) error {
 	c, tries := b.d.c, maxStuck
 	if c.patience < 0 {
 		tries = 1 // The caller retries, but one drop should not cost it what is here.
 	}
-	if b.stuck == tries {
+	stalled := errors.Is(cause, errStalled)
+	if stalled && time.Now().After(until) || !stalled && b.stuck == tries {
 		return c.unreachable(cause, false)
 	}
 	b.ReadCloser.Close()
 	pause := firstPause << b.stuck
-	b.stuck++
+	if stalled {
+		pause = firstPause
+	} else {
+		b.stuck++
+	}
 	select {
 	case <-time.After(pause/2 + rand.N(pause/2)):
 	case <-b.ctx.Done():
@@ -170,7 +184,7 @@ func (b *block) resume(cause error) error {
 	if length >= 0 {
 		length -= b.got
 	}
-	body, err := b.d.openBlock(b.ctx, b.hash, b.offset+b.got, length)
+	body, err := b.d.openBlock(b.ctx, b.hash, b.offset+b.got, length, until)
 	if err != nil {
 		return err
 	}

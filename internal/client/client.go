@@ -27,7 +27,7 @@ import (
 type Config struct {
 	URL, Token, Session string
 	HTTP                *http.Client
-	Patience            time.Duration // how long to retry when the server is unreachable; 0 means 10 s, negative means no retry except for the rest of a block
+	Patience            time.Duration // how long to retry when the server is unreachable; 0 means 10 s, negative means no retry except for the rest of a block or after silence in a download
 	Fingerprint         string        // the only key the server may have, instead of one an authority vouches for
 	// Moved is called once the server that the old one moved to has answered,
 	// so that its address can be saved.
@@ -80,7 +80,7 @@ func dial(cfg Config) *conn {
 	if err != nil && c.broken == nil {
 		c.broken = err
 	}
-	at.http = client
+	at.http.Store(client)
 	c.to.Store(at)
 	return c
 }
@@ -92,7 +92,7 @@ func httpClient(custom *http.Client, fingerprint string) (*http.Client, error) {
 		c = *custom
 	} else {
 		t := http.DefaultTransport.(*http.Transport).Clone()
-		t.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+		t.DialContext = dialWire
 		t.MaxIdleConnsPerHost = 32
 		c.Transport = t
 	}
@@ -118,7 +118,9 @@ type request struct {
 	query        url.Values
 	body         []byte
 	contentType  string
-	repeatable   bool // safe to send again after it may have arrived
+	repeatable   bool      // safe to send again after it may have arrived
+	download     bool      // stalledFor holds for the reply
+	until        time.Time // keep asking at least until then, whatever the patience
 }
 
 func get(path string, query url.Values) request {
@@ -171,7 +173,7 @@ func (b *lentBody) Close() error {
 	return nil
 }
 
-func (c *conn) attempt(ctx context.Context, at *target, req request) (*http.Response, func(), error) {
+func (c *conn) attempt(ctx context.Context, at *target, req request, stalled bool) (*http.Response, func(), error) {
 	target := at.base + req.path
 	if len(req.query) > 0 {
 		target += "?" + req.query.Encode()
@@ -196,7 +198,15 @@ func (c *conn) attempt(ctx context.Context, at *target, req request) (*http.Resp
 	if c.session != "" {
 		r.Header.Set("Bonito-Session", c.session)
 	}
-	resp, err := patiently(at.http, r)
+	client := at.http.Load()
+	s := &listening{limit: silentFor}
+	if req.download {
+		s.whole, s.renew = true, func() { at.renew(client) }
+		if !stalled {
+			s.limit = min(stalledFor, silentFor)
+		}
+	}
+	resp, err := patiently(client, r, s)
 	return resp, release, err
 }
 
@@ -217,12 +227,13 @@ func (c *conn) call(ctx context.Context, req request, read func(*http.Response) 
 	writes := req.method != http.MethodGet && !strings.HasSuffix(req.path, "/grep") && !strings.HasSuffix(req.path, "/search") && !strings.HasSuffix(req.path, "/blocks/missing") &&
 		!strings.HasSuffix(req.path, "/blocks/read") &&
 		req.path != "/v1/join/preview" && req.path != "/v1/device/token"
-	followed, waiting := false, false
+	followed, waiting, stalled := false, false, false
 	for pause := firstPause; ; pause = min(2*pause, longestPause) {
 		var wait time.Duration
 		var again bool
 		at := c.to.Load()
-		resp, release, err := c.attempt(ctx, at, req)
+		resp, release, err := c.attempt(ctx, at, req, stalled)
+		cause := err
 		if errors.Is(err, ErrIdentity) {
 			release()
 			return ErrIdentity
@@ -240,6 +251,7 @@ func (c *conn) call(ctx context.Context, req request, read func(*http.Response) 
 				keep, err = read(resp)
 				var cut dropped
 				if errors.As(err, &cut) {
+					cause = cut.err
 					again, arrived = req.repeatable, true
 					err = c.unreachable(cut.err, writes)
 				}
@@ -289,8 +301,14 @@ func (c *conn) call(ctx context.Context, req request, read func(*http.Response) 
 				waiting, deadline = true, time.Now().Add(max(c.patience, movePatience))
 			}
 		}
+		if errors.Is(cause, errStalled) && !stalled {
+			stalled = true
+			if until := afterStall(); req.until.Before(until) {
+				req.until = until
+			}
+		}
 		wait = max(wait, pause/2+rand.N(pause/2))
-		if !again || c.patience < 0 || time.Now().Add(wait).After(deadline) {
+		if at := time.Now().Add(wait); !again || at.After(deadline) && at.After(req.until) {
 			return err
 		}
 		select {

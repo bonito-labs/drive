@@ -18,7 +18,7 @@ const movePatience = 150 * time.Second
 // target is where requests go now.
 type target struct {
 	base, host, fingerprint string
-	http                    *http.Client
+	http                    atomic.Pointer[http.Client]
 	secure                  bool // the server there showed that it is the one meant
 }
 
@@ -73,7 +73,9 @@ func (c *conn) follow(from *target, refusal *api.Error) error {
 	c.left[from.base] = true
 	c.pending = &api.Move{URL: base, Fingerprint: m.Fingerprint}
 	c.unsaved.Store(true)
-	c.to.Store(&target{base: base, host: u.Host, fingerprint: m.Fingerprint, http: client, secure: true})
+	to := &target{base: base, host: u.Host, fingerprint: m.Fingerprint, secure: true}
+	to.http.Store(client)
+	c.to.Store(to)
 	return nil
 }
 
