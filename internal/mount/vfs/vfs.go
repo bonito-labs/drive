@@ -67,6 +67,7 @@ type FS struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 	wake   chan struct{} // for the pusher
+	edits  chan struct{} // for the pusher, when only the nodes in recent changed
 	prod   chan struct{} // for the follower
 
 	// Held while a commit is on its way and its answer or a page of changes is
@@ -86,6 +87,8 @@ type FS struct {
 	seq      int64 // changes applied
 	acked    int64 // last commit of ours
 	dirty    map[fsys.Ino]*node
+	recent   map[fsys.Ino]*node // changed since the pusher looked
+	look     time.Time          // until then nothing else can go, zero if a change to one can free another
 	room     room
 	heads    map[fsys.Ino]*node // files named HEAD, see repository
 	shadows  map[fsys.Ino]*node // entries whose place is taken by something not sent yet
@@ -173,9 +176,9 @@ func Open(ctx context.Context, opt Options) (*FS, error) {
 	}
 	f := &FS{
 		drive: opt.Drive, opt: opt, lock: lock, files: newFiles(filepath.Join(opt.Dir, "data")),
-		wake: make(chan struct{}, 1), prod: make(chan struct{}, 1), changed: make(chan struct{}),
+		wake: make(chan struct{}, 1), edits: make(chan struct{}, 1), prod: make(chan struct{}, 1), changed: make(chan struct{}),
 		failed: map[string]failure{}, nodes: map[fsys.Ino]*node{}, byID: map[string]*node{}, alias: map[fsys.Ino]fsys.Ino{}, owner: map[fsys.Ino]*node{},
-		dirty: map[fsys.Ino]*node{}, shadows: map[fsys.Ino]*node{}, heads: map[fsys.Ino]*node{}, late: map[fsys.Ino]*node{}, orphans: map[fsys.Ino]*node{}, dead: map[fsys.Ino]*node{}, hollow: map[fsys.Ino]*node{},
+		dirty: map[fsys.Ino]*node{}, recent: map[fsys.Ino]*node{}, shadows: map[fsys.Ino]*node{}, heads: map[fsys.Ino]*node{}, late: map[fsys.Ino]*node{}, orphans: map[fsys.Ino]*node{}, dead: map[fsys.Ino]*node{}, hollow: map[fsys.Ino]*node{},
 		vacated: map[place]vacancy{}, left: map[place]departure{}, manifests: map[string][]string{},
 	}
 	host, _ := os.Hostname()
@@ -457,6 +460,7 @@ func (f *FS) save(n *node) {
 func (f *FS) forget(n *node) {
 	delete(f.nodes, n.Ino)
 	delete(f.dirty, n.Ino)
+	delete(f.recent, n.Ino)
 	delete(f.shadows, n.Ino)
 	delete(f.late, n.Ino)
 	delete(f.orphans, n.Ino)
@@ -642,7 +646,13 @@ func (f *FS) markChange(n *node, now time.Time, keepHold bool) {
 		n.problem, n.failures, n.sentFile, n.Edit, n.Move = "", 0, sentFile{}, nil, nil
 	}
 	f.save(n)
-	nudge(f.wake)
+	f.changedHere(n)
+}
+
+// changedHere makes the pusher find out when n may go. The caller holds f.mu.
+func (f *FS) changedHere(n *node) {
+	f.recent[n.Ino] = n
+	nudge(f.edits)
 }
 
 // localName says whether a name stays on this machine: the ones the drive
