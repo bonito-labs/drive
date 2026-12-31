@@ -155,7 +155,7 @@ func patiently(c *http.Client, r *http.Request, s *listening) (*http.Response, e
 	}
 	body := &endedBody{ReadCloser: resp.Body, end: cancel}
 	if s.whole {
-		s.limit = min(stalledFor, silentFor)
+		s.limit = stalledFor
 		body.s = s
 	}
 	resp.Body = body

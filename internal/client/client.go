@@ -203,7 +203,7 @@ func (c *conn) attempt(ctx context.Context, at *target, req request, stalled boo
 	if req.download {
 		s.whole, s.renew = true, func() { at.renew(client) }
 		if !stalled {
-			s.limit = min(stalledFor, silentFor)
+			s.limit = stalledFor
 		}
 	}
 	resp, err := patiently(client, r, s)
@@ -301,7 +301,7 @@ func (c *conn) call(ctx context.Context, req request, read func(*http.Response) 
 				waiting, deadline = true, time.Now().Add(max(c.patience, movePatience))
 			}
 		}
-		if errors.Is(cause, errStalled) && !stalled {
+		if req.download && !stalled && errors.Is(cause, errStalled) {
 			stalled = true
 			if until := afterStall(); req.until.Before(until) {
 				req.until = until

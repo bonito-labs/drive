@@ -210,6 +210,30 @@ func TestQuietRequestsAreLeftAlone(t *testing.T) {
 	}
 }
 
+// A search that takes longer than silentFor must not start a second one.
+func TestLongSearchIsNotAskedForAgain(t *testing.T) {
+	ctx := hurry(t, 50*time.Millisecond, 200*time.Millisecond)
+	var asks atomic.Int32
+	_, a := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/search") {
+			asks.Add(1)
+			time.Sleep(3 * silentFor)
+		}
+		io.WriteString(w, `{"id":"d"}`)
+	})
+	a.(*conn).patience = silentFor / 2 // as 10 s is less than a minute
+	d, err := a.Open(ctx, "d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = d.Search(ctx, api.SearchOptions{})
+	clear(t, err, api.CodeUnavailable, "Cannot reach")
+	if asks.Load() != 1 {
+		t.Fatalf("%d asks", asks.Load())
+	}
+}
+
 // freezer forwards connections, and can stop to forward those that are open
 // without closing them, as a router does that forgot them.
 type freezer struct {
