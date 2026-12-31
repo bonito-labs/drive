@@ -1357,8 +1357,8 @@ func (c *fileCall) exportFiles(ctx context.Context, d api.Drive, info api.DriveI
 		}
 		send = append(send, it)
 	}
-	write := func(it exportItem) {
-		wrote, err := writeFile(ctx, d, root, folder, it, known[it.local], resume)
+	write := func(it exportItem, data []byte) {
+		wrote, err := writeFile(ctx, d, root, folder, it, data, known[it.local], resume)
 		switch {
 		case err == nil:
 			exported.Add(1)
@@ -1379,24 +1379,19 @@ func (c *fileCall) exportFiles(ctx context.Context, d api.Drive, info api.DriveI
 		if runtime.GOOS != "windows" || !strings.Contains(path.Base(it.local), "~") {
 			rest = append(rest, it)
 		} else if ctx.Err() == nil {
-			write(it)
+			write(it, nil)
 		}
 	}
-	work := make(chan exportItem)
+	work := make(chan exportWork)
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			for it := range work {
-				write(it)
+			for w := range work {
+				write(w.item, w.data)
 			}
 		})
 	}
-	for _, it := range rest {
-		if ctx.Err() != nil {
-			break
-		}
-		work <- it
-	}
+	sendExport(ctx, d, root, known, rest, work)
 	close(work)
 	wg.Wait()
 	status.stop()
@@ -1758,8 +1753,9 @@ func exportTarget(root *os.Root, folder string, it exportItem, ours []string) (f
 }
 
 // writeFile puts one file in place under a temporary name first. A file that is
-// there already is only replaced if an earlier export put it there.
-func writeFile(ctx context.Context, d api.Drive, root *os.Root, folder string, it exportItem, ours []string, resume bool) (bool, error) {
+// there already is only replaced if an earlier export put it there. data is the
+// checked content, or nil to ask for it.
+func writeFile(ctx context.Context, d api.Drive, root *os.Root, folder string, it exportItem, data []byte, ours []string, resume bool) (bool, error) {
 	e := it.entry
 	if resume && path.Dir(it.local) != "." {
 		// Keep a handle to the actual directory throughout the download.
@@ -1790,12 +1786,17 @@ func writeFile(ctx context.Context, d api.Drive, root *os.Root, folder string, i
 		}
 		return false, root.Chtimes(it.local, time.Time{}, e.ModTime)
 	}
-	r, err := api.OpenFile(ctx, d, e.ID, e.Rev)
-	if err != nil {
-		return false, err
-	}
-	if resume && (r.Entry.ID != e.ID || r.Entry.Rev != e.Rev || r.Entry.Size != e.Size || api.ContentID(e.Size, r.Blocks) != e.CID) {
-		return false, errors.New("The file no longer matches the requested commit.")
+	var from io.ReaderAt = bytes.NewReader(data)
+	size := e.Size
+	if data == nil {
+		r, err := api.OpenFile(ctx, d, e.ID, e.Rev)
+		if err != nil {
+			return false, err
+		}
+		if resume && (r.Entry.ID != e.ID || r.Entry.Rev != e.Rev || r.Entry.Size != e.Size || api.ContentID(e.Size, r.Blocks) != e.CID) {
+			return false, errors.New("The file no longer matches the requested commit.")
+		}
+		from, size = r, r.Entry.Size
 	}
 	tmp := path.Join(path.Dir(it.local), exportTemp+api.NewKey())
 	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
@@ -1818,9 +1819,9 @@ func writeFile(ctx context.Context, d api.Drive, root *os.Root, folder string, i
 			_ = root.Remove(tmp)
 		}
 	}()
-	buf := make([]byte, max(1, min(r.Entry.Size, api.BlockSize)))
+	buf := make([]byte, max(1, min(size, api.BlockSize)))
 	// Whole blocks are asked for, so that they are checked.
-	n, err := io.CopyBuffer(struct{ io.Writer }{f}, io.NewSectionReader(r, 0, r.Entry.Size), buf)
+	n, err := io.CopyBuffer(struct{ io.Writer }{f}, io.NewSectionReader(from, 0, size), buf)
 	if err == nil && n != e.Size {
 		err = io.ErrUnexpectedEOF
 	}
