@@ -245,6 +245,13 @@ func TestUploadsOfOtherSizesDoNotWait(t *testing.T) {
 		if edited := "edit" + large[4:]; line.started(edited) != 1 {
 			t.Error("an edit in a large file waits for another large file")
 		}
+		clip := content("clip", api.BlockSize)
+		r.do(r.save("clip.mov", clip+clip+content("end", 1<<20)))
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if line.started(clip) == 0 {
+			t.Error("one large file fills its lane")
+		}
 	})
 }
 
@@ -291,6 +298,8 @@ func TestChangesWhileUploadsWait(t *testing.T) {
 				t.Errorf("%s was uploaded as it was before it changed", name)
 			}
 		}
+		r.fs.mu.Lock()
+		defer r.fs.mu.Unlock()
 		for i := range r.fs.lanes {
 			if l := &r.fs.lanes[i]; l.busy != 0 || len(l.waiting) != 0 {
 				t.Errorf("lane %d still has %d bytes on their way and %d files waiting", i, l.busy, len(l.waiting))

@@ -385,7 +385,7 @@ func (f *FS) startUploads(l *lane, now time.Time) {
 // fit adapts the room to the line after a group of blocks. If the group took
 // little longer than its round trips alone, more uploads fit beside it. The
 // server cuts off a request that brings nothing for 10 s or less than 16 KB/s,
-// so none may get too small a part of a slow line.
+// so on a slow line there must be few.
 func (l *lane) fit(sent int64, trip, took time.Duration) {
 	rounds := (sent + putsAtOnce*api.BlockSize - 1) / (putsAtOnce * api.BlockSize)
 	limit := min(max(40*trip, time.Second), 8*time.Second) * time.Duration(rounds)
