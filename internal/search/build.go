@@ -127,10 +127,11 @@ func (x *Index) Add(ctx context.Context, src Source, files iter.Seq2[File, error
 			r.text, spare = spare[n-1], spare[:n-1]
 		}
 		ahead = append(ahead, r)
-		go func() {
-			defer close(r.done)
-			r.text, r.err = src.Read(ctx, f, r.text)
-		}()
+		if most == 1 {
+			r.read(ctx, src)
+		} else {
+			go r.read(ctx, src)
+		}
 	}
 	for len(ahead) > 0 {
 		if err := take(); err != nil {
@@ -147,6 +148,11 @@ type reading struct {
 	done chan struct{}
 	text []byte // before done is closed, a buffer to use
 	err  error
+}
+
+func (r *reading) read(ctx context.Context, src Source) {
+	defer close(r.done)
+	r.text, r.err = src.Read(ctx, r.file, r.text)
 }
 
 func contentID(data []byte) string {
