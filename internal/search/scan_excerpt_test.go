@@ -40,7 +40,7 @@ func TestLongGrepExcerpts(t *testing.T) {
 		excerpt, cut := api.CutLine(line, pos[0])
 		context, _ := api.CutLine(pad, 0)
 		want := []api.Match{{Line: 3, Text: excerpt, Cut: cut, Before: []string{context}, After: []string{context}}}
-		got, ok := p.scan(text, 2, 1, 1, newDFA(p.prog))
+		got, _, ok := p.scan(text, 2, 1, 1, newDFA(p.prog))
 		if !ok || !reflect.DeepEqual(got, want) || !utf8.ValidString(got[0].Text) {
 			t.Errorf("%q: wrong excerpt or context", tc.pattern)
 		}
