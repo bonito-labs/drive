@@ -818,7 +818,12 @@ func (p *planner) again() error {
 // lastSeen returns where an entry was, and when, before a folder above it was deleted.
 func (p *planner) lastSeen(id string) (string, int64, error) {
 	var seq int64
+	seen := map[string]bool{"": true}
 	for above := id; seq == 0; {
+		if seen[above] {
+			return "", 0, errPartGone
+		}
+		seen[above] = true
 		// Not where the ops so far leave it, but where it is now.
 		page, err := visibleHistory(p.ctx, p.d, api.HistoryOptions{ID: above, Limit: 1})
 		if err != nil {
@@ -834,8 +839,13 @@ func (p *planner) lastSeen(id string) (string, int64, error) {
 		}
 	}
 	var parts []string
-	for !p.root(id) {
-		page, err := visibleHistory(p.ctx, p.d, api.HistoryOptions{ID: id, Before: seq + 1, Limit: 1})
+	seen = map[string]bool{"": true}
+	for above := id; !p.root(above); {
+		if seen[above] {
+			return p.listedAt(id, seq)
+		}
+		seen[above] = true
+		page, err := visibleHistory(p.ctx, p.d, api.HistoryOptions{ID: above, Before: seq + 1, Limit: 1})
 		if err != nil {
 			return "", 0, err
 		}
@@ -843,10 +853,25 @@ func (p *planner) lastSeen(id string) (string, int64, error) {
 			return "", 0, errPartGone
 		}
 		parts = append(parts, page.Changes[0].Entry.Name)
-		id = page.Changes[0].Entry.Parent
+		above = page.Changes[0].Entry.Parent
 	}
 	slices.Reverse(parts)
 	return join(p.goal.prefix, strings.Join(parts, "/")), seq, nil
+}
+
+// listedAt is lastSeen for an entry that left what the token covers and came
+// back inside another folder. Its own history does not say where.
+func (p *planner) listedAt(id string, seq int64) (string, int64, error) {
+	had, err := all(p.ctx, p.d, api.ListOptions{Folder: p.goal.prefix, Recursive: true, AsOf: seq})
+	if err != nil && !isGone(err) {
+		return "", 0, err
+	}
+	for _, e := range had {
+		if e.ID == id {
+			return e.Path, seq, nil
+		}
+	}
+	return "", 0, errPartGone
 }
 
 var errPartGone = api.Errorf(api.CodeNotFound, "A part of the history that this needs is gone.")
