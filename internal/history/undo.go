@@ -67,6 +67,7 @@ func Undo(ctx context.Context, d api.Drive, s Selection, o Options) (Result, err
 	}
 	if !o.DryRun {
 		o.Preview = nil
+		d = &reread{Drive: d}
 	}
 	return carryOut(ctx, d, o, func(ctx context.Context) (goal, error) {
 		g, err := s.goal(ctx, d, review, o.Preview)

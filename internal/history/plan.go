@@ -90,6 +90,8 @@ func (c copied) id() string { return "copy of " + c.from.Entry.ID + " at " + c.p
 
 const attempts = 8
 
+var batchOps = api.MaxOps
+
 // carryOut works out a goal and commits it, again if the drive changes meanwhile.
 func carryOut(ctx context.Context, d api.Drive, o Options, find func(context.Context) (goal, error)) (result Result, err error) {
 	result = Result{Seqs: []int64{}, Commits: []int64{}, Done: []Step{}, Left: []Step{}}
@@ -146,7 +148,7 @@ func carryOut(ctx context.Context, d api.Drive, o Options, find func(context.Con
 		}
 		result.Left = append(p.left, clash...)
 		// A large change takes several commits. The rest is planned again after each.
-		some := min(len(p.ops), api.MaxOps)
+		some := min(len(p.ops), batchOps)
 		var made map[string]bool
 		if !o.DryRun && some > 0 {
 			shared, checkErr := p.sharedUndo(g.review, some)
