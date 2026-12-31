@@ -116,7 +116,7 @@ func (s *Server) routes(st *store.Store) http.Handler {
 	b := storeBackend{st, s.live}
 	v1 := serverBackend{b, s}
 	mux := http.NewServeMux()
-	mux.Handle("/v1/", s.quietThroughProxies(newHandler(v1, s.signInRoutes(v1), s.linkRoutes, steeringRoutes, s.liveRoutes)))
+	mux.Handle("/v1/", s.quietThroughProxies(s.plainOnThisComputer(newHandler(v1, s.signInRoutes(v1), s.linkRoutes, steeringRoutes, s.liveRoutes))))
 	mux.HandleFunc("/l/{secret}/{name...}", s.openLink)
 	if s.cfg.MCP != nil {
 		mux.Handle("/mcp", s.cfg.MCP(b.open))
