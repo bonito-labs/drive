@@ -88,21 +88,44 @@ func (a access) searchFolder(folder string) (string, string, error) {
 	return id, folder, nil
 }
 
+// ReadsAhead is more than one where large blocks come over a network.
+func (s source) ReadsAhead() int {
+	if _, ok := s.d.s.blobs.(*Disk); ok {
+		return 1
+	}
+	return 8
+}
+
+// Read asks for large blocks only after it let go of the reader of the store,
+// which others would wait for as long as a download takes.
 func (s source) Read(ctx context.Context, f search.File, buf []byte) ([]byte, error) {
 	buf = buf[:0]
-	err := s.d.s.read(ctx, func(q *conn) error {
-		blocks, err := q.blocksOf(f.CID)
-		if err != nil {
+	var blocks []string
+	var small [][]byte // by block; nil for a large one
+	if err := s.d.s.read(ctx, func(q *conn) error {
+		var err error
+		if blocks, err = q.blocksOf(f.CID); err != nil {
 			return err
 		}
-		for _, hash := range blocks {
-			data, err := s.d.s.block(ctx, q, hash)
-			if err != nil {
+		small = make([][]byte, len(blocks))
+		for i, hash := range blocks {
+			if _, err := q.get(smallBlock, []any{raw(hash)}, &small[i]); err != nil {
 				return err
 			}
-			buf = append(buf, data...)
 		}
 		return nil
-	})
-	return buf, err
+	}); err != nil {
+		return buf, err
+	}
+	for i, hash := range blocks {
+		data := small[i]
+		if data == nil {
+			var err error
+			if data, err = s.d.s.large(ctx, hash); err != nil {
+				return buf, s.d.s.fault(err)
+			}
+		}
+		buf = append(buf, data...)
+	}
+	return buf, nil
 }

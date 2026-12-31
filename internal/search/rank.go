@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/semaphore"
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/bonito-labs/drive/internal/api"
@@ -36,6 +37,9 @@ const (
 	saturation = 1.2
 	lengthPull = 0.75
 	pathWeight = 5
+
+	// maxLater is how many files a worker puts off reading, as there may be a million.
+	maxLater = 1 << 14
 )
 
 // found is a file that may be an answer, with its counts: how often each term
@@ -330,6 +334,9 @@ type ranking struct {
 	q        *sought
 	deadline time.Time
 	late     atomic.Bool // some file was not looked at
+	// room is for the bytes on their way from a slow source, and else nil. All of
+	// them arrive before the answer, which may take long on a narrow line.
+	room *semaphore.Weighted
 
 	mu  sync.Mutex
 	all *tally
@@ -467,6 +474,7 @@ type worker struct {
 	words  reader
 	counts []uint32
 	buf    []byte
+	later  []File // to be read once all files are dealt out
 	// what the index does not hold and had to be read
 	unknown      int
 	unknownBytes int64
@@ -482,15 +490,12 @@ func (w *worker) work(ctx context.Context, todo <-chan []File, done chan<- []Fil
 		}
 		done <- batch[:0]
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.all.merge(w.tally)
 }
 
-// weigh counts a file: from the index if it can, and by reading it if not.
+// weigh counts a file from the index if it can, and else leaves it for later.
 func (w *worker) weigh(ctx context.Context, f File) {
 	clear(w.counts)
-	text, path := w.counts[:w.q.width()], w.counts[w.q.width():]
+	text := w.counts[:w.q.width()]
 	var length uint32
 	var state byte
 	known, guess := false, false
@@ -504,26 +509,50 @@ func (w *worker) weigh(ctx context.Context, f File) {
 			w.unknownBytes += f.Size
 		}
 	}
-	if !known {
-		if time.Now().After(w.deadline) {
-			w.late.Store(true)
-			return
-		}
-		data, _, read, buf, err := w.text(ctx, f, w.buf)
-		w.buf = buf
-		if err != nil {
-			// Purged since the listing. It is no longer there to be found.
-			if api.CodeOf(err) != api.CodeNotFound {
-				w.fail(err)
-			}
-			return
-		}
-		if state = read; state&stateWords != 0 {
-			length = w.words.count(data, text)
-		}
+	if known {
+		w.count(f, length, state, guess)
+	} else if len(w.later) < maxLater {
+		w.later = append(w.later, f)
+	} else {
+		w.read(ctx, f)
 	}
+}
+
+// read counts a file by reading it.
+func (w *worker) read(ctx context.Context, f File) {
+	if w.room != nil {
+		n := min(f.Size, batchBytes)
+		if err := w.room.Acquire(ctx, n); err != nil {
+			w.fail(err)
+			return
+		}
+		defer w.room.Release(n)
+	}
+	if time.Now().After(w.deadline) {
+		w.late.Store(true)
+		return
+	}
+	data, _, state, buf, err := w.text(ctx, f, w.buf)
+	w.buf = buf
+	if err != nil {
+		// Purged since the listing. It is no longer there to be found.
+		if api.CodeOf(err) != api.CodeNotFound {
+			w.fail(err)
+		}
+		return
+	}
+	clear(w.counts)
+	length := uint32(0)
+	if state&stateWords != 0 {
+		length = w.words.count(data, w.counts[:w.q.width()])
+	}
+	w.count(f, length, state, false)
+}
+
+// count adds a file whose text is counted.
+func (w *worker) count(f File, length uint32, state byte, guess bool) {
 	w.words.buf = append(w.words.buf[:0], f.Path...)
-	w.words.count(w.words.buf, path)
+	w.words.count(w.words.buf, w.counts[w.q.width():])
 	w.tally.add(f, w.counts, length, state, guess)
 }
 
@@ -552,6 +581,9 @@ func (x *Index) Search(ctx context.Context, src Source, opt api.SearchOptions) (
 	limit = min(limit, api.MaxHits)
 
 	r := &ranking{x: x, src: src, q: q, deadline: time.Now().Add(searchBudget), all: newTally(q)}
+	if readsAhead(src) > 1 {
+		r.room = semaphore.NewWeighted(batchBytes)
+	}
 	if err := r.weighAll(ctx, opt.Folder, glob); err != nil {
 		return api.SearchPage{}, err
 	}
@@ -631,8 +663,27 @@ func (r *ranking) weighAll(ctx context.Context, folder string, glob *regexp.Rege
 	}
 	todo <- batch
 	stopped()
+	// The workers share what has to be read, as all of a small drive is one batch.
+	var later []File
+	for _, w := range workers {
+		later = append(later, w.later...)
+	}
+	var next atomic.Int64
+	for _, w := range workers[:min(len(workers), len(later))] {
+		wg.Go(func() {
+			for ctx.Err() == nil {
+				at := int(next.Add(1)) - 1
+				if at >= len(later) {
+					return
+				}
+				w.read(ctx, later[at])
+			}
+		})
+	}
+	wg.Wait()
 	unknown, bytes := 0, int64(0)
 	for _, w := range workers {
+		r.all.merge(w.tally)
 		unknown, bytes = unknown+w.unknown, bytes+w.unknownBytes
 	}
 	if r.x != nil && r.x.limits.worth(unknown, bytes) {

@@ -2,6 +2,7 @@ package search
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -44,19 +45,62 @@ func (x *Index) Add(ctx context.Context, src Source, files iter.Seq2[File, error
 		}
 		return err
 	}
-	var buf []byte
-	for f, err := range files {
-		if err == nil {
-			err = ctx.Err()
+	most := readsAhead(src)
+	var ahead []*reading // in the order of files
+	var held int64
+	var spare [][]byte
+	// take waits for the first read, adds it, and writes the segment once it is full.
+	take := func() error {
+		r := ahead[0]
+		<-r.done
+		ahead = ahead[1:]
+		f, text, err := r.file, r.text, r.err
+		// A wrong read would be believed for good, so the content is checked against its name.
+		if err == nil && (ctx.Err() != nil || int64(len(text)) != f.Size || contentID(text) != f.CID) {
+			err = fmt.Errorf("search: %s did not read as its content id says", f.Path)
 		}
-		if err != nil {
-			return added, errors.Join(err, flush())
+		if err == nil {
+			words, places, state := wordsIn(f.Path, text)
+			if state&stateWords != 0 && doctext.Format(f.Path) != "" {
+				x.keepText(key(r.cid[:]), words, places)
+			}
+			b.add(r.cid, text, words, state)
+			if cap(text) <= 1<<20 {
+				spare = append(spare, text[:0])
+			}
+		}
+		held -= f.Size
+		memory.Release(f.Size)
+		if err != nil && ctx.Err() == nil && api.CodeOf(err) != api.CodeNotFound {
+			x.fail(err)
+		}
+		if b.docs() >= x.limits.docs || b.text >= x.limits.text || len(b.pairs) >= x.limits.pairs || len(b.words) >= x.limits.pairs {
+			return flush()
+		}
+		return nil
+	}
+	defer func() {
+		stop()
+		for _, r := range ahead {
+			<-r.done
+			memory.Release(r.file.Size)
+		}
+	}()
+	var ended error
+	for f, err := range files {
+		if ended = cmp.Or(err, ctx.Err()); ended != nil {
+			break
 		}
 		cid, ok := parseCID(f.CID)
 		if !ok || f.Size > MaxFile {
 			continue
 		}
 		cid = keyFor(cid, f.Path)
+		for slices.ContainsFunc(ahead, func(r *reading) bool { return r.cid == cid }) {
+			if err := take(); err != nil {
+				return added, err
+			}
+		}
 		k := key(cid[:])
 		st := x.cur.Load()
 		if at, doc, ok := st.find(k); ok {
@@ -66,35 +110,43 @@ func (x *Index) Add(ctx context.Context, src Source, files iter.Seq2[File, error
 		if b.keys[k] {
 			continue
 		}
-		if err := memory.Acquire(ctx, f.Size); err != nil {
-			return added, errors.Join(err, flush())
-		}
-		text, err := src.Read(ctx, f, buf)
-		// A wrong read would be believed for good, so the content is checked against its name.
-		if err == nil && (ctx.Err() != nil || int64(len(text)) != f.Size || contentID(text) != f.CID) {
-			err = fmt.Errorf("search: %s did not read as its content id says", f.Path)
-		}
-		if err == nil {
-			words, places, state := wordsIn(f.Path, text)
-			if state&stateWords != 0 && doctext.Format(f.Path) != "" {
-				x.keepText(k, words, places)
-			}
-			b.add(cid, text, words, state)
-			if cap(text) <= 1<<20 {
-				buf = text[:0]
-			}
-		}
-		memory.Release(f.Size)
-		if err != nil && ctx.Err() == nil && api.CodeOf(err) != api.CodeNotFound {
-			x.fail(err)
-		}
-		if b.docs() >= x.limits.docs || b.text >= x.limits.text || len(b.pairs) >= x.limits.pairs || len(b.words) >= x.limits.pairs {
-			if err := flush(); err != nil {
+		// Waiting for memory while holding some could block two builds for good.
+		for len(ahead) > 0 && (len(ahead) >= most || held+f.Size > aheadBytes || !memory.TryAcquire(f.Size)) {
+			if err := take(); err != nil {
 				return added, err
 			}
 		}
+		if len(ahead) == 0 {
+			if ended = memory.Acquire(ctx, f.Size); ended != nil {
+				break
+			}
+		}
+		held += f.Size
+		r := &reading{file: f, cid: cid, done: make(chan struct{})}
+		if n := len(spare); n > 0 {
+			r.text, spare = spare[n-1], spare[:n-1]
+		}
+		ahead = append(ahead, r)
+		go func() {
+			defer close(r.done)
+			r.text, r.err = src.Read(ctx, f, r.text)
+		}()
 	}
-	return added, errors.Join(ctx.Err(), flush())
+	for len(ahead) > 0 {
+		if err := take(); err != nil {
+			return added, err
+		}
+	}
+	return added, errors.Join(cmp.Or(ended, ctx.Err()), flush())
+}
+
+// reading is a file on its way into the index.
+type reading struct {
+	file File
+	cid  [32]byte
+	done chan struct{}
+	text []byte // before done is closed, a buffer to use
+	err  error
 }
 
 func contentID(data []byte) string {
