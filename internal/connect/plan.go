@@ -28,6 +28,8 @@ type Plan struct {
 	Changes []Change
 	Notes   []string // what the person must still do
 
+	KeptSkillNote string // also in Notes, worth showing even on an unchanged connection
+
 	diff  []string
 	prune []string // folders we made, to delete if they are empty
 	token string

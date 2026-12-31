@@ -72,7 +72,8 @@ func (c Client) addSkill(p *Plan, rec *receipt, m Machine, name string, store re
 		return err
 	}
 	if st.existed && !unedited(st.data) {
-		p.Notes = append(p.Notes, fmt.Sprintf("%s was not written by Bonito or has been edited, so it was kept as it is.", path))
+		p.KeptSkillNote = fmt.Sprintf("%s was not written by Bonito or has been edited, so it was kept as it is.", path)
+		p.Notes = append(p.Notes, p.KeptSkillNote)
 		return nil
 	}
 	next := skillReceipt{Path: path}

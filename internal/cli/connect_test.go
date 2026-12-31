@@ -241,6 +241,35 @@ func TestConnectAndDisconnect(t *testing.T) {
 	}
 }
 
+func TestReconnectReportsKeptSkill(t *testing.T) {
+	d := newDesk(t)
+	d.ok("connect", "claude", "--yes")
+	token := d.access("claude").TokenID
+	const status = "Claude Code is already connected.\n"
+	if r := d.ok("connect", "claude", "--yes"); r.out != status || r.errOut != "" {
+		t.Fatalf("unedited skill: %+v", r)
+	}
+
+	home := d.vars["HOME"]
+	path := filepath.Join(home, ".claude", "skills", "bonito", "SKILL.md")
+	skill, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, path, string(skill)+"my note\n")
+	before := files(t, home)
+	r := d.ok("connect", "claude", "--yes")
+	if r.out != status || !strings.Contains(r.errOut, path) || !strings.Contains(r.errOut, "kept") || strings.Count(r.errOut, "\n") != 1 {
+		t.Errorf("edited skill: %+v", r)
+	}
+	if files(t, home) != before {
+		t.Error("reconnecting changed the skill or settings")
+	}
+	if agents := d.agents(); len(agents) != 1 || agents[0].ID != token {
+		t.Error("reconnecting changed the agent's token")
+	}
+}
+
 func TestConnectLimitsTheAgent(t *testing.T) {
 	d := newDesk(t)
 	d.ok("connect", "codex", "--yes")
