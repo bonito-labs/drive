@@ -3,17 +3,20 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"path"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/bonito-labs/drive/internal/api"
 )
 
-// Looking for the entries of a path first gives the same history as reading the
-// whole log, in a drive and in a draft, also to those who see only a folder.
+// Looking for the entries of a path, or of the caller's folder, first gives the same
+// history as reading the whole log, in a drive and in a draft, also to those who see
+// only a folder.
 func TestHistoryOfAPathIsTheSameByEntry(t *testing.T) {
 	t.Parallel()
 	asked, told := 0, 0
@@ -42,11 +45,18 @@ func TestHistoryOfAPathIsTheSameByEntry(t *testing.T) {
 					all.Commit(bg, api.CommitRequest{Key: api.NewKey(), Deletes: api.GuardMeant, Ops: ops})
 				}
 			}
+			// More than a page reads before it looks for the entries of a folder.
+			aside := make([]api.Op, readFirst)
+			for i := range aside {
+				aside[i] = put(fmt.Sprintf("aside/%d", i), text("x"))
+			}
+			_, err := all.Commit(bg, api.CommitRequest{Key: api.NewKey(), Ops: aside})
+			must(t, err)
 			readers = append(readers, folderDraft(t, rng, readers[fzFull], readers[fzScoped]))
 		}
 		paths := map[string]bool{"nothing/here": true}
 		if err := r.s.read(bg, func(q *conn) error {
-			return q.each(`SELECT path FROM changes UNION SELECT was FROM changes`, nil, func(rows *sql.Rows) (bool, error) {
+			return q.each(`SELECT path FROM changes WHERE path NOT LIKE 'aside/%' UNION SELECT was FROM changes`, nil, func(rows *sql.Rows) (bool, error) {
 				var p string
 				err := rows.Scan(&p)
 				for ; p != "" && p != "."; p = path.Dir(p) {
@@ -57,6 +67,7 @@ func TestHistoryOfAPathIsTheSameByEntry(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
+		asks := slices.AppendSeq(slices.Repeat([]string{""}, 10), maps.Keys(paths))
 		for who, d := range readers {
 			all := func(opt api.HistoryOptions, byEntry bool) string {
 				out := ""
@@ -77,7 +88,7 @@ func TestHistoryOfAPathIsTheSameByEntry(t *testing.T) {
 					}
 				}
 			}
-			for p := range paths {
+			for _, p := range asks {
 				opt := api.HistoryOptions{Path: p, Limit: rng.IntN(8)}
 				if rng.IntN(3) == 0 {
 					opt.Before = rng.Int64N(120)
@@ -110,6 +121,56 @@ func TestHistoryOfAPathBelowAFolderThatWasInside(t *testing.T) {
 	must(t, err)
 	if got, want := brief(page.Changes), []string{"move y/m/g from z/m/g"}; !slices.Equal(got, want) {
 		t.Errorf("told %q, want %q", got, want)
+	}
+}
+
+// Someone limited to a quiet folder gets its history in one page, however much
+// happened elsewhere since. A page of the log ends after maxScan changes.
+func TestHistoryOfAQuietFolderIsOnePage(t *testing.T) {
+	t.Parallel()
+	all, in := folderReader(t)
+	commitPaths(t, all, fzPut("p/g/a", "1", 0))
+	for i := range maxScan/api.MaxOps + 1 {
+		ops := make([]api.Op, api.MaxOps)
+		for j := range ops {
+			ops[j] = put(fmt.Sprintf("busy/%d/%d", i, j), text("x"))
+		}
+		_, err := all.Commit(bg, api.CommitRequest{Key: api.NewKey(), Ops: ops})
+		must(t, err)
+	}
+	page, err := in.History(bg, api.HistoryOptions{Limit: 20})
+	must(t, err)
+	if got, want := brief(page.Changes), []string{"put p/g/a (1)", "mkdir p/g"}; !slices.Equal(got, want) || page.More {
+		t.Errorf("told %q, more %v, want %q", got, page.More, want)
+	}
+}
+
+// All that someone limited to a folder learns of a commit that is too much to tell
+// is to list it again. That stays so for a commit elsewhere, long ago.
+func TestHistoryOfAQuietFolderTellsOfACommitThatIsTooMuch(t *testing.T) {
+	t.Parallel()
+	all, in := folderReader(t)
+	commit := func(n int, op func(i int) api.Op) []api.OpResult {
+		t.Helper()
+		ops := make([]api.Op, n)
+		for i := range ops {
+			ops[i] = op(i)
+		}
+		res, err := all.Commit(bg, api.CommitRequest{Key: api.NewKey(), Ops: ops})
+		must(t, err)
+		return res.Results
+	}
+	deep := "q" + strings.Repeat("/a", 1900)
+	commit(1, func(int) api.Op { return api.Op{Kind: api.OpMkdir, Path: deep} })
+	made := commit(api.MaxOps, func(i int) api.Op { return api.Op{Kind: api.OpMkdir, Path: fmt.Sprintf("%s/%d", deep, i)} })
+	commit(api.MaxOps, func(i int) api.Op {
+		return api.Op{Kind: api.OpMove, ID: made[i].Entry.ID, Base: made[i].Entry.Rev, To: fmt.Sprintf("%s/to %d", deep, i)}
+	})
+	commit(readFirst, func(i int) api.Op { return put(fmt.Sprintf("aside/%d", i), text("x")) })
+	page, err := in.History(bg, api.HistoryOptions{Limit: 20})
+	must(t, err)
+	if got, want := brief(page.Changes), []string{"restore p/g", "mkdir p/g"}; !slices.Equal(got, want) || page.More {
+		t.Errorf("told %q, more %v, want %q", got, page.More, want)
 	}
 }
 
