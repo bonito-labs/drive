@@ -338,6 +338,10 @@ type ChangePage struct {
 	// Early writer hints did not flag restores outside the path filter.
 	// Only this acknowledgement makes a missing Restored hint conclusive.
 	RestoreHints bool `json:"restore_hints,omitempty"`
+	// Writers replace Changes when asked for with ForWriters: user, name and
+	// label of who made the commits that this page covers, each once, in the
+	// order of their oldest commit there, newest first.
+	Writers []Actor `json:"writers,omitempty"`
 }
 
 // Snapshot is the state of the drive that one page was read from, in the terms
@@ -390,6 +394,12 @@ type HistoryOptions struct {
 	Before   int64      // continue below this seq
 	Until    *time.Time // made no later than this moment. Older servers ignore it.
 	Limit    int
+
+	// ForWriters asks for Writers, of commits made at Since or later, whatever
+	// Limit is. A server answers with Changes as if neither was set if it is
+	// older, if there is a filter or if the caller does not see the whole drive.
+	ForWriters bool
+	Since      *time.Time
 }
 
 // GrepOptions is a search through text files.

@@ -180,7 +180,7 @@ func (d *remote) Changes(ctx context.Context, after int64, limit int) (api.Chang
 }
 
 func (d *remote) History(ctx context.Context, opt api.HistoryOptions) (api.ChangePage, error) {
-	until := ""
+	until, since := "", ""
 	if opt.Until != nil {
 		// Converting a local date to UTC can take it outside the four-digit
 		// years of RFC 3339. No commit is earlier or later than those years.
@@ -191,9 +191,17 @@ func (d *remote) History(ctx context.Context, opt api.HistoryOptions) (api.Chang
 			until = t.Format(time.RFC3339Nano)
 		}
 	}
+	if opt.Since != nil {
+		t := opt.Since.UTC()
+		if t.Year() > 9999 {
+			since = "9999-12-31T23:59:59Z"
+		} else if t.Year() >= 0 {
+			since = t.Format(time.RFC3339Nano)
+		}
+	}
 	return fetch[api.ChangePage](ctx, d.c, get(d.path+"/history", values(
 		"path", opt.Path, "id", opt.ID, "user", opt.User, "session", opt.Session, "before", opt.Before, "until", until, "limit", opt.Limit,
-		"for_undo", opt.ForUndo, "for_stale", opt.ForStale)))
+		"for_undo", opt.ForUndo, "for_stale", opt.ForStale, "for_writers", opt.ForWriters, "since", since)))
 }
 
 func (d *remote) Grep(ctx context.Context, opt api.GrepOptions) (api.GrepPage, error) {

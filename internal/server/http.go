@@ -832,7 +832,7 @@ func getHistory(w http.ResponseWriter, r *http.Request, d api.Drive) error {
 	opt := api.HistoryOptions{
 		Path: q.Get("path"), ID: q.Get("id"), User: q.Get("user"), Session: q.Get("session"),
 		Before: q.number("before", 0), Limit: int(q.number("limit", 0)),
-		ForUndo: q.flag("for_undo"), ForStale: q.flag("for_stale"),
+		ForUndo: q.flag("for_undo"), ForStale: q.flag("for_stale"), ForWriters: q.flag("for_writers"),
 	}
 	if q.err != nil {
 		return q.err
@@ -843,6 +843,13 @@ func getHistory(w http.ResponseWriter, r *http.Request, d api.Drive) error {
 			return api.Errorf(api.CodeInvalid, "until must be a time such as 2026-03-01T12:00:00Z.")
 		}
 		opt.Until = &until
+	}
+	if q.Has("since") && opt.ForWriters {
+		since, err := time.Parse(time.RFC3339Nano, q.Get("since"))
+		if err != nil {
+			return api.Errorf(api.CodeInvalid, "since must be a time such as 2026-03-01T12:00:00Z.")
+		}
+		opt.Since = &since
 	}
 	page, err := d.History(r.Context(), opt)
 	return reply(w, page, err)
