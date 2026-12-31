@@ -38,6 +38,10 @@ func (s *farFiles) put(path string, data []byte) {
 
 func (s *farFiles) ReadsAhead() int { return s.ahead }
 
+func (s *farFiles) ReadLater(ctx context.Context, f File, buf []byte) ([]byte, error) {
+	return s.Read(ctx, f, buf)
+}
+
 func (s *farFiles) Files(context.Context, string, string) iter.Seq2[File, error] {
 	return func(yield func(File, error) bool) {
 		for _, f := range s.list {

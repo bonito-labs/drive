@@ -52,17 +52,20 @@ type Source interface {
 	Read(ctx context.Context, f File, buf []byte) ([]byte, error)
 }
 
-// slowSource is a Source whose reads mostly wait, as for a network.
+// slowSource is a Source whose reads may wait for a network.
 type slowSource interface {
-	// ReadsAhead returns how many files are best read at once.
+	// ReadsAhead returns how many files the index may read at once, or 0 if
+	// reads do not wait.
 	ReadsAhead() int
+	// ReadLater is Read for the index, for which nobody waits.
+	ReadLater(ctx context.Context, f File, buf []byte) ([]byte, error)
 }
 
 func readsAhead(src Source) int {
 	if s, ok := src.(slowSource); ok {
-		return max(1, s.ReadsAhead())
+		return s.ReadsAhead()
 	}
-	return 1
+	return 0
 }
 
 // aheadBytes is the most that is read ahead for the index, unless one file is

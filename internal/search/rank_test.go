@@ -523,6 +523,10 @@ type farSource struct{ search.Source }
 
 func (farSource) ReadsAhead() int { return 8 }
 
+func (s farSource) ReadLater(ctx context.Context, f search.File, buf []byte) ([]byte, error) {
+	return s.Read(ctx, f, buf)
+}
+
 // The answer without an index, with a cold one, a warm one, one that knows
 // some files, and one that was damaged, is the same.
 func TestSearchIsTheSameWithAndWithoutIndex(t *testing.T) {

@@ -89,16 +89,24 @@ func (a access) searchFolder(folder string) (string, string, error) {
 	return id, folder, nil
 }
 
-// ReadsAhead is more than one where large blocks come over a network.
+// ReadsAhead is 0 where blocks are on this computer. Blocks of shared data know
+// how to give way to others, so several files can be read at once there.
 func (s source) ReadsAhead() int {
-	if _, ok := s.d.s.blobs.(*Disk); ok {
-		return 1
+	if s.d.s.shared() != nil {
+		return 8
+	} else if _, ok := s.d.s.blobs.(*Disk); ok {
+		return 0
 	}
-	return 8
+	return 1
 }
 
 func (s source) Read(ctx context.Context, f search.File, buf []byte) ([]byte, error) {
 	return s.ReadBlocks(ctx, f, 0, math.MaxInt64, buf[:0])
+}
+
+// ReadLater is Read for the index, whose downloads give way to all others.
+func (s source) ReadLater(ctx context.Context, f search.File, buf []byte) ([]byte, error) {
+	return s.Read(context.WithValue(ctx, givesWay{}, true), f, buf)
 }
 
 // ReadBlocks appends the blocks of the file from first up to last to buf. It

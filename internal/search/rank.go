@@ -581,7 +581,7 @@ func (x *Index) Search(ctx context.Context, src Source, opt api.SearchOptions) (
 	limit = min(limit, api.MaxHits)
 
 	r := &ranking{x: x, src: src, q: q, deadline: time.Now().Add(searchBudget), all: newTally(q)}
-	if readsAhead(src) > 1 {
+	if readsAhead(src) > 0 {
 		r.room = semaphore.NewWeighted(batchBytes)
 	}
 	if err := r.weighAll(ctx, opt.Folder, glob); err != nil {

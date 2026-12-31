@@ -45,7 +45,10 @@ func (x *Index) Add(ctx context.Context, src Source, files iter.Seq2[File, error
 		}
 		return err
 	}
-	most := readsAhead(src)
+	most, read := max(1, readsAhead(src)), src.Read
+	if s, ok := src.(slowSource); ok {
+		read = s.ReadLater
+	}
 	var ahead []*reading // in the order of files
 	var held int64
 	var spare [][]byte
@@ -128,9 +131,9 @@ func (x *Index) Add(ctx context.Context, src Source, files iter.Seq2[File, error
 		}
 		ahead = append(ahead, r)
 		if most == 1 {
-			r.read(ctx, src)
+			r.read(ctx, read)
 		} else {
-			go r.read(ctx, src)
+			go r.read(ctx, read)
 		}
 	}
 	for len(ahead) > 0 {
@@ -150,9 +153,9 @@ type reading struct {
 	err  error
 }
 
-func (r *reading) read(ctx context.Context, src Source) {
+func (r *reading) read(ctx context.Context, read func(context.Context, File, []byte) ([]byte, error)) {
 	defer close(r.done)
-	r.text, r.err = src.Read(ctx, r.file, r.text)
+	r.text, r.err = read(ctx, r.file, r.text)
 }
 
 func contentID(data []byte) string {
