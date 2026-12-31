@@ -20,6 +20,8 @@ jobs:
           go-version: "1.26.x"
           cache: false
       - run: sh scripts/check.sh
+        env:
+          CHECK_TIMEOUT: 5m
       - run: bash scripts/release.sh "$GITHUB_REF_NAME" dist
         env:
           BONITO_REPOSITORY: ${{ github.repository }}
