@@ -29,6 +29,7 @@ type Index struct {
 	seq    atomic.Uint64
 	cur    atomic.Pointer[state]
 	tables tables
+	loaded chan struct{} // closed once cur has what the folder held
 
 	mu      sync.Mutex // guards what follows, the refs of segments and stores of cur
 	closed  bool
@@ -87,11 +88,12 @@ func (s *state) with(drop []*segment, add ...*segment) *state {
 }
 
 // Open opens the index in a folder, making the folder if needed. Damaged,
-// foreign and half-written index files are removed.
+// foreign and half-written index files are removed. Checking them all reads the
+// whole index, so that goes on after Open returns, and searches wait for it.
 func Open(dir string) (*Index, error) { return open(dir) }
 
 func open(dir string, options ...func(*Index)) (*Index, error) {
-	x := &Index{dir: dir, limits: standard, start: time.Now()}
+	x := &Index{dir: dir, limits: standard, start: time.Now(), loaded: make(chan struct{})}
 	for _, option := range options {
 		option(x)
 	}
@@ -110,6 +112,13 @@ func open(dir string, options ...func(*Index)) (*Index, error) {
 		return nil, err
 	}
 	x.ctx, x.stop = context.WithCancel(context.Background())
+	x.cur.Store(&state{})
+	x.wg.Go(func() { x.load(entries) })
+	return x, nil
+}
+
+func (x *Index) load(entries []os.DirEntry) {
+	defer close(x.loaded)
 	st := &state{}
 	// Newest first, so that what a merge left behind holds nothing new.
 	slices.Reverse(entries)
@@ -119,12 +128,19 @@ func open(dir string, options ...func(*Index)) (*Index, error) {
 			continue
 		}
 		x.seq.Store(max(x.seq.Load(), seq))
-		path := filepath.Join(dir, e.Name())
+		path := filepath.Join(x.dir, e.Name())
 		if half {
 			os.Remove(path)
 			continue
 		}
-		s, _, err := loadSegment(path)
+		s, _, err := loadSegmentUntil(x.ctx, path)
+		if x.ctx.Err() != nil {
+			// Closed before the check ended, which says nothing about the segment.
+			if err == nil {
+				s.file.Close()
+			}
+			break
+		}
 		if err != nil {
 			os.Remove(path)
 			continue
@@ -137,11 +153,26 @@ func open(dir string, options ...func(*Index)) (*Index, error) {
 		st = st.with(nil, s)
 	}
 	x.cur.Store(st)
+	if x.ctx.Err() != nil {
+		return
+	}
 	x.sweepText(entries)
 	x.mu.Lock()
 	x.startMerge()
 	x.mu.Unlock()
-	return x, nil
+}
+
+// ready waits until the index knows what its folder held.
+func (x *Index) ready(ctx context.Context) error {
+	if x == nil {
+		return nil
+	}
+	select {
+	case <-x.loaded:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // adds reports whether s holds anything that the state does not.
@@ -308,6 +339,7 @@ func (x *Index) Stats() Stats {
 	if x == nil {
 		return Stats{}
 	}
+	<-x.loaded
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	st := x.cur.Load()
@@ -370,6 +402,7 @@ func (x *Index) warm(src Source) {
 	var unknown []File
 	var size int64
 	listed := map[key]bool{}
+	<-x.loaded
 	st, now := x.cur.Load(), x.now()
 	for f, err := range src.Files(x.ctx, "", "") {
 		if err != nil {

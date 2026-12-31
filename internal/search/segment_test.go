@@ -97,6 +97,7 @@ func TestOpenKeepsToItsOwnFiles(t *testing.T) {
 		write(t, path, []byte("something else entirely, long enough to read"))
 	}
 	x := openSmall(t, dir, search.Limits{})
+	x.Wait()
 	x.Close()
 	if _, err := os.Stat(mine); err != nil {
 		t.Error("a file of someone else was removed")

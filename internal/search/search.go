@@ -108,6 +108,9 @@ func (x *Index) Grep(ctx context.Context, src Source, opt api.GrepOptions) (page
 	}
 	limit = min(limit, api.MaxPage)
 
+	if err := x.ready(ctx); err != nil {
+		return api.GrepPage{}, err
+	}
 	deadline := time.Now().Add(budget)
 	outer := ctx
 	ctx, stop := context.WithCancel(ctx)
