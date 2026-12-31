@@ -100,7 +100,7 @@ func New(cfg Config) (*Server, error) {
 		s.now = time.Now
 	}
 	s.net.data = cfg.Data
-	s.live = &live{now: s.now, drives: map[string]map[string]*Working{}}
+	s.live = &live{now: s.now, drives: map[string]map[string]*Working{}, drafts: map[string]string{}}
 	s.life, s.end = context.WithCancel(context.Background())
 	s.SetPlace(Place{URL: "http://127.0.0.1:7420"})
 	s.Handler = exact(http.HandlerFunc(s.dispatch))
