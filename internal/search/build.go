@@ -23,6 +23,9 @@ func (x *Index) Add(ctx context.Context, src Source, files iter.Seq2[File, error
 	if x == nil {
 		return 0, nil
 	}
+	if err := x.ready(ctx); err != nil {
+		return 0, err
+	}
 	x.mu.Lock()
 	if x.closed {
 		x.mu.Unlock()

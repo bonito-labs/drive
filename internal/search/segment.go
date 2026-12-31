@@ -102,12 +102,16 @@ func tableKey(table []byte, doc int) key { return key(table[doc*docSize:]) }
 // loadSegment opens a segment and checks all of it. It also returns the
 // document table.
 func loadSegment(path string) (*segment, []byte, error) {
+	return loadSegmentUntil(context.Background(), path)
+}
+
+func loadSegmentUntil(ctx context.Context, path string) (*segment, []byte, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, nil, err
 	}
 	s := &segment{path: path, file: file}
-	table, err := s.load()
+	table, err := s.load(ctx)
 	if err != nil {
 		file.Close()
 		return nil, nil, err
@@ -115,7 +119,20 @@ func loadSegment(path string) (*segment, []byte, error) {
 	return s, table, nil
 }
 
-func (s *segment) load() ([]byte, error) {
+// untilDone ends a long read when its context does.
+type untilDone struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r untilDone) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(p)
+}
+
+func (s *segment) load(ctx context.Context) ([]byte, error) {
 	info, err := s.file.Stat()
 	if err != nil {
 		return nil, err
@@ -148,7 +165,7 @@ func (s *segment) load() ([]byte, error) {
 	s.wordPostings, s.wordDict = int64(wordPostings), int64(wordDict)
 
 	sum := crc32.New(castagnoli)
-	in := bufio.NewReaderSize(io.TeeReader(io.NewSectionReader(s.file, 0, s.size-4), sum), 256<<10)
+	in := bufio.NewReaderSize(io.TeeReader(untilDone{ctx, io.NewSectionReader(s.file, 0, s.size-4)}, sum), 256<<10)
 	if _, err := in.Discard(headSize); err != nil {
 		return nil, err
 	}

@@ -411,7 +411,7 @@ func TestDocumentTextIsKept(t *testing.T) {
 	}
 	write(t, filepath.Join(dir, "text-00112233445566778899aabbccddeeff.gz"), []byte("orphan"))
 	x.Close()
-	openSmall(t, dir, search.Limits{})
+	openSmall(t, dir, search.Limits{}).Wait()
 	if len(kept()) != 0 {
 		t.Errorf("after opening: %v", kept())
 	}

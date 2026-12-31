@@ -1,6 +1,7 @@
 package search
 
 import (
+	"context"
 	"math/rand/v2"
 	"strings"
 	"time"
@@ -21,8 +22,9 @@ func OpenWith(dir string, l Limits) (*Index, error) {
 	})
 }
 
-// Wait returns when no warm run and no merge is going on.
+// Wait returns when the folder is loaded and no warm run and no merge is going on.
 func (x *Index) Wait() {
+	<-x.loaded
 	for {
 		x.mu.Lock()
 		busy := x.merging || x.warming
@@ -164,4 +166,13 @@ func SomePattern(r *rand.Rand, text string) string {
 		}
 	}
 	return b.String()
+}
+
+// LoadUntil checks one segment, unless ctx ends first.
+func LoadUntil(ctx context.Context, path string) error {
+	s, _, err := loadSegmentUntil(ctx, path)
+	if err == nil {
+		s.file.Close()
+	}
+	return err
 }
