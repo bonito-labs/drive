@@ -52,6 +52,26 @@ type Source interface {
 	Read(ctx context.Context, f File, buf []byte) ([]byte, error)
 }
 
+// slowSource is a Source whose reads may wait for a network.
+type slowSource interface {
+	// ReadsAhead returns how many files the index may read at once, or 0 if
+	// reads do not wait.
+	ReadsAhead() int
+	// ReadLater is Read for the index, for which nobody waits.
+	ReadLater(ctx context.Context, f File, buf []byte) ([]byte, error)
+}
+
+func readsAhead(src Source) int {
+	if s, ok := src.(slowSource); ok {
+		return s.ReadsAhead()
+	}
+	return 0
+}
+
+// aheadBytes is the most that is read ahead for the index, unless one file is
+// longer. It fills a line of 1 Gbit/s on which an answer takes 100 ms.
+const aheadBytes = 16 << 20
+
 // Grep searches without an index.
 func Grep(ctx context.Context, src Source, opt api.GrepOptions) (api.GrepPage, error) {
 	return (*Index)(nil).Grep(ctx, src, opt)

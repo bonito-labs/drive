@@ -518,6 +518,15 @@ func someContent(t testing.TB, r *rand.Rand) (ext, content string) {
 	return []string{"md", "go", "txt"}[r.IntN(3)], someWords(r, 40)
 }
 
+// farSource has several of its files read at once.
+type farSource struct{ search.Source }
+
+func (farSource) ReadsAhead() int { return 8 }
+
+func (s farSource) ReadLater(ctx context.Context, f search.File, buf []byte) ([]byte, error) {
+	return s.Read(ctx, f, buf)
+}
+
 // The answer without an index, with a cold one, a warm one, one that knows
 // some files, and one that was damaged, is the same.
 func TestSearchIsTheSameWithAndWithoutIndex(t *testing.T) {
@@ -525,7 +534,11 @@ func TestSearchIsTheSameWithAndWithoutIndex(t *testing.T) {
 	for seed := range uint64(either(3, 20)) {
 		r := rand.New(rand.NewPCG(seed, 99))
 		d := apitest.NewMem("test").Open(ada)
-		src := search.Over(d)
+		near := search.Over(d)
+		src := near
+		if seed%2 == 1 {
+			src = farSource{near}
+		}
 		dir := t.TempDir()
 		limits := search.Limits{Docs: 1 + r.IntN(8), Text: 200 + r.IntN(2000), Segments: 1 + r.IntN(4), WarmFiles: 1 + r.IntN(30), WarmBytes: 1 << 30}
 		x := openSmall(t, dir, limits)
@@ -556,7 +569,7 @@ func TestSearchIsTheSameWithAndWithoutIndex(t *testing.T) {
 					Query: someQuery(r), Limit: []int{0, 1, 3, 100}[r.IntN(4)],
 					Folder: []string{"", "", "d1", "d2"}[r.IntN(4)], Glob: []string{"", "", "*.md", "d1/**", "*.docx"}[r.IntN(5)],
 				}
-				want, err := (*search.Index)(nil).Search(t.Context(), src, opt)
+				want, err := (*search.Index)(nil).Search(t.Context(), near, opt)
 				got, err2 := x.Search(t.Context(), src, opt)
 				if api.CodeOf(err) != api.CodeOf(err2) {
 					t.Fatalf("%+v: %v and %v", opt, err, err2)

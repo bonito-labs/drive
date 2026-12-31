@@ -89,26 +89,58 @@ func (a access) searchFolder(folder string) (string, string, error) {
 	return id, folder, nil
 }
 
+// ReadsAhead is 0 where blocks are on this computer. Blocks of shared data know
+// how to give way to others, so several files can be read at once there.
+func (s source) ReadsAhead() int {
+	if s.d.s.shared() != nil {
+		return 8
+	} else if _, ok := s.d.s.blobs.(*Disk); ok {
+		return 0
+	}
+	return 1
+}
+
 func (s source) Read(ctx context.Context, f search.File, buf []byte) ([]byte, error) {
 	return s.ReadBlocks(ctx, f, 0, math.MaxInt64, buf[:0])
 }
 
-// ReadBlocks appends the blocks of the file from first up to last to buf.
+// ReadLater is Read for the index, whose downloads give way to all others.
+func (s source) ReadLater(ctx context.Context, f search.File, buf []byte) ([]byte, error) {
+	return s.Read(context.WithValue(ctx, givesWay{}, true), f, buf)
+}
+
+// ReadBlocks appends the blocks of the file from first up to last to buf. It
+// asks for large ones only after it let go of the reader of the store, which
+// others would wait for as long as a download takes.
 func (s source) ReadBlocks(ctx context.Context, f search.File, first, last int64, buf []byte) ([]byte, error) {
-	err := s.d.s.read(ctx, func(q *conn) error {
-		blocks, err := q.blocksOf(f.CID)
-		if err != nil {
+	var blocks []string
+	var small [][]byte // by block; nil for a large one
+	if err := s.d.s.read(ctx, func(q *conn) error {
+		var err error
+		if blocks, err = q.blocksOf(f.CID); err != nil {
 			return err
 		}
 		n := int64(len(blocks))
-		for _, hash := range blocks[min(first, n):min(last, n)] {
-			data, err := s.d.s.block(ctx, q, hash)
-			if err != nil {
+		blocks = blocks[min(first, n):min(last, n)]
+		small = make([][]byte, len(blocks))
+		for i, hash := range blocks {
+			if _, err := q.get(smallBlock, []any{raw(hash)}, &small[i]); err != nil {
 				return err
 			}
-			buf = append(buf, data...)
 		}
 		return nil
-	})
-	return buf, err
+	}); err != nil {
+		return buf, err
+	}
+	for i, hash := range blocks {
+		data := small[i]
+		if data == nil {
+			var err error
+			if data, err = s.d.s.large(ctx, hash); err != nil {
+				return buf, s.d.s.fault(err)
+			}
+		}
+		buf = append(buf, data...)
+	}
+	return buf, nil
 }

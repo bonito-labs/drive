@@ -61,6 +61,7 @@ type sharedBlocks struct {
 	mu      sync.Mutex
 	loading map[string]*loading
 	pinned  map[string]*pin
+	lane    lane
 }
 
 // pin is a block that a write brought here before its transaction.
@@ -73,10 +74,13 @@ type loading struct {
 	done chan struct{}
 	data []byte
 	err  error
+
+	later bool                    // nobody but the index waits for it
+	stop  context.CancelCauseFunc // ends its request, if one is under way
 }
 
 func newSharedBlocks(s *Store, objects remote.Objects, cache *blockCache) *sharedBlocks {
-	return &sharedBlocks{s: s, objects: objects, cache: cache, loading: map[string]*loading{}, pinned: map[string]*pin{}}
+	return &sharedBlocks{s: s, objects: objects, cache: cache, loading: map[string]*loading{}, pinned: map[string]*pin{}, lane: lane{changed: make(chan struct{})}}
 }
 
 // shared returns nil when the blocks are not in a shared bucket.
@@ -383,18 +387,25 @@ func (b *sharedBlocks) load(ctx context.Context, hash string) ([]byte, error) {
 		}
 		b.mu.Lock()
 		l := b.loading[hash]
+		later := ctx.Value(givesWay{}) != nil
 		if l == nil {
-			l = &loading{done: make(chan struct{})}
+			l = &loading{done: make(chan struct{}), later: later}
 			b.loading[hash] = l
+			b.enter(l)
 			b.mu.Unlock()
-			if l.data, l.err = b.fetch(ctx, hash); l.err == nil {
+			if l.data, l.err = b.fetch(ctx, hash, l); l.err == nil {
 				b.cache.put(hash, l.data)
 			}
 			b.mu.Lock()
 			delete(b.loading, hash)
+			b.leave(l)
 			b.mu.Unlock()
 			close(l.done)
 			return l.data, l.err
+		}
+		if l.later && !later {
+			l.later = false
+			b.enter(l)
 		}
 		b.mu.Unlock()
 		select {
@@ -409,13 +420,13 @@ func (b *sharedBlocks) load(ctx context.Context, hash string) ([]byte, error) {
 	}
 }
 
-func (b *sharedBlocks) fetch(ctx context.Context, hash string) ([]byte, error) {
+func (b *sharedBlocks) fetch(ctx context.Context, hash string, l *loading) ([]byte, error) {
 	for last := ""; ; {
 		name, err := b.name(ctx, hash)
 		if err != nil {
 			return nil, err
 		}
-		data, err := b.at(ctx, name, hash)
+		data, err := b.download(ctx, name, hash, l)
 		if !errors.Is(err, fs.ErrNotExist) || name == last {
 			return data, err
 		}
@@ -425,23 +436,48 @@ func (b *sharedBlocks) fetch(ctx context.Context, hash string) ([]byte, error) {
 
 // at reads an object and checks that it is this block.
 func (b *sharedBlocks) at(ctx context.Context, name, hash string) ([]byte, error) {
+	return b.download(ctx, name, hash, &loading{})
+}
+
+func (b *sharedBlocks) download(ctx context.Context, name, hash string, l *loading) ([]byte, error) {
 	if b.objects == nil {
 		return nil, noStorage()
 	}
 	for range 2 {
-		r, err := b.objects.Get(ctx, name, 0, -1)
-		if err != nil {
-			return nil, trouble(ctx, err)
-		}
-		data, err := io.ReadAll(io.LimitReader(r, api.BlockSize+1))
-		if err := errors.Join(err, r.Close()); err != nil {
-			return nil, trouble(ctx, err)
+		var data []byte
+		for {
+			request, err := b.allowed(ctx, l)
+			if err != nil {
+				return nil, err
+			}
+			had, began := len(data), time.Now()
+			data, err = b.rest(request, name, data)
+			b.ended(len(data)-had, time.Since(began), err == nil)
+			gaveWay := context.Cause(request) == errGaveWay
+			l.stop(nil)
+			if err == nil {
+				break
+			} else if !gaveWay {
+				return nil, trouble(ctx, err)
+			} else if api.HashBlock(data) == hash {
+				break
+			}
 		}
 		if api.HashBlock(data) == hash {
 			return data, nil
 		}
 	}
 	return nil, fmt.Errorf("block %s is damaged", hash)
+}
+
+// rest appends what follows data in an object, and returns what came with an error too.
+func (b *sharedBlocks) rest(ctx context.Context, name string, data []byte) ([]byte, error) {
+	r, err := b.objects.Get(ctx, name, int64(len(data)), -1)
+	if err != nil {
+		return data, err
+	}
+	more, err := io.ReadAll(io.LimitReader(r, int64(api.BlockSize+1-len(data))))
+	return append(data, more...), errors.Join(err, r.Close())
 }
 
 // objectsIn calls fn for some of the objects of blocks at a time.
