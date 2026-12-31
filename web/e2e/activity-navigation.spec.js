@@ -1,6 +1,6 @@
 import { Client, expect, test } from "./helpers.js";
 
-const filter = (page) => page.getByRole("searchbox", { name: "Filter by path" });
+const filter = (page) => page.getByRole("searchbox", { name: /^Filter by path/ });
 const who = (page) => page.getByRole("combobox", { name: "Show changes by" });
 const feed = (page) => page.getByRole("grid", { name: "Activity" });
 const clear = (page) => page.getByRole("button", { name: "Clear filters" });
@@ -61,15 +61,15 @@ test("returning from the sidebar and reloading preserve who and the file filter 
 test("the selected change and author survive reload, Back and Forward in a narrow window", async ({ page, client, signIn }) => {
   await project({ page, client, signIn }, 640);
   await feed(page).getByRole("row", { name: /Added cover\.txt/ }).click();
-  await expect(page.getByRole("heading", { name: "Proof reader" })).toBeVisible();
+  await expect(page.locator(".bar-about")).toContainText("Proof reader");
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Proof reader" })).toBeVisible();
+  await expect(page.locator(".bar-about")).toContainText("Proof reader");
   await page.locator(".activity-detail").getByRole("link", { name: "cover.txt" }).click();
   await expect(page.locator(".file-body .code")).toHaveText("marked");
   await page.goBack();
   await expect(who(page).locator("option:checked")).toHaveText("Proof reader (for you)");
   await expect(feed(page)).not.toContainText("budget.txt");
-  await expect(page.getByRole("heading", { name: "Proof reader" })).toBeVisible();
+  await expect(page.locator(".bar-about")).toContainText("Proof reader");
   await page.goForward();
   await expect(page.locator(".file-body .code")).toHaveText("marked");
 });
@@ -116,15 +116,35 @@ test("opening an earlier save leads to the matching deletion even when someone r
 test("a delayed click on an Activity file cannot pull the reader out of another view", async ({ page, client, signIn }) => {
   const drive = await project({ page, client, signIn }, 1152);
   const { id } = await drive.stat("Plan/cover.txt");
+  const budget = await drive.stat("Plan/budget.txt");
+  await drive.commit([{ kind: "delete", id: budget.id, base: budget.rev }]);
   const held = Promise.withResolvers();
   await page.route("**/stat?id=" + id, (route) => held.resolve(route), { times: 1 });
   await page.locator(".activity-detail").getByRole("link", { name: "cover.txt" }).click();
   const route = await held.promise;
   await page.getByRole("link", { name: "Trash", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "The trash is empty" })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "budget.txt" })).toBeVisible();
   await route.fulfill({ json: await drive.stat("Plan/cover.txt") });
   const query = page.getByRole("searchbox", { name: "Search the trash" });
   await query.fill("stay here");
   await expect(page.getByRole("heading", { name: "Nothing in the trash matches" })).toBeVisible();
   await expect(page).toHaveURL(drive.url("", "trash"));
+});
+
+test("the day of the changes in view stays above them", async ({ page, client, signIn }) => {
+  const { id } = await client.send("GET", "/v1/drives/Field%20notes");
+  await page.setViewportSize({ width: 1100, height: 400 });
+  await signIn();
+  await page.goto(`${client.url}/activity/${id}`);
+  const grid = page.getByRole("grid", { name: "Activity" });
+  await expect(grid.locator(".heading").first()).toBeVisible();
+  await grid.evaluate((el) => { el.scrollTop = el.querySelector(".section").offsetHeight - 60; });
+  const top = (await grid.boundingBox()).y;
+  await expect.poll(async () => Math.round((await grid.locator(".heading").first().boundingBox()).y - top)).toBe(-8);
+
+  await grid.getByRole("row", { selected: true }).focus();
+  await page.keyboard.press("End");
+  for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowUp");
+  const row = await page.locator(".row:focus").boundingBox();
+  expect(row.y).toBeGreaterThanOrEqual(top + 28);
 });

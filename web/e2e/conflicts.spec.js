@@ -39,6 +39,8 @@ test.describe("second versions", () => {
       await toast(page, said).getByRole("button", { name: "Undo" }).click();
       await expect(toast(page, "Undone.")).toBeVisible();
       await expect(pair(page)).toContainText("other");
+      const message = await toast(page, "Undone.").boundingBox();
+      expect(message.y + message.height).toBeLessThanOrEqual((await pair(page).getByRole("button", { name: choice }).boundingBox()).y);
       expect(await state()).toEqual({ "plan.md": "kept\n", [copy]: "other\n" });
     });
   }

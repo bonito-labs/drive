@@ -151,7 +151,7 @@ func (s *Store) SessionAccount(cookie, session string) (*Account, error) {
 	if err != nil {
 		return nil, err
 	}
-	if end := now.Add(sessionTime); end.Sub(time.Unix(0, expires)) >= sessionSlide {
+	if end := now.Add(sessionTime); end.Sub(time.Unix(0, expires)) >= s.slide() {
 		if err := s.write(bg, func(t *txn) error {
 			return t.exec(`UPDATE sessions SET expires = ? WHERE hash = ?`, end.UnixNano(), hash)
 		}); err != nil {
@@ -229,6 +229,7 @@ func (s *Store) StartDevice(ctx context.Context, label, address string) (api.Dev
 func (a *Account) pending(ctx context.Context, userCode string, fn func(t *txn, c caller, d api.DeviceRequest, code string) error) error {
 	found := false
 	err := a.change(ctx, func(t *txn, c caller) error {
+		found = false // it may run again
 		if err := c.person(); err != nil {
 			return err
 		}
@@ -309,6 +310,7 @@ func (s *Store) PollDevice(ctx context.Context, deviceCode string) (api.NewToken
 	var made api.NewToken
 	turnedAway := false
 	err := s.write(ctx, func(t *txn) error {
+		turnedAway = false
 		state, label, approver, err := find(t.conn)
 		if err != nil {
 			return err

@@ -189,7 +189,7 @@ export function FileView({ entry, version, full = false, find, onOpen }) {
   const details = html`<div class="file-info">
     <strong><${Name}>${entry.name}<//></strong>
     <p><${LastChange} actor=${last.entry.actor} time=${last.time} me=${store.me} now=${now} /> · ${size(last.entry.size)}</p>
-  </div>`;
+  </div><hr />`;
   const openFile = () => {
     store.seen.set(entry.path, entry);
     if (onOpen) onOpen();
@@ -264,7 +264,8 @@ function reveal(range) {
     if (pane.scrollHeight > pane.clientHeight || pane.scrollWidth > pane.clientWidth) {
       const hit = range.getBoundingClientRect();
       const view = pane.getBoundingClientRect();
-      if (hit.top < view.top || hit.bottom > view.top + pane.clientHeight) pane.scrollTop += hit.top - view.top + (hit.height - pane.clientHeight) / 2;
+      const head = pane.querySelector(":scope > table > thead")?.offsetHeight ?? 0;
+      if (hit.top < view.top + head || hit.bottom > view.top + pane.clientHeight) pane.scrollTop += hit.top - view.top + (hit.height - pane.clientHeight) / 2;
       if (hit.left < view.left || hit.right > view.left + pane.clientWidth) pane.scrollLeft += hit.left - view.left + (hit.width - pane.clientWidth) / 2;
     }
     if (pane.classList.contains("file-body")) break;
@@ -482,8 +483,8 @@ export function Diff({ rows, words = false, sides = false, cut = false }) {
     <span class="sign" aria-label=${signs[row.kind]?.[1]}>${signs[row.kind]?.[0] ?? " "}</span>
     <span class="src">${row.words ? row.words.map((word) => (word.changed ? html`<mark>${spelled(word.text)}</mark>` : spelled(word.text))) : spelled(row.text)}${"\n"}</span></div>`;
   return html`<div class=${`code diff ${words ? "words" : ""} ${sides ? "sides" : ""}`} tabindex="0">${shown.map((row) => row.kind !== "fold" ? line(row)
-    : html`<button type="button" class="fold" onClick=${() => setOpened(new Set(opened).add(row))}>${plural(row.count, "line")} the same</button>`)}
-    ${left > 0 && html`<button type="button" class="fold" onClick=${() => setLimit(limit + ROWS)}>Show more, ${plural(left, "line")} left</button>`}</div>`;
+    : html`<button type="button" class="fold" onClick=${() => setOpened(new Set(opened).add(row))}><${Icon} name="right" />${plural(row.count, "line")} the same</button>`)}
+    ${left > 0 && html`<button type="button" class="fold" onClick=${() => setLimit(limit + ROWS)}><${Icon} name="down" />Show more, ${plural(left, "line")} left</button>`}</div>`;
 }
 
 /** Two words that changed are marked as one, with the space between them. */

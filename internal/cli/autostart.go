@@ -57,7 +57,7 @@ type starter interface {
 
 // runTool runs launchctl, systemctl and loginctl. Tests replace it.
 var runTool = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, name, args...).CombinedOutput()
+	return withoutKeys(exec.CommandContext(ctx, name, args...)).CombinedOutput()
 }
 
 // The names of the job. Tests replace them.

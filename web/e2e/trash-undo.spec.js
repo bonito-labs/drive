@@ -60,7 +60,8 @@ test("undo only puts back the rest of a batch, even if one file was deleted agai
   expect(await drive.paths()).toEqual(["alpha.txt", "beta.txt"]);
 });
 
-test("putting a file back in Trash keeps its newer Undo and the other drive’s deletion", async ({ page, client, signIn }) => {
+test("putting a file back in Trash keeps its newer Undo and the other drive’s deletion", async ({ page, client, signIn, problems }) => {
+  problems.allow(/status of 404 .*\/files\/plan\.txt\?rev=1&id=/); // the preview may ask as the file is deleted
   const first = await client.drive({ "plan.txt": "one" });
   const other = await client.drive({ "plan.txt": "two" });
   const drives = await Promise.all([first, other].map((drive) => client.send("GET", drive.base)));

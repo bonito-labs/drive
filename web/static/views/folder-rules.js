@@ -1,7 +1,7 @@
 import { request } from "../lib/api.js";
 import { plural } from "../lib/format.js";
 import { html } from "../lib/html.js";
-import { Button, Loading, Name, Notice, useLoad } from "../lib/ui.js";
+import { Button, Loading, Name, Notice, cause, useLoad } from "../lib/ui.js";
 
 const WHO = { agent: "agents", sandbox: "sandboxes", device: "people" };
 const EFFECT = { allow: "Allowed", propose: "Draft for review", hold: "Needs approval", refuse: "Blocked" };
@@ -56,7 +56,7 @@ function Rules({ rules, always = [], write }) {
   return html`
     ${!write && html`<p>You have read-only access to this drive.</p>`}
     ${!builtInOnly && order}
-    ${rules.length > 0 && html`<ol aria-label="Rules in order">
+    <div class="settings-group">${rules.length > 0 && html`<ol aria-label="Rules in order">
       ${rules.map((rule) => html`<${Row} rule=${rule} instructions=${instructions} />`)}
     </ol>`}
     ${always.length > 0 && html`<details class="built-in">
@@ -67,7 +67,7 @@ function Rules({ rules, always = [], write }) {
       </ol>
       ${builtInOnly && help}
     </details>`}
-    ${!builtInOnly && help}`;
+    ${!builtInOnly && help}</div>`;
 }
 
 export function FolderRules({ info }) {
@@ -75,7 +75,7 @@ export function FolderRules({ info }) {
   const { data, error, reload } = useLoad((signal) => request("GET", `/v1/drives/${encodeURIComponent(info.id)}/rules`, { signal }), [info]);
   return html`<section class="folder-rules" aria-labelledby="folder-rules-title">
     <div class="roster-title"><h2 id="folder-rules-title">Folder rules <span class="muted">for <${Name}>${info.name}<//></span></h2></div>
-    ${error ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${error.message}<//>`
+    ${error ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${cause(error)}<//>`
       : data ? html`<${Rules} ...${data} write=${info.write} />` : html`<${Loading} label="Loading folder rules" />`}
   </section>`;
 }

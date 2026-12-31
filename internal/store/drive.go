@@ -67,7 +67,7 @@ func (d *Drive) Info(ctx context.Context) (api.DriveInfo, error) {
 }
 
 func (a access) info(s *Store, id string) api.DriveInfo {
-	return api.DriveInfo{ID: id, Name: a.name, Seq: a.seq, Epoch: s.epoch, Prefix: a.path, Write: a.write, Limits: api.Limits{MaxFileSize: maxFileSize}, Draft: a.of, Forked: a.forked}
+	return api.DriveInfo{ID: id, Name: a.name, Seq: a.seq, Epoch: s.epoch, Prefix: a.path, Write: a.write, Role: a.role, Limits: api.Limits{MaxFileSize: maxFileSize}, Draft: a.of, Forked: a.forked}
 }
 
 func (a access) snapshot(s *Store) *api.Snapshot {
@@ -75,6 +75,7 @@ func (a access) snapshot(s *Store) *api.Snapshot {
 }
 
 func (d *Drive) Stat(ctx context.Context, p string) (api.Entry, error) {
+	d.s.touch()
 	p, err := names.Clean(p)
 	if err != nil {
 		return api.Entry{}, err
@@ -95,6 +96,7 @@ func (d *Drive) Stat(ctx context.Context, p string) (api.Entry, error) {
 }
 
 func (d *Drive) StatID(ctx context.Context, id string) (api.Entry, error) {
+	d.s.touch()
 	var e api.Entry
 	err := d.view(ctx, func(a access) error {
 		p, alive, err := a.tree.path(id)
@@ -129,6 +131,7 @@ func pageLimit(limit int) int {
 }
 
 func (d *Drive) List(ctx context.Context, opt api.ListOptions) (api.EntryPage, error) {
+	d.s.touch()
 	var glob *regexp.Regexp
 	var err error
 	if opt.Folder != "" {
@@ -402,6 +405,7 @@ func (sc *scope) sawVersion(n node, died int64) (bool, error) {
 }
 
 func (d *Drive) Manifest(ctx context.Context, id string, rev int64) (api.Manifest, error) {
+	d.s.touch()
 	var m api.Manifest
 	err := d.view(ctx, func(a access) error {
 		n, err := a.revision(id, rev)
@@ -543,6 +547,7 @@ func badHash() error {
 }
 
 func (d *Drive) ReadBlock(ctx context.Context, hash string, offset, length int64) (io.ReadCloser, error) {
+	d.s.touch()
 	if !api.ValidHash(hash) {
 		return nil, badHash()
 	}

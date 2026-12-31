@@ -135,10 +135,12 @@ func memberRemove(ctx context.Context, env Env, args []string) error {
 	if !found {
 		return api.Errorf(api.CodeNotFound, "Nobody called %q is in %s. Run bonito member list.", rest[0], clean(d.Name))
 	}
+	me, _ := account.Me(ctx) // first, as it may be ourselves
 	if err := account.RemoveMember(ctx, d.ID, user.ID); err != nil {
 		return err
 	}
 	fmt.Fprintf(env.Stdout, "Removed %s from %s.\n", clean(user.Name), clean(d.Name))
+	sayLate(env, me.Server)
 	return nil
 }
 

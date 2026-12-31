@@ -31,7 +31,7 @@ func init() {
 
 // onData parses a command on the data folder itself, which works also while its
 // server runs. When s is nil the command returns err.
-func onData(env Env, fs *flag.FlagSet, args []string, usage string, want int) (s *store.Store, dir string, rest []string, err error) {
+func onData(ctx context.Context, env Env, fs *flag.FlagSet, args []string, usage string, want int) (s dataStore, dir string, rest []string, err error) {
 	data := fs.String("data", "", "the server's data `FOLDER` (default: the server of this computer)")
 	rest, ok, err := parse(env, fs, args, usage, want)
 	if !ok {
@@ -40,7 +40,7 @@ func onData(env Env, fs *flag.FlagSet, args []string, usage string, want int) (s
 	if dir, err = dataFolder(env, *data); err != nil {
 		return nil, "", nil, err
 	}
-	s, err = store.Attach(dir, store.Options{})
+	s, err = attach(ctx, dir)
 	return s, dir, rest, err
 }
 
@@ -48,7 +48,7 @@ func adminBackup(ctx context.Context, env Env, args []string) error {
 	fs := flags("admin backup")
 	check := fs.Bool("check", false, "read the files already in the folder too, and copy damaged ones again")
 	asJSON := fs.Bool("json", false, "print JSON")
-	s, _, rest, err := onData(env, fs, args, "admin backup FOLDER", 1)
+	s, _, rest, err := onData(ctx, env, fs, args, "admin backup FOLDER", 1)
 	if s == nil {
 		return err
 	}
@@ -186,7 +186,7 @@ func adminVerify(ctx context.Context, env Env, args []string) error {
 	fs := flags("admin verify")
 	quick := fs.Bool("quick", false, "do not read the content of every file")
 	asJSON := fs.Bool("json", false, "print JSON")
-	s, _, _, err := onData(env, fs, args, "admin verify", 0)
+	s, _, _, err := onData(ctx, env, fs, args, "admin verify", 0)
 	if s == nil {
 		return err
 	}
@@ -220,7 +220,7 @@ func report(env Env, checked store.Checked) error {
 func adminSignIn(ctx context.Context, env Env, args []string) error {
 	fs := flags("admin sign-in")
 	who := fs.String("as", "", "`PERSON` to sign in as (default: the admin)")
-	s, dir, _, err := onData(env, fs, args, "admin sign-in", 0)
+	s, dir, _, err := onData(ctx, env, fs, args, "admin sign-in", 0)
 	if s == nil {
 		return err
 	}
@@ -238,7 +238,7 @@ func adminSignIn(ctx context.Context, env Env, args []string) error {
 
 // signInAs makes a sign-in for the server that runs on the data folder and
 // saves it. who is the admin if empty.
-func signInAs(ctx context.Context, env Env, s *store.Store, dir, who string) (user api.User, name, url string, err error) {
+func signInAs(ctx context.Context, env Env, s dataStore, dir, who string) (user api.User, name, url string, err error) {
 	people, err := s.People(ctx)
 	if err != nil {
 		return user, "", "", err
@@ -281,7 +281,7 @@ func signInAs(ctx context.Context, env Env, s *store.Store, dir, who string) (us
 func adminDrives(ctx context.Context, env Env, args []string) error {
 	fs := flags("admin drives")
 	asJSON := fs.Bool("json", false, "print JSON")
-	s, _, _, err := onData(env, fs, args, "admin drives", 0)
+	s, _, _, err := onData(ctx, env, fs, args, "admin drives", 0)
 	if s == nil {
 		return err
 	}
@@ -312,7 +312,7 @@ func adminDrives(ctx context.Context, env Env, args []string) error {
 }
 
 // oneDrive finds a drive of the server by id, or by name when only one has it.
-func oneDrive(ctx context.Context, s *store.Store, name string, deleted bool) (store.DriveUse, error) {
+func oneDrive(ctx context.Context, s dataStore, name string, deleted bool) (store.DriveUse, error) {
 	drives, err := s.DriveUses(ctx)
 	if err != nil {
 		return store.DriveUse{}, err
@@ -337,7 +337,7 @@ func oneDrive(ctx context.Context, s *store.Store, name string, deleted bool) (s
 }
 
 func adminLimit(ctx context.Context, env Env, args []string) error {
-	s, _, rest, err := onData(env, flags("admin limit"), args, "admin limit DRIVE SIZE|none", 2)
+	s, _, rest, err := onData(ctx, env, flags("admin limit"), args, "admin limit DRIVE SIZE|none", 2)
 	if s == nil {
 		return err
 	}
@@ -364,7 +364,7 @@ func adminLimit(ctx context.Context, env Env, args []string) error {
 }
 
 func adminUploadLimit(ctx context.Context, env Env, args []string) error {
-	s, _, rest, err := onData(env, flags("admin upload-limit"), args, "admin upload-limit SIZE|none", 1)
+	s, _, rest, err := onData(ctx, env, flags("admin upload-limit"), args, "admin upload-limit SIZE|none", 1)
 	if s == nil {
 		return err
 	}
@@ -400,7 +400,7 @@ func parseSize(s string) (int64, error) {
 }
 
 func adminUndelete(ctx context.Context, env Env, args []string) error {
-	s, _, rest, err := onData(env, flags("admin undelete"), args, "admin undelete DRIVE", 1)
+	s, _, rest, err := onData(ctx, env, flags("admin undelete"), args, "admin undelete DRIVE", 1)
 	if s == nil {
 		return err
 	}
@@ -419,7 +419,7 @@ func adminUndelete(ctx context.Context, env Env, args []string) error {
 func adminPurge(ctx context.Context, env Env, args []string) error {
 	fs := flags("admin purge")
 	yes := fs.Bool("yes", false, "remove without asking")
-	s, _, rest, err := onData(env, fs, args, "admin purge DRIVE", 1)
+	s, _, rest, err := onData(ctx, env, fs, args, "admin purge DRIVE", 1)
 	if s == nil {
 		return err
 	}
@@ -443,7 +443,9 @@ func adminPurge(ctx context.Context, env Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	if later {
+	if _, shared := s.(throughServer); shared {
+		fmt.Fprintf(env.Stdout, "Removed %s for good, on all your computers. Its large files leave the shared storage in about 30 days.\n", clean(d.Name))
+	} else if later {
 		fmt.Fprintf(env.Stdout, "Removed %s for good. The server is freeing the space now.\n", clean(d.Name))
 	} else {
 		fmt.Fprintf(env.Stdout, "Removed %s for good. That freed %s.\n", clean(d.Name), store.Size(freed.Bytes))

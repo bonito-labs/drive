@@ -18,7 +18,7 @@ for (const width of [1280, 640]) {
     await page.setViewportSize({ width, height: 780 });
     await signIn();
     await page.goto(drive.url("", "activity"));
-    const filter = page.getByRole("searchbox", { name: "Filter by path" });
+    const filter = page.getByRole("searchbox", { name: /^Filter by path/ });
     const who = page.getByRole("combobox", { name: "Show changes by" });
     await who.selectOption({ label: "Helper (for you)" });
     await filter.fill("alpha");

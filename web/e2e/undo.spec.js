@@ -87,7 +87,7 @@ test.describe("what an agent did", () => {
     const preview = dialog(page);
     await expect(preview.getByRole("listitem")).toHaveText(path);
     await expect(preview.getByText("Move this file to Trash.")).toBeVisible();
-    await expect(preview.getByText(/Writers who share it cannot be undone separately/)).toBeVisible();
+    await expect(preview.getByText(/They cannot be undone separately/)).toBeVisible();
     await expect(preview).not.toContainText("Later edits stay intact.");
     for (const width of [1280, 640]) {
       await page.setViewportSize({ width, height: 568 });

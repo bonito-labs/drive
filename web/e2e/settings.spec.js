@@ -255,6 +255,10 @@ test("a long access path has its own line and the header and actions stay aligne
     await page.setViewportSize({ width, height: 568 });
     await expect(remove).toBeInViewport({ ratio: 1 });
     await expect(close(page)).toBeInViewport({ ratio: 1 });
+    if (width < 880) {
+      const [title, button] = [await name.boundingBox(), await remove.boundingBox()];
+      expect(Math.abs(title.y + title.height / 2 - button.y - button.height / 2)).toBeLessThan(2);
+    }
     expect(await agent.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
 });

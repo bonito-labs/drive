@@ -36,6 +36,10 @@ type BackupResult struct {
 // that one too, and copies those that are damaged again.
 func (s *Store) Backup(ctx context.Context, dir string, check bool) (BackupResult, error) {
 	var result BackupResult
+	shared := s.shared()
+	if shared != nil && shared.objects == nil {
+		return result, errors.New("the large files of this data are in storage that several computers share, and this command has no access to it. Nothing was backed up")
+	}
 	if inside(dir, s.dir) || inside(s.dir, dir) {
 		return result, errors.New("choose a folder for the backup away from the server's own")
 	}
@@ -81,6 +85,11 @@ func (s *Store) Backup(ctx context.Context, dir string, check bool) (BackupResul
 	group, inner := errgroup.WithContext(ctx)
 	group.SetLimit(4)
 	batch := backupBlocks{source: s, dest: blocks, check: check, readFile: os.ReadFile, sent: sent}
+	if shared != nil {
+		if batch.names, err = namesIn(ctx, fresh); err != nil {
+			return result, err
+		}
+	}
 	for hash, size := range hashes {
 		group.Go(func() error { return batch.copy(inner, hash, size) })
 	}
@@ -90,11 +99,28 @@ func (s *Store) Backup(ctx context.Context, dir string, check bool) (BackupResul
 	if err := batch.gone.forget(ctx, fresh); err != nil {
 		return result, err
 	}
+	if shared != nil {
+		if err := apartFromShared(ctx, fresh); err != nil {
+			return result, err
+		}
+	}
 	result.Copied, result.Bytes = int(batch.copied.Load()), batch.bytes.Load()
 	if err := stage.install(ctx); err != nil {
 		return result, err
 	}
 	return result, syncDir(dir)
+}
+
+// apartFromShared turns a copy of a shared database into one for a server alone.
+func apartFromShared(ctx context.Context, name string) error {
+	return onDatabase(ctx, databaseURL(name), func(q *conn) error {
+		for _, text := range []string{`DELETE FROM named`, `DELETE FROM dropped`, `DELETE FROM meta WHERE key IN ('sweep', 'swept', 'cleaned', 'turn')`} {
+			if err := q.exec(text); err != nil {
+				return err
+			}
+		}
+		return q.each(`PRAGMA wal_checkpoint(TRUNCATE)`, nil, func(*sql.Rows) (bool, error) { return true, nil })
+	})
 }
 
 type backupBlocks struct {
@@ -103,6 +129,7 @@ type backupBlocks struct {
 	check         bool
 	readFile      func(string) ([]byte, error)
 	sent          map[string]bool
+	names         map[string]string // of the objects when the database was copied
 	gone          lostBlocks
 	copied, bytes atomic.Int64
 }
@@ -121,6 +148,9 @@ func (b *backupBlocks) copy(ctx context.Context, hash string, size int64) error 
 		return nil
 	}
 	data, err := b.source.large(ctx, hash)
+	if name := b.names[hash]; name != "" && errors.Is(err, fs.ErrNotExist) {
+		data, err = b.source.shared().at(ctx, name, hash) // unused since then, but kept for a while
+	}
 	if err != nil && (readErr != nil || errors.Is(err, fs.ErrPermission)) {
 		return errors.Join(readErr, fmt.Errorf("copying block %s: %w", hash, err))
 	}
@@ -514,6 +544,18 @@ func largeBlocks(ctx context.Context, name string) (sizes map[string]int64, sent
 	if err := db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'bucket'`).Scan(&bucket); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, "", err
 	}
+	// A backup from an earlier version has no such table.
+	var shared bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'named')`).Scan(&shared); err != nil {
+		return nil, nil, "", err
+	}
+	if shared {
+		if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM named)`).Scan(&shared); err != nil {
+			return nil, nil, "", err
+		} else if shared {
+			bucket = "storage that several computers share"
+		}
+	}
 	rows, err := db.QueryContext(ctx, `SELECT hash, size, used FROM (SELECT hash, size, EXISTS (SELECT 1 FROM uses u WHERE u.block = b.n) AS used FROM blocks b WHERE size > ?) b2
 		WHERE used OR EXISTS (SELECT 1 FROM uploads p WHERE p.hash = b2.hash)`, api.MaxInline)
 	if err != nil {
@@ -542,6 +584,19 @@ func (s *Store) large(ctx context.Context, hash string) ([]byte, error) {
 }
 
 func large(ctx context.Context, from Blobs, hash string) ([]byte, error) {
+	data, err := whole(ctx, from, hash)
+	if d, ok := from.(*Disk); ok && err != nil && ctx.Err() == nil {
+		// A block that is damaged here may have reached the bucket before.
+		if b := d.next.Load(); b != nil {
+			if good, e := whole(ctx, b, hash); e == nil {
+				return good, nil
+			}
+		}
+	}
+	return data, err
+}
+
+func whole(ctx context.Context, from Blobs, hash string) ([]byte, error) {
 	r, err := from.Get(ctx, hash, 0, api.BlockSize)
 	if err != nil {
 		return nil, err
@@ -576,11 +631,15 @@ func (s *Store) Verify(ctx context.Context, contents bool) (Checked, error) {
 			c.Problems = append(c.Problems, fmt.Sprintf(format, args...))
 		}
 	}
+	blobs := s.blobs
+	if b := s.shared(); b != nil {
+		blobs = b.direct() // the cache of this computer proves nothing about the bucket
+	}
 	there := map[string]int64{}
-	if err := s.blobs.List(ctx, func(hash string, size int64) error { there[hash] = size; return nil }); err != nil {
+	if err := blobs.List(ctx, func(hash string, size int64) error { there[hash] = size; return nil }); err != nil {
 		return c, err
 	}
-	var large, late []string
+	var found, late []string
 	err := s.apart(func(q *conn) error {
 		if err := q.each(`PRAGMA integrity_check`, nil, func(rows *sql.Rows) (bool, error) {
 			var line string
@@ -633,7 +692,7 @@ func (s *Store) Verify(ctx context.Context, contents bool) (Checked, error) {
 			} else if got != size {
 				wrong("block %s has %d bytes instead of %d", name, got, size)
 			} else {
-				large = append(large, name)
+				found = append(found, name)
 			}
 			return true, err
 		})
@@ -642,20 +701,20 @@ func (s *Store) Verify(ctx context.Context, contents bool) (Checked, error) {
 		return c, err
 	}
 	for _, hash := range late {
-		if r, err := s.blobs.Get(ctx, hash, 0, 1); ctx.Err() != nil {
+		if r, err := blobs.Get(ctx, hash, 0, 1); ctx.Err() != nil {
 			return c, ctx.Err()
 		} else if err != nil {
 			wrong("block %s is missing", hash)
 		} else {
 			r.Close()
-			large = append(large, hash)
+			found = append(found, hash)
 		}
 	}
 	if !contents {
 		return c, nil
 	}
-	for _, hash := range large {
-		if _, err := s.large(ctx, hash); ctx.Err() != nil {
+	for _, hash := range found {
+		if _, err := large(ctx, blobs, hash); ctx.Err() != nil {
 			return c, ctx.Err()
 		} else if err != nil {
 			wrong("block %s cannot be read: %s", hash, strings.TrimSpace(err.Error()))

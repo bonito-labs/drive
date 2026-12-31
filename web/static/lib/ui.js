@@ -67,9 +67,12 @@ export function Notice({ tone = "", children, action }) {
 }
 
 /** An empty or failed screen: what is going on, and what to do about it. */
-export function Empty({ title, children, action, icon }) {
-  return html`<div class="empty">${icon && html`<span class="empty-icon"><${Icon} name=${icon} /></span>`}<h2>${title}</h2>${children && html`<p>${children}</p>`}${action && html`<div class="actions">${action}</div>`}</div>`;
+export function Empty({ title, children, action, icon, role }) {
+  return html`<div class="empty" role=${role}>${icon && html`<span class="empty-icon"><${Icon} name=${icon} /></span>`}<h2>${title}</h2>${children && html`<p>${children}</p>`}${action && html`<div class="actions">${action}</div>`}</div>`;
 }
+
+const Spinner = () => html`<svg class="spinner" viewBox="0 0 16 16" aria-hidden="true">
+  ${[1, .25, .35, .45, .55, .65, .75, .85].map((opacity, i) => html`<path d="M8 1.5V4" opacity=${opacity} transform=${`rotate(${i * 45} 8 8)`} />`)}</svg>`;
 
 export function Loading({ label = "Loading" }) {
   const [shown, setShown] = useState(false);
@@ -77,7 +80,7 @@ export function Loading({ label = "Loading" }) {
     const timer = setTimeout(() => setShown(true), 250);
     return () => clearTimeout(timer);
   }, []);
-  return html`<div class="loading" role="status">${shown && label}</div>`;
+  return html`<div class="loading" role="status">${shown && html`<${Spinner} /><span>${label}</span>`}</div>`;
 }
 
 /** Runs an async function when deps change. The answer to an outdated call is dropped. */
@@ -181,6 +184,9 @@ export function updateUndos(drive, changes) {
   }
 }
 
+/** What went wrong, next to a Try again button that already says the rest. */
+export const cause = (error) => error.message.replace(/(?:,? (?:then|and) try again| Try again(?: in a moment)?)\.$/, ".").replace(/\.\.$/, ".");
+
 /** What went wrong, for the person at this page. */
 export const reason = (error) => (error?.code === "stale" ? "It changed just now. Review the changes and try again." : error?.message || "Couldn’t complete the request. Try again.");
 
@@ -235,6 +241,12 @@ export function Menu({ items, reference, gap, label, header, trigger, close = cl
       onShow: () => el.querySelector("[role^=menuitem]:not([aria-disabled=true])")?.focus({ preventScroll: true }),
     });
   }, []);
+  useLayoutEffect(() => {
+    const button = reference.contextElement;
+    if (trigger || !button?.matches("[aria-haspopup=menu]")) return;
+    button.setAttribute("aria-expanded", "true");
+    return () => button.removeAttribute("aria-expanded");
+  }, []);
   useEffect(() => {
     const outside = (event) => ref.current?.contains(event.target) || trigger?.contains(event.target) || close(false);
     const away = () => close(false);
@@ -265,6 +277,7 @@ export function Menu({ items, reference, gap, label, header, trigger, close = cl
     ${items.map((item) => !item ? html`<hr />` : html`<button type="button"
       role=${item.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked=${item.checked}
       aria-disabled=${Boolean(item.disabled)} tabindex="-1" class=${item.danger ? "danger" : ""}
+      onPointerMove=${(event) => item.disabled || event.currentTarget.focus({ preventScroll: true })}
       onClick=${() => {
         if (item.disabled) return;
         close();
@@ -315,12 +328,12 @@ function Dialog({ body: Body, label, wide, close }) {
 
 /**
  * Asks for a yes, or for a line of text when `input` is given.
- * @param {{title: string, text?: any, action: string, danger?: boolean, cancel?: string,
- *   input?: {label: string, value?: string, select?: number, trim?: boolean, check?: (value: string) => string|null},
+ * @param {{title: string, text?: any, more?: any, action: string, danger?: boolean, cancel?: string,
+ *   input?: {label: string, value?: string, select?: number, check?: (value: string) => string|null},
  *   run?: (value: string) => Promise<any>}} options `run` keeps the dialog open until it succeeds and shows its error
  * @returns {Promise<any>} true, the text, or what run answered. null when cancelled
  */
-export function ask({ title, text, action, danger, cancel = "Cancel", input, run }) {
+export function ask({ title, text, more, action, danger, cancel = "Cancel", input, run }) {
   return openDialog(({ close }) => {
     const [value, setValue] = useState(input?.value ?? "");
     const [error, setError] = useState("");
@@ -332,9 +345,13 @@ export function ask({ title, text, action, danger, cancel = "Cancel", input, run
     }, []);
     const submit = async (event) => {
       event.preventDefault();
-      const answer = input?.trim === false ? value : value.trim();
+      const answer = value.trim();
       const wrong = input?.check?.(answer);
-      if (wrong) return setError(wrong);
+      if (wrong) {
+        setError(wrong);
+        field.current?.focus();
+        return;
+      }
       if (!run) return close(input ? answer : true);
       setBusy(true);
       try {
@@ -348,6 +365,7 @@ export function ask({ title, text, action, danger, cancel = "Cancel", input, run
     return html`<form onSubmit=${submit}>
       <h2>${title}</h2>
       ${text && html`<p>${text}</p>`}
+      ${more && html`<p>${more}</p>`}
       ${input && html`<label class="field"><span>${input.label}</span>
         <input ref=${field} value=${value} aria-invalid=${Boolean(error)} aria-describedby=${error ? "ask-error" : undefined} autocomplete="off" spellcheck=${false}
           onInput=${(event) => { setValue(event.target.value); setError(""); }} /></label>`}

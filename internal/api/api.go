@@ -30,6 +30,10 @@ const (
 	MaxUndoes = 10000
 )
 
+// WaitHeader is what a client sends with a change when it understands the 102
+// Processing answers that come while the server still works on it.
+const WaitHeader = "Bonito-Wait"
+
 // Kind tells files and folders apart.
 type Kind string
 
@@ -84,6 +88,7 @@ type DriveInfo struct {
 	Epoch  string `json:"epoch"`
 	Prefix string `json:"prefix,omitempty"` // the only folder this caller can see, or empty
 	Write  bool   `json:"write"`
+	Role   Role   `json:"role,omitempty"` // of the person, even when the token may do less
 	Limits Limits `json:"limits"`
 	Draft  string `json:"draft,omitempty"` // for a draft, the id of the drive it is a draft of
 	// Forked is the seq at which a draft was made. The commits up to it are those

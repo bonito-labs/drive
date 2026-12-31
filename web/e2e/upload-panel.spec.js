@@ -230,6 +230,7 @@ for (const [width, height] of [[640, 400], [1280, 720]]) {
     try {
       await Promise.all([page.waitForRequest(missing), choose(page, [["a-very-long-upload-filename-for-layout-check.txt", "x".repeat(80_000)]])]);
       await expect(panel(page).getByRole("progressbar")).toBeVisible();
+      expect(await panel(page).getByRole("link", { name: drive.name }).evaluate((el) => el.getBoundingClientRect().right <= el.closest(".batch-name").getBoundingClientRect().right + 1)).toBe(true);
       await toggle(page).click();
       await expect(panel(page)).toHaveClass(/is-collapsed/);
       const box = await panel(page).boundingBox();
@@ -244,3 +245,19 @@ for (const [width, height] of [[640, 400], [1280, 720]]) {
     await expect(panel(page)).toContainText("Done");
   });
 }
+
+test("the controls of the panel end on one line", async ({ page, client, signIn }) => {
+  const drive = await client.drive({});
+  await signIn();
+  await page.goto(drive.url());
+  await page.route(`**${drive.base}/blocks/missing`, () => {});
+  await choose(page, [["report.txt", "x".repeat(90_000)]]);
+  await panel(page).getByRole("button", { name: "Stop" }).click();
+  const again = panel(page).getByRole("button", { name: "Continue" });
+  await expect(again).toBeVisible();
+  const end = (target) => target.evaluate((el) => el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight));
+  const text = await end(again);
+  const icon = await panel(page).getByRole("button", { name: "Close" }).locator("svg").evaluate((el) => el.getBoundingClientRect().right);
+  expect(Math.abs(text - icon)).toBeLessThanOrEqual(4);
+  expect(Math.abs(text - await panel(page).locator(".batch").evaluate((el) => el.getBoundingClientRect().right))).toBeLessThanOrEqual(1);
+});

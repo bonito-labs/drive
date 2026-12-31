@@ -17,7 +17,8 @@ test("the document leads and task markers remain read-only at every width", asyn
       const { height, right } = el.getBoundingClientRect();
       const link = el.querySelector(".version-link").getBoundingClientRect();
       const name = el.querySelector(".bar-title, .crumbs").getBoundingClientRect();
-      return height <= 56 && name.right <= link.left && link.right < right && el.scrollWidth <= el.clientWidth;
+      const title = el.querySelector(".bar-title, .crumb[aria-current]");
+      return height <= 56 && title.scrollWidth <= title.clientWidth && name.right <= link.left && link.right < right && el.scrollWidth <= el.clientWidth;
     });
     expect(fit).toBe(true);
     expect(await doc.locator(".task input").evaluateAll((boxes) => boxes.every((box) =>

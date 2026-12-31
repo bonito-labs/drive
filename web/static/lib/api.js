@@ -202,8 +202,13 @@ export async function localOnly(signal) {
 }
 
 export const account = {
-  me: () => request("GET", "/v1/me"),
+  /** look has a server that shares its drives ask for news now. */
+  me: (look) => request("GET", "/v1/me", { query: { look } }),
   renameMe: (user, name) => request("PATCH", "/v1/me", { body: { user: user.id, previous: user.name, name } }),
+  /** Where the server keeps large files. Only its admin gets an answer. */
+  storage: () => request("GET", "/v1/storage"),
+  limitStorage: (bytes) => request("POST", "/v1/storage/limit", { body: { bytes } }),
+  linkStorage: (bucket, keys) => request("POST", "/v1/storage", { body: { bucket, keys } }),
   drives: () => list("/v1/drives", "drives"),
   createDrive: (name) => request("POST", "/v1/drives", { body: { name } }),
   renameDrive: (id, name) => request("PATCH", `/v1/drives/${part(id)}`, { body: { name } }),

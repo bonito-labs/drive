@@ -3,7 +3,7 @@ import { account, isTransient, serverNow } from "../lib/api.js";
 import { visibleName, when, whenExact } from "../lib/format.js";
 import { DRIVE_VIEWS, Link, navigate, parse } from "../lib/router.js";
 import { shellQuote } from "../lib/clients.js";
-import { Button, Loading, Mark, Name, useLoad } from "../lib/ui.js";
+import { Button, Loading, Mark, Name, cause, useLoad } from "../lib/ui.js";
 import { Paste } from "./people.js";
 
 const CAN = { owner: "You can change files and who is in it.", editor: "You can change files.", viewer: "You can read files." };
@@ -177,7 +177,7 @@ export function SignInView({ code, ended, onDone: onSignedIn }) {
     const cancel = () => { takeAsked(); setState({ cancelled: true }); };
     return html`<${Door} title="This link was used or expired">
       <p>This browser is signed in as <strong><${Name}>${state.confirm.name}<//></strong>.</p>
-      ${state.error && html`<p role="alert">${state.error.message}</p>`}
+      ${state.error && html`<p class="field-error" role="alert">${state.error.message}</p>`}
       <div class="actions">
         <${Button} tone="primary" onClick=${resume}>Continue as <${Name}>${state.confirm.name}<//><//>
         <${Button} onClick=${cancel}>Cancel<//>
@@ -198,7 +198,7 @@ export function SignInView({ code, ended, onDone: onSignedIn }) {
     <//>`;
   }
   return html`<${Door} title=${state.error ? "That did not sign you in" : ended ? "You are signed out" : "Sign in to Bonito Drive"}>
-    ${state.error && html`<p class="field-error" role="alert">${state.error.message}</p>`}
+    ${state.error && html`<p class="field-error" role="alert">${state.retry ? cause(state.error) : state.error.message}</p>`}
     ${state.retry && html`<div class="actions"><${Button} tone="primary" onClick=${() => start(false, state.wasOut)}>Try again<//></div>`}
     <p>On a device where you're signed in, open <strong>Agents and devices</strong> and choose <strong>Sign in another browser</strong>. Open the link here.</p>
     <p class="muted">Signed in from a terminal? Run <code>bonito open</code>.</p>
@@ -262,7 +262,7 @@ export function JoinView({ code, me, onDone }) {
   if (error) {
     const spent = error.code === "not_found" || error.code === "invalid";
     return html`<${Door} title=${spent ? "This invite does not work" : "The invite did not open"}>
-      <p role="alert">${error.message}</p>
+      <p role="alert">${cause(error)}</p>
       <div class="actions">
         ${!spent && html`<${Button} tone="primary" onClick=${reload}>Try again<//>`}
         <${Link} class="button" href="/">Go to Bonito Drive<//>
@@ -334,7 +334,7 @@ function Approval({ code, me, onAgain, onNew }) {
   if (error) {
     const none = error.code === "not_found";
     return html`<${Door} title=${none ? "No computer to let in" : "The request did not open"}>
-      <p role="alert">${error.message}</p>
+      <p role="alert">${cause(error)}</p>
       <div class="actions">
         ${!none && html`<${Button} tone="primary" onClick=${reload}>Try again<//>`}
         <${Button} tone=${none ? "primary" : ""} onClick=${onAgain}>Type the code again<//>
@@ -379,7 +379,7 @@ function Approval({ code, me, onAgain, onNew }) {
       <dt>Address</dt><dd><${Name}>${data.address}<//></dd>
       <dt>Asked</dt><dd title=${whenExact(data.created)}>${when(data.created, serverNow()).replace(/^now$/, "just now")}</dd>
     </dl>
-    <p>It will be signed in as <${Name}>${me.user.name}<//> and can do everything you can. If you did not just run <code>bonito login</code>, refuse.</p>
+    <p class="caution invite-caution">It will be signed in as <${Name}>${me.user.name}<//> and can do everything you can. If you did not just run <code>bonito login</code>, refuse.</p>
     ${failed && html`<p class="field-error" role="alert">${failed}${unsure && " The server may already have your answer."}</p>`}
     <div class="actions">
       <${Button} tone="primary" busy=${busy === true} disabled=${busy !== null} onClick=${() => decide(true)}>Let it in<//>

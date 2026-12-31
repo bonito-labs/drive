@@ -25,8 +25,11 @@ test("find files beyond the first page and review them without changing what is 
 
   const filter = page.getByRole("searchbox", { name: "Filter by path" });
   await expect(filter).toBeVisible();
+  const top = () => page.locator(".review > .detail-body").evaluate((el) => el.getBoundingClientRect().top);
+  const before = await top();
   await filter.fill("west/LAUNCH");
   await expect(page.locator(".change")).toHaveCount(2);
+  expect(await top(), "typing does not move the files").toBe(before);
   await expect(button("Accept 1")).toBeDisabled();
   await expect(button("Discard")).toBeDisabled();
   await expect(choose("all")).toBeDisabled();

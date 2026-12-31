@@ -1,7 +1,7 @@
 import { html, useEffect, useMemo, useRef, useState } from "../lib/html.js";
 import { MAX_OPS } from "../lib/api.js";
 import { linkTo } from "../lib/actions.js";
-import { EntryIcon, LastChange, Time } from "../lib/entry.js";
+import { EntryIcon, ICONS, LastChange, PickedList, Time } from "../lib/entry.js";
 import { globForSearch, plural, visibleName, whenClock, whenExact } from "../lib/format.js";
 import { decodeText, kindOf } from "../lib/kinds.js";
 import { Lines, List } from "../lib/list.js";
@@ -11,7 +11,7 @@ import { placesApart } from "../lib/places-apart.js";
 import { useShowInFolder } from "../lib/places.js";
 import { navigate, parse, place, urlFor, useRoute } from "../lib/router.js";
 import { useChanges, useNow, useStore } from "../lib/store.js";
-import { Actor, Button, Empty, Loading, Name, Notice, openMenu, reason, toast, toastError, useLoad } from "../lib/ui.js";
+import { Actor, Button, Empty, Loading, Name, Notice, cause, openMenu, reason, toast, toastError, useLoad } from "../lib/ui.js";
 import { folderOf } from "./activity.js";
 import { Body } from "./preview.js";
 
@@ -659,26 +659,29 @@ export function TrashView({ route }) {
     { id: "changed", label: "When", width: copies.size ? 140 : 92, min: 400, cell: deletedAt },
   ], [now, trashed.version, apart, copies]);
 
+  const nothing = !query && !rows.length && (complete || error);
+  const again = html`<${Button} onClick=${text ? matches.reload : trashed.reload}>Try again<//>`;
   const list = html`<${Bar} class="trash-bar"><${Nav}><${Title}>Trash<//><//>
-      <input ref=${field} type="search" class="filter" aria-label="Search the trash" placeholder="Search" autocomplete="off" spellcheck=${false}
-        value=${query} onInput=${(event) => filter(event.target.value)} onKeyDown=${searchKey} />
+      ${!nothing && html`<input ref=${field} type="search" class="filter" aria-label="Search the trash" placeholder="Search" autocomplete="off" spellcheck=${false}
+        value=${query} onInput=${(event) => filter(event.target.value)} onKeyDown=${searchKey} />`}
     <//>
-    ${error && html`<${Notice} tone="error" action=${html`<${Button} onClick=${text ? matches.reload : trashed.reload}>Try again<//>`}>${error.message}<//>`}
+    ${error && rows.length > 0 && html`<${Notice} tone="error" action=${again}>${cause(error)}<//>`}
     ${recovery && retryInList && html`<${RecoveryNotice} recovery=${recovery} driveName=${store.info.name} busy=${busy} disabled=${wantAll} onResume=${resume} onDismiss=${() => setRecovery(null)} />`}
     ${rows.length ? html`<${List} label="Deleted files and folders" rows=${rows} columns=${columns} picked=${chosen} onPick=${pick} nameOf=${(entry) => entry.name} handle=${grid}
         tall onOpen=${(row) => !chosen.size && pick(new Set([row.id]))}
         onMenu=${write && ((chosen, at) => openMenu(at, [{ label: "Put back", disabled: busy || wantAll, onSelect: () => restore(chosen) }]))} />`
       : !complete && !error ? html`<${Loading} label=${text ? "Searching the trash" : "Opening the trash"} />`
-      : !error && html`<${Empty} icon=${text ? "search" : "trash"} title=${text ? "Nothing in the trash matches" : "The trash is empty"}
+      : error ? html`<${Empty} role="alert" icon=${text ? "search" : "trash"} title=${text ? "The search did not finish" : "The trash did not open"} action=${again}>${cause(error)}<//>`
+      : html`<${Empty} icon=${text ? "search" : "trash"} title=${text ? "Nothing in the trash matches" : "The trash is empty"}
           action=${text && html`<${Button} onClick=${clear}>Clear search<//>`}>${!text && "Deleted files and folders stay here until you put them back."}<//>`}`;
   const act = (chosen) => write && html`<${Button} busy=${busy} disabled=${wantAll} onClick=${() => restore(chosen)}>Put back<//>`;
   const detail = opened ? html`<${LastVersion} key=${`${opened.id}/${opened.rev}`} entry=${opened} time=${times.get(opened.rev)} action=${act([opened])} />`
     : item ? html`<${Bar} />${target || complete
-      ? html`<${Empty} title="This deletion is unavailable">${target ? "This item was deleted again." : "It may already have been put back."}<//>`
+      ? html`<${Empty} icon="trash" title="This deletion is unavailable">${target ? "This item was deleted again." : "It may already have been put back."}<//>`
       : !error && html`<${Loading} label="Finding the deletion" />`}`
     : recovery && !retryInList ? html`<${RecoveryDetail} recovery=${recovery} driveName=${store.info.name} busy=${busy} disabled=${wantAll} onResume=${resume} onDismiss=${() => setRecovery(null)} />`
-    : selection.length ? html`<${Bar} /><div class="centre"><h2 role="status">${wantAll ? "Selecting everything" : `${plural(selection.length, "item")} selected`}</h2>
-        <div class="actions">${act(selection)}</div></div>`
+    : selection.length ? html`<${Bar}><h2 class="bar-title" role="status">${wantAll ? "Selecting everything" : `${plural(selection.length, "item")} selected`}</h2>${act(selection)}<//>
+        <${PickedList} entries=${selection} />`
     : html`<${Bar} />${rows.length > 0 && html`<${Empty} icon="trash" title="Select an item to preview it" />`}`;
   return html`<${Split} list=${list} detail=${detail}
     hideDetail=${!item && !recovery && !rows.length && (complete || error)} />`;
@@ -704,7 +707,7 @@ async function folderContents(api, folder, signal) {
 }
 
 function Inside({ entries, more }) {
-  if (!entries.length) return html`<${Empty} title="This folder is empty" />`;
+  if (!entries.length) return html`<${Empty} icon="folder" title="This folder is empty" />`;
   return html`<ul class="short trash-inside" aria-label="In this folder">
     ${entries.map((one) => html`<li key=${one.id}><${EntryIcon} entry=${one} /><${Name}>${one.name}<//></li>`)}
     ${more && html`<li class="muted">And more</li>`}
@@ -721,17 +724,16 @@ function LastVersion({ entry, time, action }) {
     const { bytes, truncated } = await store.api.readRevision(entry.id, entry.rev, { deleted: true, maxBytes: PREVIEW, signal });
     return { text: decodeText(bytes), truncated };
   }, [entry.id]);
-  return html`<${Bar}><div class="bar-about"><h2 class="bar-title"><${Name}>${entry.name}<//></h2>
-      <p>${time ? html`<${LastChange} actor=${entry.actor} time=${time} me=${store.me} now=${now} verb="deleted it" />` : html`Deleted by <${Actor} actor=${entry.actor} me=${store.me} />`}</p></div>${action}<//>
+  return html`<${Bar} class="review-bar"><h2 class="bar-title"><${Name}>${entry.name}<//></h2>${action}<//>
     <div class="file-body">
-      <p class="said muted">From <${Name}>${folderOf(entry.path) || store.info.name}<//></p>
-      ${!folder && html`<${Notice} action=${html`<${Button} onClick=${() => linkTo(store, entry, { manage: true })}>Check links…<//>`}>
-        Putting this file back can reactivate unexpired links.<//>`}
+      <p class="said muted">${time ? html`<${LastChange} actor=${entry.actor} time=${time} me=${store.me} now=${now} verb="deleted it" />` : html`Deleted by <${Actor} actor=${entry.actor} me=${store.me} />`} from <${Name}>${folderOf(entry.path) || store.info.name}<//></p>
+      ${!folder && html`<p class="said muted link-note">Putting this file back can reactivate unexpired links.${" "}
+        <button type="button" class="link" onClick=${() => linkTo(store, entry, { manage: true })}>Check links…</button></p>`}
       ${error ? html`<${Notice} tone="error">${error.message}<//>`
         : !data ? html`<${Loading} label="Opening the last version" />`
         : folder ? html`<${Inside} ...${data} />`
-        : data.text === null ? html`<${Empty} title="No preview for this kind of file">Put it back to open it.<//>`
-        : data.text === "" ? html`<${Empty} title="This file is empty" />`
+        : data.text === null ? html`<${Empty} icon=${ICONS[kindOf(entry)]} title="No preview for this kind of file">Put it back to open it.<//>`
+        : data.text === "" ? html`<${Empty} icon=${ICONS[kindOf(entry)]} title="This file is empty" />`
         : html`${data.truncated && html`<${Notice}>Only the start of the file is shown.<//>`}<${Body} text=${data.text} entry=${entry} kind=${kindOf(entry)} cut=${data.truncated} />`}
     </div>`;
 }

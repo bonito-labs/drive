@@ -1,7 +1,7 @@
 import { html, useLayoutEffect, useMemo, useRef, useState } from "./html.js";
 import { globForSearch, visibleName } from "./format.js";
 import { useChanges } from "./store.js";
-import { Button, Icon, IconButton, Loading, Name, Notice, openDialog, useLoad } from "./ui.js";
+import { Button, Icon, IconButton, Loading, Name, Notice, cause, openDialog, useLoad } from "./ui.js";
 
 const FIND_LIMIT = 50;
 const FIND_PAGES = 5;
@@ -93,13 +93,13 @@ function FindFolder({ store, blocked, step, close, previous }) {
     </form>
     <div class="picker folder-results" role="group" aria-label="Matching folders" aria-busy=${!!search && loading} ref=${list} onKeyDown=${keys}>
       ${!search ? html`<p class="muted" role="status">Search folders anywhere in this drive.</p>`
-        : error ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${error.message}<//>`
+        : error ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${cause(error)}<//>`
         : loading || data?.text !== search ? html`<${Loading} label="Searching folders" />`
         : html`
           ${data.entries.map((entry) => {
             const why = blockedReason(entry, blocked);
             return html`<button type="button" key=${entry.id} class="picker-result" disabled=${!!why} onClick=${() => step(entry, search)}>
-              <${Icon} name="folder" />
+              <${Icon} name="folder" kind="folder" />
               <span class="picker-label">
                 <${Name}>${entry.name}<//>
                 <span class="picker-path muted"><${Name}>${parentOf(entry.path) || store.info.name}<//></span>
@@ -142,10 +142,10 @@ function FolderChoices({ store, at, step, blocked, action, same, close }) {
     ${(folders.length > 7 || filter) && html`<input ref=${input} type="search" class="folder-filter" placeholder="Filter folders" aria-label="Filter folders"
       value=${filter} onInput=${(event) => setFilter(event.target.value)} onKeyDown=${keys} />`}
     <div class="picker" role="group" aria-label="Subfolders" aria-busy=${loading} ref=${list} onKeyDown=${keys}>
-      ${error && html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${error.message}<//>`}
+      ${error && html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${cause(error)}<//>`}
       ${loading && html`<${Loading} label="Opening folder" />`}
       ${shown.map((entry) => html`<button type="button" key=${entry.id} disabled=${Boolean(blockedReason(entry, blocked))} onClick=${() => step(entry)}>
-        <${Icon} name="folder" /><${Name}>${entry.name}<//><${Icon} name="right" /></button>`)}
+        <${Icon} name="folder" kind="folder" /><${Name}>${entry.name}<//><${Icon} name="right" /></button>`)}
       ${!loading && data && !shown.length && html`<p class="muted" role="status">${query ? "No matching folders." : "No subfolders."}</p>`}
     </div>
     ${currentBlocked && html`<p class="muted" role="status">A folder cannot move into itself.</p>`}

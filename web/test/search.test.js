@@ -23,6 +23,9 @@ test("a line reads as text, without the signs of its table, list or heading", ()
   assert.equal(plainly("| Strap | 4 | longer strap |", "strap"), "Strap, 4, longer strap");
   assert.equal(plainly("- [x] Strap with a screw", "strap"), "Strap with a screw");
   assert.equal(plainly("## Straps", "strap"), "Straps");
+  assert.equal(plainly("**Launch:** 9 March 2027", "march", "a.md"), "Launch: 9 March 2027");
+  assert.equal(plainly("The [launch plan](Launch%20plan.md) is", "launch", "a.md"), "The launch plan is");
+  assert.equal(plainly("The [launch plan](Launch%20plan.md) is", "20plan", "a.md"), "The [launch plan](Launch%20plan.md) is");
   assert.equal(plainly("a | b", "b"), "a | b");
   assert.equal(plainly("# 4", "#"), "# 4");
   assert.equal(plainly('<text x="4" fill="#1d24">Strap</text>', "strap", "clamp.svg"), "Strap");

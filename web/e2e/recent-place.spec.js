@@ -97,3 +97,16 @@ for (const pointer of [false, true]) {
     });
   });
 }
+
+test("the whole row opens a file listed beside its folder", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ "Trips/Day 1.md": "# Day 1\n", "Trips/Day 2.md": "# Day 2\n" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn();
+  await page.goto(drive.url());
+  await page.getByRole("row").filter({ hasText: "Trips" }).click();
+  const item = page.locator(".split-detail li").filter({ hasText: "Day 1.md" });
+  await expect(item).toBeVisible();
+  const { width, height } = await item.boundingBox();
+  await item.click({ position: { x: width - 12, y: height / 2 } });
+  await expect(page).toHaveURL(drive.url("Trips/Day 1.md"));
+});

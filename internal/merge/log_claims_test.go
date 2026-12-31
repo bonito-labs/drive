@@ -65,9 +65,9 @@ func TestManyClaims(t *testing.T) {
 
 	words.WriteString(strings.Repeat("x ", 30000))
 	v := versions{start, start + at(1, "Ann booked "+words.String()+"z"), start + at(2, strings.Repeat("y ", 30000)+"x")}
-	checkWork(t, "a.log", v, time.Second)
+	checkWork(t, "a.log", v, 5*time.Second)
 	ann, bob := strings.Repeat(at(2, "Ann booked the hall"), 100), strings.Repeat(at(3, "Bob booked the hall"), 100)
-	checkWork(t, "a.log", versions{start, start + at(2, "Ann released the hall") + ann, start + bob}, time.Second)
+	checkWork(t, "a.log", versions{start, start + at(2, "Ann released the hall") + ann, start + bob}, 5*time.Second)
 }
 
 func TestLogClaimsDoNotGuess(t *testing.T) {

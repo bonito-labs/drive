@@ -44,6 +44,7 @@ test("the owner can pick just one of the same writer's jobs by session", async (
   const queue = page.getByRole("grid", { name: "Needs you" });
   const preview = page.locator(".needs-detail");
   await expect(queue.getByRole("row", { name: /job-west/ })).toContainText("report.txt");
+  await expect(queue.getByRole("row", { name: /job-west/ }).getByText("Update report")).toBeVisible();
   await queue.getByRole("row", { name: /job-east/ }).click();
   await expect(preview).toContainText("job-east");
   await expect(preview).not.toContainText("job-west");

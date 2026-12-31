@@ -43,7 +43,7 @@ const fileName = "config.json"
 func Load(getenv func(string) string) (*Config, error) {
 	url, token := getenv("BONITO_URL"), getenv("BONITO_TOKEN")
 	c := &Config{}
-	dir, err := folder(getenv)
+	dir, err := Folder(getenv)
 	switch {
 	case err == nil:
 		if c, err = read(dir); err != nil {
@@ -71,7 +71,8 @@ func Load(getenv func(string) string) (*Config, error) {
 	return c, nil
 }
 
-func folder(getenv func(string) string) (string, error) {
+// Folder is where the config is kept, whether or not there is one.
+func Folder(getenv func(string) string) (string, error) {
 	if dir := getenv("BONITO_HOME"); dir != "" {
 		return dir, nil
 	}

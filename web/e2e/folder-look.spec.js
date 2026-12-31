@@ -76,3 +76,36 @@ test("a preview replaces a deleted child and notices a move out", async ({ clien
   await drive.commit([{ kind: "delete", id: night.id, base: night.rev }]);
   await expect(preview.getByText("This folder is empty")).toBeVisible();
 });
+
+test("Quick look keeps its arrows in place from a short folder to a file", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ "Artwork/One.txt": "1", "Plan.md": "# Plan\n" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn();
+  await page.goto(drive.url());
+  await row(page, "Artwork").click();
+  await page.keyboard.press("Space");
+  const dialog = page.getByRole("dialog");
+  const next = dialog.getByRole("button", { name: "Next item" });
+  await expect(dialog.getByRole("link", { name: "One.txt" })).toBeVisible();
+  const [folder, before] = [await dialog.boundingBox(), await next.boundingBox()];
+  await page.keyboard.press("ArrowRight");
+  await expect(dialog).toHaveAccessibleName("Quick look at Plan.md");
+  const [file, after] = [await dialog.boundingBox(), await next.boundingBox()];
+  expect(after).toEqual(before);
+  expect(folder.height).toBeLessThan(file.height);
+});
+
+test("Quick look stays short for a file with little to show", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ "Empty.txt": "", "Parts.zip": "PK", "Plan.md": "# Plan\n" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn();
+  await page.goto(drive.url());
+  await row(page, "Empty.txt").click();
+  await page.keyboard.press("Space");
+  const dialog = look(page);
+  for (const [name, height] of [["Empty.txt", 360], ["Parts.zip", 360], ["Plan.md", 736]]) {
+    await expect(dialog).toHaveAccessibleName(`Quick look at ${name}`);
+    expect((await dialog.boundingBox()).height).toBe(height);
+    await page.keyboard.press("ArrowRight");
+  }
+});

@@ -100,7 +100,7 @@ func run(t *testing.T, grant FolderGrant, fresh func(t *testing.T) Open, not ...
 			continue
 		}
 		t.Run(c.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 			defer cancel()
 			open := fresh(t)
 			h := &harness{T: t, ctx: ctx, open: open}

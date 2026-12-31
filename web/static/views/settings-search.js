@@ -24,6 +24,7 @@ const sectionTerms = {
   drives: "switch create drive filter startup",
   preferences: "options appearance files startup",
   shortcuts: "keys hotkeys commands undo select rename open save edit trash delete quick look find in text next previous match zoom fit pan image",
+  storage: "link bucket s3 supabase aws amazon cloud files disk keys region shared computers sync limit space",
   people: "share sharing invite members roles permissions",
   access: "connect agent device sandbox token folder rules sign out",
   drive: "shared link rename drive",

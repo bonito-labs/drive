@@ -85,7 +85,7 @@ func renew(ctx context.Context, name, bucket, id string) error {
 	defer db.Close()
 	if _, err := db.ExecContext(ctx, `
 		UPDATE meta SET value = lower(hex(randomblob(8))) WHERE key = 'epoch';
-		DELETE FROM meta WHERE key IN ('bucket', 'bucket_id', 'share', 'freeze', 'led');`); err != nil {
+		DELETE FROM meta WHERE key IN ('bucket', 'bucket_id', 'share', 'freeze', 'led', 'shared', 'round');`); err != nil {
 		return err
 	}
 	if bucket != "" {
@@ -103,7 +103,10 @@ func renew(ctx context.Context, name, bucket, id string) error {
 type RestoreOptions struct {
 	Options      // for a bucket
 	Damaged bool // go on without the blocks that are missing or damaged
-	End     Ending
+	// Apart takes a folder that shares its data with other computers, and what
+	// is in it of the large blocks, and shares nothing.
+	Apart bool
+	End   Ending
 }
 
 // Ending says which of the access that a backup brings back is ended.
@@ -244,7 +247,7 @@ func Restore(ctx context.Context, from, to string, opt RestoreOptions) (lost int
 	if err != nil {
 		return 0, err
 	}
-	if bucket != "" {
+	if bucket != "" && !opt.Apart {
 		return 0, fmt.Errorf("the files of that server are in %s. Make a backup with bonito admin backup and restore that", bucket)
 	}
 
@@ -260,6 +263,7 @@ func Restore(ctx context.Context, from, to string, opt RestoreOptions) (lost int
 	}
 	disk, onDisk := blocks.(*Disk)
 	old := &Disk{dir: filepath.Join(from, "blocks")}
+	cache := &blockCache{dir: filepath.Join(from, "cache")}
 	group, inner := errgroup.WithContext(ctx)
 	group.SetLimit(4)
 	var missing atomic.Int64
@@ -267,6 +271,11 @@ func Restore(ctx context.Context, from, to string, opt RestoreOptions) (lost int
 	for hash := range hashes {
 		group.Go(func() error {
 			data, err := large(inner, old, hash)
+			if err != nil && opt.Apart {
+				if kept, e := os.ReadFile(cache.file(hash)); e == nil && api.HashBlock(kept) == hash {
+					data, err = kept, nil
+				}
+			}
 			if inner.Err() != nil {
 				return inner.Err()
 			} else if errors.Is(err, fs.ErrPermission) {
@@ -313,6 +322,11 @@ func Restore(ctx context.Context, from, to string, opt RestoreOptions) (lost int
 	}
 	if err := renew(ctx, fresh, opt.Bucket, id); err != nil {
 		return lost, err
+	}
+	if opt.Apart {
+		if err := apartFromShared(ctx, fresh); err != nil {
+			return lost, err
+		}
 	}
 	// Versions saved since the backup was made had numbers that come again.
 	if err := onDatabase(ctx, databaseURL(fresh), func(q *conn) error {
@@ -426,10 +440,10 @@ const purging = 1
 
 // purgeOld removes the drives that were deleted too long ago to come back, and
 // finishes what an interrupted purge left.
-func (s *Store) purgeOld(ctx context.Context) error {
+func (s *Store) purgeOld(ctx context.Context, now time.Time) error {
 	var old []string
 	if err := s.read(ctx, func(q *conn) error {
-		return q.each(`SELECT id FROM drives WHERE deleted < ?`, []any{s.now().Add(-purgeAfter).UnixNano()}, func(rows *sql.Rows) (bool, error) {
+		return q.each(`SELECT id FROM drives WHERE deleted < ?`, []any{now.Add(-purgeAfter).UnixNano()}, func(rows *sql.Rows) (bool, error) {
 			var id string
 			err := rows.Scan(&id)
 			old = append(old, id)

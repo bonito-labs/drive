@@ -5,8 +5,8 @@ import { useNow, useStore } from "../lib/store.js";
 import { pickFolder } from "../lib/actions.js";
 import { clients, reachWarning, setup, viaBonito } from "../lib/clients.js";
 import { Bar, Nav, Title, inApp } from "../lib/page.js";
-import { Button, Icon, Loading, Name, Notice, Select, ask, openDialog, openMenu, toast, toastError, useLoad } from "../lib/ui.js";
-import { LinkWarnings, Paste, linkHeading, timeLeft } from "./people.js";
+import { Button, Icon, Loading, Name, Notice, Select, ask, cause, openDialog, openMenu, toast, toastError, useLoad } from "../lib/ui.js";
+import { LinkWarnings, Paste, endsLater, linkHeading, timeLeft } from "./people.js";
 import { FolderRules } from "./folder-rules.js";
 
 const HOUR = 3600;
@@ -135,7 +135,7 @@ export function AccessView({ scoped = false }) {
       ${tokens.data && html`<${Button} id="connect-agent" aria-label="Connect an agent" onClick=${connect}><span>Connect<span class="action-tail"> agent</span></span><//>`}
     <//>
     <div class="settings" ref=${settings} onScroll=${trackScroll} onFocusIn=${() => { reading.away = false; }}>
-    ${tokens.error && html`<${Notice} tone="error" action=${html`<${Button} onClick=${tokens.reload}>Try again<//>`}>${tokens.error.message}<//>`}
+    ${tokens.error && html`<${Notice} tone="error" action=${html`<${Button} onClick=${tokens.reload}>Try again<//>`}>${cause(tokens.error)}<//>`}
     ${!tokens.data ? !tokens.error && html`<${Loading} />` : html`
       ${scoped && html`<div class="connection-scope">
         <span><${Icon} name="drive" />${onlyDrive ? html`<${Name}>${info.name}<//>` : "All drives"}</span>
@@ -170,7 +170,7 @@ export function madeBy(token, all, keep) {
 export function askToEnd(id, { title, text, action }) {
   const looking = new AbortController();
   return ask({
-    title, text: html`${text}<br /><${AlsoEnds} id=${id} until=${looking.signal} />`, action, danger: true,
+    title, text, more: html`<${AlsoEnds} id=${id} until=${looking.signal} />`, action, danger: true,
     run: () => { looking.abort(); return account.revokeToken(id); },
   });
 }
@@ -181,7 +181,7 @@ function AlsoEnds({ id, until }) {
   if (!data) return "Checking what else ends with it…";
   const parts = [data.invites && plural(data.invites, "open invite"), data.links && plural(data.links, "file link"),
     data.sign_ins && plural(data.sign_ins, "unused sign-in link"), data.holds && `${plural(data.holds, "change")} waiting for your answer`].filter(Boolean);
-  return parts.length ? `Also ends: ${parts.join(", ")}.` : "Nothing else ends with it.";
+  return parts.length ? `Also ends: ${parts.join(", ")}.` : "Nothing else stops working.";
 }
 
 function Token({ token, all, now, drives, current, onDone }) {
@@ -196,7 +196,7 @@ function Token({ token, all, now, drives, current, onDone }) {
     const ends = madeBy(token, all, store.me.token.id);
     const text = gone ? "It has expired and does nothing. This takes it off the list."
       : current ? `This signs you out of ${here}. Agents you connected from it keep working. To get back in you need a new sign-in link.`
-      : `It can no longer read or change files. What it saved stays.${ends.length ? ` What was connected from it ends too: ${ends.map((other) => visibleName(other.label)).join(", ")}.` : ""}`;
+      : `It can no longer read or change files. What it saved stays.${endsLater(store.me)}${ends.length ? ` What was connected from it ends too: ${ends.map((other) => visibleName(other.label)).join(", ")}.` : ""}`;
     const title = current ? `Sign out of ${here}?` : `Remove ${label}?`;
     const sure = gone ? await ask({ title, text, action, danger: true, run: () => account.revokeToken(token.id) })
       : await askToEnd(token.id, { title, text, action });
@@ -226,7 +226,7 @@ function browserDialog() {
     const heading = data ? linkHeading(data.url, title) : title;
     return html`
       <h2>${heading}</h2>
-      ${error && html`<p class="field-error" role="alert">${error.message}</p>`}
+      ${error && html`<p class="field-error" role="alert">${cause(error)}</p>`}
       ${!data && !error && html`<${Loading} />`}
       ${data && html`
         <p>This single-use link signs the other browser in as you. It expires in ${timeLeft(data.expires)}.</p>
@@ -236,7 +236,7 @@ function browserDialog() {
         ${error && html`<${Button} onClick=${reload}>Try again<//>`}
         <${Button} onClick=${() => close()}>Done<//>
       </div>`;
-  }, { label: title, wide: true });
+  }, { label: title });
 }
 
 /** Whether the new access has been used, which the server writes down at once the first time. */

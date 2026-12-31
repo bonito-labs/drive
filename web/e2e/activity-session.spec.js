@@ -15,9 +15,8 @@ test("a pasted session finds saves across the drive and follows a file through a
 
   await signIn();
   await page.goto(drive.url("Team", "activity"));
-  await page.getByRole("button", { name: "Find session by ID" }).click();
-  await page.getByRole("textbox", { name: "Session ID" }).fill(session["Bonito-Session"]);
-  await page.getByRole("button", { name: "View session" }).click();
+  await page.getByRole("searchbox", { name: "Filter by path or session" }).fill(session["Bonito-Session"]);
+  await page.getByRole("link", { name: "View full session" }).click();
   const summary = page.locator(".activity-session").filter({ has: page.getByRole("link", { name: "All activity" }) });
   await expect(summary).toContainText("3 saves · 2 files");
   await page.getByRole("button", { name: "Files", exact: true }).click();

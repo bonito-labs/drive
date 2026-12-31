@@ -13,7 +13,7 @@ class CliCase(Case):
         self.local = Path(self.folder())
         self.cli_env = {k: v for k, v in os.environ.items() if not k.upper().startswith("BONITO_")}
         self.cli_env.update(
-            HOME=str(self.local), USERPROFILE=str(self.local), BONITO_HOME=str(self.local),
+            HOME=str(self.local), USERPROFILE=str(self.local), BONITO_HOME=str(self.local / ".bonito"),
             BONITO_URL=self.server.url, BONITO_DRIVE=self.name, BONITO_TOKEN=self.server.token,
             NO_PROXY="127.0.0.1,localhost,::1",
         )

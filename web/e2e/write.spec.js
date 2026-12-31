@@ -85,6 +85,7 @@ test.describe("editing", () => {
     await expect(notice(page, "A newer version was saved.")).toBeVisible();
     await notice(page, "A newer version").getByRole("button", { name: "See what changed" }).click();
     await expect(dialog(page)).toContainText("THREE");
+    await expect(dialog(page).locator(".diff.words")).toBeVisible();
     await dialog(page).getByRole("button", { name: "Close" }).click();
     await box(page).evaluate((el) => el.setSelectionRange(8, 8));
     await save(page);
@@ -190,6 +191,17 @@ test.describe("editing", () => {
       await expect(sheet).toHaveCount(0);
     }
     expect(await drive.read("plan.txt")).toBe(THEIRS);
+  });
+
+  test("one Escape closes Compare however long it was open", async ({ page, problems }) => {
+    await clash(page, problems);
+    await button(page, "Compare").press("Enter");
+    const sheet = dialog(page);
+    await expect(button(sheet, "Close")).toBeFocused();
+    // Longer than a hint needs to appear.
+    await page.waitForTimeout(1000);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
   });
 
   test("Use mine applies only to the version shown in Compare", async ({ page, problems }) => {
@@ -378,7 +390,12 @@ test.describe("editing", () => {
     await page.getByRole("menuitem", { name: "New note…" }).click();
     await expect(dialog(page).getByLabel("Name")).toHaveValue("Untitled.md");
     expect(await dialog(page).getByLabel("Name").evaluate((el) => [el.selectionStart, el.selectionEnd])).toEqual([0, 8]);
-    await page.keyboard.type("ideas");
+    await dialog(page).getByLabel("Name").fill("a/b");
+    await button(page, "Create note").click();
+    await expect(dialog(page).getByRole("alert")).toContainText("slash");
+    await expect(dialog(page).getByLabel("Name")).toBeFocused();
+    await dialog(page).getByLabel("Name").fill("");
+    await page.keyboard.type("ideas.md");
     await button(page, "Create note").click();
     await expect(box(page)).toBeFocused();
     await expect(page).toHaveURL(`${drive.url("ideas.md")}?edit=1`);

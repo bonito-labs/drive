@@ -43,6 +43,7 @@ func mountCommand(ctx context.Context, env Env, args []string) error {
 	})
 	login := addLoginFlags(fs)
 	const usage = "mount [options] [DRIVE] [FOLDER]"
+	dropKeys()
 	rest, ok, err := parse(env, fs, args, usage, -1)
 	if !ok {
 		if err == nil {
@@ -115,6 +116,9 @@ func mountCommand(ctx context.Context, env Env, args []string) error {
 	}
 	if err := r.printMounted(env, live, false, *asJSON); err != nil {
 		return err
+	}
+	if !*asJSON {
+		tellNotice(ctx, env, r.Server)
 	}
 	return afterMount(ctx, env, login, *asJSON)
 }
@@ -362,7 +366,7 @@ func spawnMount(ctx context.Context, env Env, r mountRecord) (mountState, error)
 	cmd := exec.Command(exe, mountProcess)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(string(plan)), tell, log
 	cmd.Dir = r.state
-	cmd.Env = append(os.Environ(), "BONITO_HOME="+c.Dir())
+	cmd.Env = append(childEnv(false), "BONITO_HOME="+c.Dir())
 	detach(cmd)
 	err = cmd.Start()
 	tell.Close()

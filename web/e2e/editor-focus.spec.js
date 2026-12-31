@@ -47,6 +47,7 @@ test("a narrow editor keeps its actions together and Preview uncovers the draft"
       expect(Math.abs(box.y + box.height / 2 - save.y - save.height / 2)).toBeLessThan(1);
     }
     await expect(status(page)).toHaveText("Unsaved");
+    expect(width - save.x - save.width).toBe(16);
     await expect(status(page)).toBeInViewport();
     const name = bar.getByRole("link", { name: "plan.md" });
     expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);

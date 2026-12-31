@@ -5,7 +5,7 @@ test("path and person filters fit beside Activity and survive a trip into a chan
   const label = "Claude Code on studio (for you)";
   await signIn();
   await page.goto(`${server.url}/activity/${id}`);
-  const field = page.getByRole("searchbox", { name: "Filter by path" });
+  const field = page.getByRole("searchbox", { name: /^Filter by path/ });
   const who = page.getByRole("combobox", { name: "Show changes by" });
   const title = page.getByRole("heading", { name: "Activity", exact: true });
   await expect(who.getByRole("option", { name: label })).toHaveCount(1);
@@ -24,7 +24,7 @@ test("path and person filters fit beside Activity and survive a trip into a chan
   await field.fill("1 overview.md");
   const change = page.getByRole("row").filter({ hasText: "1 overview.md" });
   await change.click();
-  await expect(page.getByRole("heading", { name: "Claude Code on studio" })).toBeVisible();
+  await expect(page.locator(".bar-about")).toContainText("Claude Code on studio");
   await expect(page.getByRole("link", { name: "1 overview.md" })).toBeVisible();
   await page.getByRole("link", { name: "1 overview.md" }).click();
   await expect(page.locator(".file-body")).toBeVisible();
@@ -40,7 +40,7 @@ test("a shared folder and action stay above the files, including when filtered",
   await page.setViewportSize({ width: 1031, height: 400 });
   await signIn();
   await page.goto(drive.url("", "activity"));
-  await page.getByRole("searchbox", { name: "Filter by path" }).fill("part-5.md");
+  await page.getByRole("searchbox", { name: /^Filter by path/ }).fill("part-5.md");
   const detail = page.locator(".split-detail");
   const heading = detail.locator("header");
   await expect(heading).toContainText("Added 16 files to Team/Report");
@@ -75,4 +75,38 @@ test("separate folders and previous names stay with each file", async ({ page, c
   await expect(detail.getByText("was plan.md")).toBeVisible();
   await expect(detail.getByText("was budget.md")).toBeVisible();
   await expect(detail.getByText("Renamed", { exact: true })).toHaveCount(2);
+});
+
+test("a save note names the row and its detail, with who and what underneath", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ "plan.md": "First" });
+  const { id, rev } = await drive.stat("plan.md");
+  await client.send("POST", `${drive.base}/commits`, {
+    key: crypto.randomUUID(), message: "Agree the launch date", ops: [{ kind: "move", id, base: rev, to: "launch.md" }],
+  }, { "Bonito-Session": "note" });
+  await signIn();
+  await page.goto(drive.url("", "activity"));
+  const row = page.getByRole("row").filter({ hasText: "Agree the launch date" });
+  await expect(row.locator(".name")).toHaveText("Agree the launch date");
+  await expect(row.locator(".under")).toContainText("You · Renamed plan.md to launch.md");
+  await expect(page.locator(".split-detail").getByRole("heading", { name: "Agree the launch date" })).toBeVisible();
+});
+
+test("an empty drive's Activity has nothing to filter", async ({ page, client, signIn }) => {
+  const drive = await client.drive({});
+  await signIn();
+  await page.goto(drive.url().replace("/files/", "/activity/"));
+  await expect(page.getByRole("heading", { name: "No activity yet" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: /^Filter by path/ })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Show changes by" })).toHaveCount(0);
+});
+
+test("the title row of Activity lines up with the change beside it", async ({ page, server, client, signIn }) => {
+  const { id } = await client.send("GET", "/v1/drives/Field%20notes");
+  await page.setViewportSize({ width: 960, height: 700 });
+  await signIn();
+  await page.goto(`${server.url}/activity/${id}`);
+  const change = page.locator(".split-detail > .bar");
+  await expect(change.locator(".bar-about")).toBeVisible();
+  const [bar, filters] = [await change.boundingBox(), await page.locator(".activity-filters").boundingBox()];
+  expect(Math.abs(bar.y + bar.height - 1 - filters.y)).toBeLessThanOrEqual(1);
 });

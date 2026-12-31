@@ -41,3 +41,43 @@ test("the full Preferences form fits at laptop height as the window changes widt
     expect(await prefs.evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(0);
   }
 });
+
+test("the drive filter and drive actions end level with the lists below them", async ({ page, client, signIn }) => {
+  const long = "Supplier contracts and long-term purchasing agreements for the Nordics";
+  const real = await client.send("GET", "/v1/drives/Field%20notes");
+  const extra = Array.from({ length: 7 }, (_, i) => ({ ...real, id: `${real.id}-${i}`, name: `Extra ${i}` }));
+  await page.route("**/v1/drives", (route) => route.request().method() === "GET"
+    ? route.fulfill({ json: { drives: [{ ...real, name: long }, ...extra] } }) : route.continue());
+  await signIn();
+  await page.keyboard.press("Control+,");
+  const box = page.getByRole("dialog", { name: "Settings" });
+  const right = (locator) => locator.evaluate((el) => Math.round(el.getBoundingClientRect().right));
+  for (const width of [1280, 900, 640]) {
+    await page.setViewportSize({ width, height: 700 });
+    await settings(page).getByRole("link", { name: "My drives" }).click();
+    const filter = box.getByRole("searchbox", { name: "Filter drives" });
+    expect(await right(filter)).toBe(await right(box.locator(".drive-list")));
+    await expect(filter).toHaveCSS("background-image", /svg/);
+    await box.getByRole("link", { name: long }).click();
+    expect(await right(box.getByRole("link", { name: "Open drive" }))).toBe(await right(box.locator(".settings-group").first()));
+    expect(await box.getByRole("main").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+});
+
+test("names and choices keep room for their words in a narrow window", async ({ page, client, signIn }) => {
+  const real = await client.send("GET", "/v1/drives/Field%20notes");
+  await signIn();
+  await page.setViewportSize({ width: 480, height: 760 });
+  await page.goto(`${client.url}/people/${real.id}`);
+  const rows = page.getByRole("list", { name: "People in this drive" }).getByRole("listitem");
+  await expect(rows.filter({ hasText: "Mei Lin" })).toBeVisible();
+  for (const row of await rows.all()) expect((await row.boundingBox()).height).toBeLessThan(76);
+  await agents(settings(page)).click();
+  await page.locator(".folder-rules .built-in > summary").click();
+  const rule = page.getByRole("list", { name: "Built-in rules in order" }).getByRole("listitem").first();
+  expect((await rule.locator("summary").boundingBox()).width).toBeGreaterThan(140);
+  const prefs = await openPreferences(page);
+  const name = await prefs.getByText("Direct links still open their own drive.").boundingBox();
+  expect(name.width).toBeGreaterThan(140);
+  expect(name.height).toBeLessThan(40);
+});

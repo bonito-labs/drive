@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/bonito-labs/drive/internal/api"
+	"github.com/bonito-labs/drive/internal/cloud"
 	"github.com/bonito-labs/drive/internal/store"
 )
 
@@ -21,6 +22,8 @@ type Config struct {
 	Name    string // shown to people who connect
 	Version string
 	Bucket  string // where large blocks go, such as s3://name; in Data if empty
+	// Cloud is the log that the data shares with other computers, if it does.
+	Cloud *cloud.Link
 
 	Console http.Handler // everything that is not the API; may be nil
 	// MCP makes the handler for /mcp. It may be nil.
@@ -50,6 +53,9 @@ type Server struct {
 	closed  error
 	storeMu sync.RWMutex // Store
 	placeMu sync.Mutex   // placeFile
+
+	catchMu  sync.Mutex
+	catching chan struct{} // up with the other computers, because a person looks; closed after it
 
 	turn      sync.Mutex // one change of role at a time; the fields below
 	replica   *store.Replica
@@ -110,7 +116,7 @@ func (s *Server) routes(st *store.Store) http.Handler {
 	b := storeBackend{st, s.live}
 	v1 := serverBackend{b, s}
 	mux := http.NewServeMux()
-	mux.Handle("/v1/", newHandler(v1, s.signInRoutes(v1), s.linkRoutes, steeringRoutes, s.liveRoutes))
+	mux.Handle("/v1/", s.quietThroughProxies(newHandler(v1, s.signInRoutes(v1), s.linkRoutes, steeringRoutes, s.liveRoutes)))
 	mux.HandleFunc("/l/{secret}/{name...}", s.openLink)
 	if s.cfg.MCP != nil {
 		mux.Handle("/mcp", s.cfg.MCP(b.open))
@@ -119,6 +125,7 @@ func (s *Server) routes(st *store.Store) http.Handler {
 		mux.Handle("/", s.cfg.Console)
 	}
 	s.routeShare(mux, v1)
+	s.routeStorage(mux, v1, st)
 	return mux
 }
 

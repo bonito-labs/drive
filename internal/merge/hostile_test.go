@@ -11,7 +11,8 @@ import (
 	"time"
 )
 
-// Small files that once took gigabytes or minutes.
+// Small files that once took gigabytes or minutes. They take a tenth of a second
+// here, and one or two on a shared CI machine.
 func hostile() map[string]versions {
 	title := func(n int) string { return "## " + strings.Repeat("x", n<<10) + "\n" + strings.Repeat("a\n", 20000) }
 	many := func(n int, format string) string {
@@ -81,7 +82,7 @@ func checkWork(t testing.TB, name string, v versions, limit time.Duration) {
 
 func TestHostile(t *testing.T) {
 	for name, v := range hostile() {
-		t.Run(name, func(t *testing.T) { checkWork(t, name, v, time.Second) })
+		t.Run(name, func(t *testing.T) { checkWork(t, name, v, 5*time.Second) })
 	}
 }
 

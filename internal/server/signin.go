@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bonito-labs/drive/internal/api"
+	"github.com/bonito-labs/drive/internal/cloud"
 	"github.com/bonito-labs/drive/internal/store"
 )
 
@@ -38,6 +39,20 @@ func (a signedIn) Open(ctx context.Context, drive string) (api.Drive, error) {
 	return a.s.live.open(ctx, a.Account, drive)
 }
 
+// storageTrouble is all that agents and guests hear. The rest names the storage.
+const storageTrouble = "This server cannot reach its shared storage now." + cloud.StillWorks
+
+func (a signedIn) Me(ctx context.Context) (api.Me, error) {
+	me, err := a.Account.Me(ctx)
+	if a.s.cfg.Cloud != nil {
+		me.Server.Shared, me.Server.Notice = true, a.s.cfg.Cloud.State().Message
+		if me.Server.Notice != "" && !(me.User.Admin && me.Token.Kind == api.DeviceToken) {
+			me.Server.Notice = storageTrouble
+		}
+	}
+	return me, err
+}
+
 func (a signedIn) CreateInvite(ctx context.Context, drive string, role api.Role, ttl time.Duration) (api.Invite, error) {
 	invite, err := a.Account.CreateInvite(ctx, drive, role, ttl)
 	if err == nil {
@@ -61,6 +76,9 @@ func (b serverBackend) SessionAccount(r *http.Request, cookie, session string) (
 	a, err := b.Store.SessionAccount(cookie, session)
 	if err != nil {
 		return nil, err
+	}
+	if r.Pattern == "GET /v1/me" && r.URL.Query().Has("look") {
+		b.s.catchUp()
 	}
 	return signedIn{a, b.s}, nil
 }

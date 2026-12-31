@@ -1,15 +1,15 @@
 import { Component, html, render, useEffect, useLayoutEffect, useMemo, useState } from "./lib/html.js";
 import { followAccent } from "./lib/accent.js";
-import { AccountButton, firstDrive, rememberDrive } from "./lib/account.js";
+import { firstDrive, rememberDrive } from "./lib/account.js";
 import { account, isTransient, onForbidden, onSignedOut } from "./lib/api.js";
 import { checkName } from "./lib/ops.js";
 import { startPage, usePreference } from "./lib/preferences.js";
 import { clearRecent, rememberOpened } from "./lib/recent.js";
 import { DRIVE_VIEWS, Link, navigate, openSettings, parse, place, settingsUrl, urlFor, useRoute } from "./lib/router.js";
-import { DriveSession, Store, StoreProvider, useEntry, useStore } from "./lib/store.js";
+import { DriveSession, Store, StoreProvider, useEntry, useNotice, useStore } from "./lib/store.js";
 import { Needs } from "./lib/needs.js";
-import { Bar, Crumbs, Nav, Sidebar, WindowStrip, inApp } from "./lib/page.js";
-import { Button, Empty, Loading, Name, ask, closeOverlays, undoLast } from "./lib/ui.js";
+import { Bar, Crumbs, Nav, PlainSidebar, Sidebar, WindowStrip, inApp } from "./lib/page.js";
+import { Button, Empty, Loading, Name, ask, cause, closeOverlays, undoLast } from "./lib/ui.js";
 import { NeedsView, useNeeds, useNeedsElsewhere } from "./views/needs.js";
 import { UploadPanel } from "./views/uploads.js";
 import { FolderView } from "./views/files.js";
@@ -76,7 +76,7 @@ function App() {
   if (route.view === "join") return html`<${JoinView} code=${route.hash} me=${session.me} onDone=${async (drive) => { await load(); navigate(urlFor("files", drive.id), { replace: true }); }} />`;
   if (session.loading) return html`<${Loading} label="Opening Bonito Drive" />`;
   if (session.error) {
-    return html`<main class="plain-page"><${Empty} title="Bonito Drive did not open" action=${html`<${Button} tone="primary" onClick=${() => { setSession({ loading: true }); load(); }}>Try again<//>`}>${session.error.message}<//></main>`;
+    return html`<main class="plain-page"><${Empty} icon="drive" title="Bonito Drive did not open" action=${html`<${Button} tone="primary" onClick=${() => { setSession({ loading: true }); load(); }}>Try again<//>`}>${cause(session.error)}<//></main>`;
   }
   if (session.signedOut) return html`<${SignInView} ended=${session.ended} onDone=${load} />`;
   if (route.view === "device") return html`<${DeviceView} me=${session.me} />`;
@@ -102,13 +102,12 @@ function Main({ route, session, uploads, onDrives, onUser }) {
     if (first) return html`<${Loading} />`;
     const direct = route.view === "settings";
     const section = direct ? route.path || route.query.get("section") || "index" : route.settings;
-    return html`<main class="plain-page" inert=${Boolean(section)} aria-hidden=${Boolean(section)}>
-      <div class="account-corner"><${AccountButton} me=${me} drives=${drives} /></div>
-      ${!drives.length ? html`<${Empty} title="You have no drives yet" action=${onCreate && html`<${Button} tone="primary" onClick=${onCreate}>Create a drive<//>`}>
+    return html`<div class="app outside" inert=${Boolean(section)} aria-hidden=${Boolean(section)}><${PlainSidebar} me=${me} drives=${drives} /><main>
+      ${!drives.length ? html`<${Empty} icon="drive" title="You have no drives yet" action=${onCreate && html`<${Button} tone="primary" onClick=${onCreate}>Create a drive<//>`}>
         A drive is a folder you share with people and agents. ${onCreate ? "Create one, or ask someone" : "Ask a drive's owner"} for an invite link.<//>`
-        : html`<${Empty} title="You cannot open this drive" action=${html`<${Link} class="button primary" href="/">Go to your drives<//>`}>
+        : html`<${Empty} icon="drive" title="You cannot open this drive" action=${html`<${Link} class="button primary" href="/">Go to your drives<//>`}>
           It was deleted, or you are not a member. Ask its owner to invite you.<//>`}
-    </main>
+    </main></div>
     ${section && html`<${Settings} section=${section} direct=${direct} me=${me} drives=${drives} uploads=${uploads}
       onDrives=${onDrives} onUser=${onUser} onCreate=${onCreate} />`}`;
   }
@@ -151,6 +150,7 @@ function DriveApp({ info, me, drives, uploads, route, onCreate, onDrives, onUser
   }, []);
   store.info = info;
   store.me = me;
+  const notice = useNotice(me);
   const needs = useNeeds(store, route);
   const elsewhere = useNeedsElsewhere(drives, info.id, me.user.id);
   const asked = MOVED[route.view] ?? route.view;
@@ -163,7 +163,7 @@ function DriveApp({ info, me, drives, uploads, route, onCreate, onDrives, onUser
 
   return html`<${StoreProvider} value=${store}><${Needs.Provider} value=${needs}>
     <div class="app" inert=${Boolean(section)} aria-hidden=${Boolean(section)}>
-      <${Sidebar} view=${view} route=${workspace} folder=${folder} drives=${drives} needs=${needs.count} elsewhere=${elsewhere} offline=${state === "reconnecting"} onCreate=${onCreate}>
+      <${Sidebar} view=${view} route=${workspace} folder=${folder} drives=${drives} needs=${needs.count} elsewhere=${elsewhere} trouble=${state === "reconnecting" ? "Reconnecting…" : notice} onCreate=${onCreate}>
         <${UploadPanel} />
       <//>
       <main class=${`view-${view}`}>
@@ -191,7 +191,7 @@ class Guard extends Component {
 
   render({ children }, { error }) {
     if (!error) return children;
-    return html`<${Empty} title="This page stopped working" action=${html`<${Button} tone="primary" onClick=${() => location.reload()}>Reload the page<//>`}>Your files are safe on the server.<//>`;
+    return html`<${Empty} icon="text" title="This page stopped working" action=${html`<${Button} tone="primary" onClick=${() => location.reload()}>Reload the page<//>`}>Your files are safe on the server.<//>`;
   }
 }
 
@@ -225,10 +225,10 @@ function PathView({ route, setFolder, recent }) {
   if (error) {
     const missing = error.code === "not_found";
     const parent = route.path.split("/").slice(0, -1).join("/");
-    return html`${bar}<${Empty} title=${missing ? "There is nothing here" : "This did not open"} action=${html`
+    return html`${bar}<${Empty} icon=${missing ? "search" : "text"} title=${missing ? "There is nothing here" : "This did not open"} action=${html`
       ${missing ? html`<${Link} class="button" href=${urlFor("files", store.info.id, parent)}>Go to the folder<//><${Link} class="button" href=${urlFor("trash", store.info.id)}>Look in the trash<//>`
         : html`<${Button} onClick=${reload}>Try again<//>`}`}>
-      ${missing ? html`<${Name}>${route.path.split("/").at(-1)}<//> may have been renamed, moved or deleted.` : error.message}<//>`;
+      ${missing ? html`<${Name}>${route.path.split("/").at(-1)}<//> may have been renamed, moved or deleted.` : cause(error)}<//>`;
   }
   // A folder chosen by ID must not list whatever took its old path.
   const moving = editID && entry?.kind === "folder" && entry.path !== route.path;

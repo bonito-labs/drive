@@ -95,14 +95,28 @@ func serve(ctx context.Context, env Env, args []string) error {
 		}
 	}
 	mcp.Version = Version
+	log := slog.New(slog.NewTextHandler(env.Stderr, nil))
+	link, opened, err := openCloud(ctx, env, dir, log)
+	if err != nil {
+		return err
+	}
+	if link != nil {
+		if *bucket != "" {
+			return Usagef("--bucket is for a server of its own. This computer keeps its drives in cloud storage already.")
+		}
+		defer link.Close()
+	}
 	s, err := server.New(server.Config{
 		Data: dir, Bucket: *bucket, Name: cmp.Or(*name, hostName()), Version: Version, Console: web.Handler(), MCP: mcp.Handler,
-		Log: slog.New(slog.NewTextHandler(env.Stderr, nil)),
+		Log: log, Cloud: link,
 	})
 	if err != nil {
 		return err
 	}
 	defer s.Close()
+	if err := opened(); err != nil {
+		return err
+	}
 	if *name != "" {
 		if err := keepLine(nameFile, *name); err != nil {
 			return err
@@ -140,6 +154,10 @@ func serve(ctx context.Context, env Env, args []string) error {
 			fmt.Fprintf(env.Stderr, "Serving %s at %s\n", dir, local)
 			if role := s.Role(); role != server.Leader {
 				fmt.Fprintf(env.Stderr, "This server is a %s one. bonito status says more.\n", role)
+			}
+			if link != nil {
+				state := link.State()
+				printCloud(env.Stderr, &state)
 			}
 			if d := s.Domain(); d != "" {
 				fmt.Fprintf(env.Stderr, "Also at https://%s. To sign in another computer: bonito invite --me\n", d)

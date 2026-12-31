@@ -48,6 +48,8 @@ test("the role and duration stay with the link while it is being made", async ({
   }
   await expect(box.getByRole("group", { name: "Invite link" })).toBeVisible();
   await expect(box).toContainText("One person can join as a viewer within 1 day. Copy the link now. It won’t appear again.");
+  const outer = await box.locator(".paste").first().boundingBox(), copy = await box.getByRole("button", { name: "Copy the invite link" }).boundingBox();
+  expect(copy.x + copy.width).toBeLessThan(outer.x + outer.width);
   await expect(box).toContainText("only works on this computer");
   await box.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("list", { name: "Open invites" })).toContainText("Viewer invite");

@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/bonito-labs/drive/internal/api"
@@ -31,13 +32,16 @@ type Bucket struct {
 	base   url.URL
 	prefix string // of every key, "" or ending in a slash
 	region string
-	key    string
-	secret string
-	token  string
+	keys   atomic.Pointer[bucketKeys]
 	http   *http.Client
 	now    func() time.Time
 	pause  time.Duration // before the first retry
+	// unsure is the id of a bucket that could not be asked for it when the server
+	// started. Nothing is changed there before it was.
+	unsure atomic.Pointer[string]
 }
+
+type bucketKeys struct{ id, secret, token string }
 
 const bucketTries = 4
 
@@ -56,7 +60,6 @@ func OpenBucket(address string, getenv func(string) string) (*Bucket, error) {
 	}
 	b := &Bucket{
 		name: address, host: u.Host, region: cmp.Or(q.Get("region"), getenv("AWS_REGION"), "us-east-1"),
-		key: getenv("AWS_ACCESS_KEY_ID"), secret: getenv("AWS_SECRET_ACCESS_KEY"), token: getenv("AWS_SESSION_TOKEN"),
 		now: time.Now, pause: 200 * time.Millisecond,
 		http: &http.Client{
 			Transport: &http.Transport{
@@ -66,7 +69,9 @@ func OpenBucket(address string, getenv func(string) string) (*Bucket, error) {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
-	if b.key == "" || b.secret == "" {
+	keys := &bucketKeys{getenv("AWS_ACCESS_KEY_ID"), getenv("AWS_SECRET_ACCESS_KEY"), getenv("AWS_SESSION_TOKEN")}
+	b.keys.Store(keys)
+	if keys.id == "" || keys.secret == "" {
 		return nil, errors.New("set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY to the keys of the bucket")
 	}
 	if folder := strings.Trim(u.Path, "/"); folder != "" {
@@ -85,11 +90,35 @@ func OpenBucket(address string, getenv func(string) string) (*Bucket, error) {
 }
 
 func (b *Bucket) Put(ctx context.Context, hash string, data []byte) error {
-	res, err := b.ask(ctx, http.MethodPut, hash, nil, data, "")
-	if err != nil {
-		return err
+	_, err := b.put(ctx, hash, data)
+	return err
+}
+
+// put returns the tag that the service gave the object, if any.
+func (b *Bucket) put(ctx context.Context, name string, data []byte) (tag string, err error) {
+	if err := b.sure(ctx); err != nil {
+		return "", err
 	}
-	return finish(res)
+	res, err := b.ask(ctx, http.MethodPut, name, nil, data, "")
+	if err != nil {
+		return "", err
+	}
+	return res.Header.Get("ETag"), finish(res)
+}
+
+// sure checks once that the bucket is the one of this server.
+func (b *Bucket) sure(ctx context.Context) error {
+	id := b.unsure.Load()
+	if id == nil {
+		return nil
+	}
+	if mark, err := b.mark(ctx); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	} else if mark != *id {
+		return fmt.Errorf("%w: %s does not have the files of this server any more", errBucket, b.name)
+	}
+	b.unsure.Store(nil)
+	return nil
 }
 
 func (b *Bucket) Has(ctx context.Context, hash string, size int64) (bool, error) {
@@ -159,6 +188,9 @@ func (b *Bucket) from(ctx context.Context, hash string, offset, length int64) (i
 }
 
 func (b *Bucket) Delete(ctx context.Context, hash string) error {
+	if err := b.sure(ctx); err != nil {
+		return err
+	}
 	res, err := b.ask(ctx, http.MethodDelete, hash, nil, nil, "")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -210,26 +242,48 @@ const claimFile = "bucket.new"
 // claimBucket takes an empty bucket, or an empty folder in one, for the server
 // that has its data in dir.
 func claimBucket(ctx context.Context, dir string, opt Options) (*Bucket, string, error) {
-	b, err := OpenBucket(opt.Bucket, opt.getenv())
+	getenv, err := opt.keys(dir)
 	if err != nil {
 		return nil, "", err
 	}
-	claim := filepath.Join(dir, claimFile)
-	kept, _ := os.ReadFile(claim)
+	b, err := OpenBucket(opt.Bucket, getenv)
+	if err != nil {
+		return nil, "", err
+	}
+	id, err := b.claim(ctx, dir)
+	if err != nil {
+		return nil, "", err
+	}
+	return b, id, nil
+}
+
+var errTaken = errors.New("belongs to another Bonito server")
+
+func (b *Bucket) claim(ctx context.Context, dir string) (string, error) {
+	kept, _ := os.ReadFile(filepath.Join(dir, claimFile))
 	id := strings.TrimSpace(string(kept))
 	mark, err := b.mark(ctx)
 	if err == nil && mark == id && id != "" {
-		return b, id, nil
+		return id, nil
 	} else if err == nil {
-		return nil, "", fmt.Errorf("%s belongs to another Bonito server. Give this one a folder of its own, such as s3://%s/second", b.name, b.host)
+		return "", fmt.Errorf("%s %w. Give this one a folder of its own, such as s3://%s/second", b.name, errTaken, b.host)
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return nil, "", err
+		return "", err
 	}
 	id = newID("bkt")
-	if err := errors.Join(os.WriteFile(claim, []byte(id), 0o600), syncFile(claim)); err != nil {
-		return nil, "", err
+	if err := writeClaim(dir, id); err != nil {
+		return "", err
 	}
-	return b, id, b.Put(ctx, markFile, []byte(id+"\n"))
+	if err := b.Put(ctx, markFile, []byte(id+"\n")); err != nil {
+		return "", err
+	}
+	// Another server may have done the same since the first look.
+	if mark, err := b.mark(ctx); err != nil {
+		return "", err
+	} else if mark != id {
+		return "", fmt.Errorf("%s %w", b.name, errTaken)
+	}
+	return id, nil
 }
 
 // mark reads which server the bucket belongs to.
@@ -253,6 +307,9 @@ func (o Options) getenv() func(string) string {
 // openBlobs finds where the large blocks of this data are, and settles it the
 // first time that a bucket is given.
 func (s *Store) openBlobs(q *conn, attached bool) (Blobs, error) {
+	if b := s.sharedBlobs(attached); b != nil {
+		return b, nil
+	}
 	var kept, id string
 	for key, into := range map[string]*string{"bucket": &kept, "bucket_id": &id} {
 		if _, err := q.get(`SELECT value FROM meta WHERE key = ?`, []any{key}, into); err != nil {
@@ -269,6 +326,9 @@ func (s *Store) openBlobs(q *conn, attached bool) (Blobs, error) {
 			disk.sweep()
 		}
 		disk.early = sameDevice(s.dir, disk.dir)
+		if !attached { // keys of a bucket that was not linked in the end
+			return disk, s.dropKeys()
+		}
 		return disk, nil
 	}
 	ctx, cancel := context.WithTimeout(bg, time.Minute)
@@ -289,20 +349,47 @@ func (s *Store) openBlobs(q *conn, attached bool) (Blobs, error) {
 		}
 		return b, removeAll(filepath.Join(s.dir, claimFile))
 	}
-	b, err := OpenBucket(address, s.opt.getenv())
+	getenv, err := s.opt.keys(s.dir)
 	if err != nil {
 		return nil, err
 	}
-	mark, err := b.mark(ctx)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	b, err := OpenBucket(address, getenv)
+	if err != nil {
+		return nil, err
+	}
+	given := KeysKept(s.dir) && !s.opt.keysGiven()
+	look := ctx
+	if given && !attached {
+		var stop context.CancelFunc
+		look, stop = context.WithTimeout(ctx, 5*time.Second)
+		defer stop()
+	}
+	mark, err := b.mark(look)
+	if given && address == kept && err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if attached {
+			return nil, fmt.Errorf("the large files of this server are in a bucket of its own, %s, which cannot be used now. %s If its keys have changed, start Bonito with bonito up, open Settings, then Storage, in the browser and enter the new ones", kept, whyUnusable(err))
+		}
+		// Only the running server can take new keys, and the small files need no bucket.
+		s.log.Warn("the bucket cannot be used now, so large files in it cannot be opened", "bucket", kept, "error", err)
+		b.unsure.Store(&id)
+		s.bucketTrouble(err)
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	} else if mark != id {
 		return nil, fmt.Errorf("the files of this server are in %s, and %s is not that bucket", kept, address)
 	}
 	if address != kept {
-		return b, q.exec(`UPDATE meta SET value = ? WHERE key = 'bucket'`, address)
+		if err := q.exec(`UPDATE meta SET value = ? WHERE key = 'bucket'`, address); err != nil {
+			return nil, err
+		}
 	}
-	return b, nil
+	// Linking the bucket may have stopped before every block had moved.
+	disk := &Disk{dir: filepath.Join(s.dir, "blocks")}
+	if left, err := disk.left(); err != nil || !left {
+		return b, err
+	}
+	disk.next.Store(b)
+	return disk, nil
 }
 
 func finish(res *http.Response) error {
@@ -312,6 +399,14 @@ func finish(res *http.Response) error {
 
 // errBucket is trouble with a bucket that may pass.
 var errBucket = errors.New("the bucket does not work")
+
+// bucketAnswer is a refusal by the service.
+type bucketAnswer struct {
+	status     int
+	code, text string
+}
+
+func (e *bucketAnswer) Error() string { return e.text }
 
 // ask sends a request until the bucket answers it, and hands over a good answer.
 func (b *Bucket) ask(ctx context.Context, method, key string, query url.Values, body []byte, span string) (*http.Response, error) {
@@ -355,7 +450,7 @@ func (b *Bucket) ask(ctx context.Context, method, key string, query url.Values, 
 		res.Body.Close()
 		var problem struct{ Code, Message string }
 		xml.Unmarshal(said, &problem)
-		last = fmt.Errorf("%s %s: %s %s", method, req.URL.Host, res.Status, strings.TrimSpace(problem.Code+" "+problem.Message))
+		last = &bucketAnswer{res.StatusCode, problem.Code, fmt.Sprintf("%s %s: %s %s", method, req.URL.Host, res.Status, strings.TrimSpace(problem.Code+" "+problem.Message))}
 		if res.StatusCode == http.StatusNotFound && problem.Code != "NoSuchBucket" {
 			return nil, fmt.Errorf("%w (%v)", fs.ErrNotExist, last)
 		}
@@ -368,12 +463,12 @@ func (b *Bucket) ask(ctx context.Context, method, key string, query url.Values, 
 
 // sign adds the headers of AWS Signature Version 4.
 func (b *Bucket) sign(req *http.Request, body []byte) {
-	now := b.now().UTC()
+	keys, now := b.keys.Load(), b.now().UTC()
 	day, stamp := now.Format("20060102"), now.Format("20060102T150405Z")
 	req.Header.Set("X-Amz-Date", stamp)
 	req.Header.Set("X-Amz-Content-Sha256", api.HashBlock(body))
-	if b.token != "" {
-		req.Header.Set("X-Amz-Security-Token", b.token)
+	if keys.token != "" {
+		req.Header.Set("X-Amz-Security-Token", keys.token)
 	}
 	names := []string{"host"}
 	for name := range req.Header {
@@ -392,13 +487,13 @@ func (b *Bucket) sign(req *http.Request, body []byte) {
 	canonical := strings.Join([]string{req.Method, req.URL.EscapedPath(), req.URL.RawQuery, headers.String(), signed, api.HashBlock(body)}, "\n")
 	scope := day + "/" + b.region + "/s3/aws4_request"
 	text := "AWS4-HMAC-SHA256\n" + stamp + "\n" + scope + "\n" + api.HashBlock([]byte(canonical))
-	key := []byte("AWS4" + b.secret)
+	key := []byte("AWS4" + keys.secret)
 	for _, part := range []string{day, b.region, "s3", "aws4_request", text} {
 		mac := hmac.New(sha256.New, key)
 		mac.Write([]byte(part))
 		key = mac.Sum(nil)
 	}
-	req.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+b.key+"/"+scope+", SignedHeaders="+signed+", Signature="+hex.EncodeToString(key))
+	req.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+keys.id+"/"+scope+", SignedHeaders="+signed+", Signature="+hex.EncodeToString(key))
 }
 
 // escape encodes all but the characters that a signature leaves as they are.

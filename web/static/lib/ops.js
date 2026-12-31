@@ -13,7 +13,7 @@ const join = (folder, name) => (folder ? `${folder}/${name}` : name);
 /** @returns {string|null} what is wrong with a file or folder name, or null */
 export function checkName(name) {
   if (name === "") return "Enter a name.";
-  if (name === "." || name === "..") return `A name cannot be "${name}".`;
+  if (name === "." || name === "..") return `A name cannot be “${name}”.`;
   if (name.includes("/")) return "A name cannot contain a slash.";
   if (/\p{Cc}/u.test(name)) return "A name cannot contain tabs, line breaks or other control characters.";
   if (/[\u2028-\u202e\u2066-\u2069]/.test(name)) return "That name has hidden characters that change how it reads. Type it again.";

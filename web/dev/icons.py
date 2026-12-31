@@ -24,6 +24,7 @@ keyboard:keyboard open:arrow-up-right look:eye download:download share:share ren
 move:folder-input pin:pin unpin:pin-off locate:folder-open findFolder:folder-search
 newFolder:folder-plus newNote:file-plus upload:upload uploadFolder:folder-up
 zoomIn:zoom-in zoomOut:zoom-out
+cloud:cloud play:play pause:pause sound:volume-2 muted:volume-x
 """.split()
 
 

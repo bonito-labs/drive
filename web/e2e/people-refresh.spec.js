@@ -112,3 +112,15 @@ test("a late drive list cannot restore the previous role", async ({ page, client
   });
   await expect(create).toHaveCount(0);
 });
+
+test("a load error lines up with the page title", async ({ page, client, signIn, problems }) => {
+  problems.allow(/status of 503/);
+  const drive = await client.drive({ "a.txt": "a" });
+  await signIn();
+  await page.route("**/v1/drives/*/members", (route) => route.fulfill({ status: 503, json: { error: { code: "busy", message: "The server is busy." } } }));
+  await page.goto(drive.url("", "people"));
+  const error = page.locator(".settings-window .notice");
+  await expect(error).toBeVisible();
+  const title = await page.getByRole("heading", { name: "People", exact: true }).boundingBox();
+  expect(Math.abs((await error.boundingBox()).x - title.x)).toBeLessThan(1);
+});

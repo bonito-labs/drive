@@ -322,6 +322,67 @@ When an agent, or someone working in the mounted folder, deletes more than 20 fi
 
 New files are an exception, because programs make and remove many files of their own. An agent with its own access can delete any number of files that it made in the last hour, as long as nobody else changed them, or moved or brought back a folder they are in. The same goes for your computer and its mounted folder, but for at most 200 files in an hour. After that, new files count like all others.
 
+## Use it on several computers without a server
+
+This is new. It was tested with a project at supabase.com from one Mac, and not yet with several physical computers. Keep a [backup](#backups) of anything you cannot lose.
+
+`bonito invite --me` needs one computer that is always on. If you have none, your computers can share their drives through a Supabase project of your own. Each computer keeps a full copy of the database and works from that.
+
+Bonito can use a Supabase project or an S3 bucket in two ways. `bonito cloud connect`, described here, keeps everything there for all your computers, and none of them has to stay on. A bucket [linked in Settings](#run-it-on-a-server) takes only the large files of one server, and your other computers still need that server on.
+
+1. Make a project at [supabase.com](https://supabase.com). Use one that holds nothing else. You do not have to create any tables or buckets in it.
+2. Copy the project URL from the Connect dialog. It looks like `https://abcdefgh.supabase.co`.
+3. Copy the secret key from Settings, API Keys. It begins with `sb_secret_`. The publishable key does not work.
+4. Start with the computer that has your files. Run this there. It asks for the key and does not show it:
+
+```sh
+bonito cloud connect https://abcdefgh.supabase.co
+```
+
+5. Install Bonito on your next computer, run the same command there and enter the same key. Your drives come down to it, and it is signed in as you.
+
+Say yes when Bonito asks to start when you log in. While it is not running, a computer sends and receives nothing.
+
+While you work, each computer looks for changes every two seconds. The computers do not have to be on at the same time.
+
+If both computers already have files, the second one changes nothing and tells you what you can do. When connecting is interrupted, run the command again.
+
+Without internet you can still read your files, except the content of large ones that this computer has not fetched yet. Opening one of those ends with an error, which can take a minute. Changes you make in the mounted folder wait on the computer and are sent later. Other changes, such as those of an agent through Bonito's tools or in the browser, fail until you are online. If the connection breaks while such a change is on its way, it may still arrive, so check the history before you repeat it. `bonito cloud status` shows when the last change came in and went out, and what is waiting.
+
+What is stored where:
+
+- The project holds everything: your files, their history, and the names and sign-ins of the drives.
+- Each computer holds the database with the history and small files, and the large files it has used.
+- Of the large files, a computer keeps at most 10 GB, or a tenth of its disk if that is less, and drops the ones used longest ago. A mounted folder keeps up to 1 GB more. `bonito cloud space` shows what is used, and `bonito cloud space --keep 5` sets the limit to 5 GB.
+- The computer that had the files first keeps all of its large files. When everything is in the project, `bonito cloud connect` says how much space they take and asks whether to remove them. You can also do that later with `bonito cloud space --keep 5`, and in a script with `bonito cloud connect --free-space`. Only what the project has is removed, and you need the internet to open one of those files again.
+- The secret key is saved on each computer in a private file of your account. It is not in backups or in the project.
+
+Anyone with the secret key can read and change everything in the project, past Bonito's own limits and approvals. Use this only between your own computers. A team should [use a server](#run-it-on-a-server). If a key gets out, replace it in the Supabase dashboard and run `bonito cloud connect` on each computer to enter the new one.
+
+A new key does not undo what someone did with the old one. They can have made a sign-in of their own, and it still works after you replace the key. Also remove sign-ins you do not know: `bonito token list` shows yours and `bonito token revoke ID` ends one. `bonito member list` shows who is in a drive.
+
+When you revoke a sign-in or remove someone from a drive, your other computers have to hear of it first. A computer that is online but idle can take up to a minute. A computer that is offline goes on showing the files it has to that sign-in until it is online again.
+
+Share links, and opening your drive in a browser from elsewhere, still need a computer that others can reach. Supabase pauses a free project after about a week with little use, and you have to resume it in the dashboard.
+
+If you linked a bucket in Settings before, connecting copies its files into the shared storage and then removes the bucket's keys from this computer. Bonito deletes nothing in the old bucket. After `bonito cloud disconnect` you can link it again.
+
+To stop using the project on a computer:
+
+```sh
+bonito cloud disconnect
+```
+
+This first fetches the large files that are missing here, then keeps everything as an ordinary drive on this computer. The project and your other computers stay as they are. If a file cannot be fetched, nothing changes. `--without-missing` lists what you would lose and asks before it goes on.
+
+For S3, Cloudflare R2 or MinIO, give the address of a private bucket. Bonito asks for the access key ID and the secret access key:
+
+```sh
+bonito cloud connect "s3://NAME?region=REGION&endpoint=https://HOST"
+```
+
+Scripts can set `BONITO_CLOUD_KEY`, or pass the key on the input with `--key-stdin`. For S3 they set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+
 ## Run it on a server
 
 On a Linux server with systemd and a domain that points to it, with ports 80 and 443 open:
@@ -340,7 +401,7 @@ docker compose -f packaging/compose.yaml up -d --build
 
 The container answers on `127.0.0.1:7420`. Put a proxy with HTTPS in front of it before you open it to a network.
 
-To keep large files in S3 or a compatible store, start the server with `bonito serve --bucket "s3://NAME?region=REGION"`. The keys come from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. For a store other than AWS, add `&endpoint=https://HOST`. Set the bucket before you add files. The database, with the history and small files, stays on the server's disk.
+To keep large files in S3 or a compatible store, start the server with `bonito serve --bucket "s3://NAME?region=REGION"`. The keys come from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. For a store other than AWS, add `&endpoint=https://HOST`. This option works only before the server has large files on its disk. The database, with the history and small files, stays on the server's disk, and other computers need the server to be on.
 
 For Supabase Storage, make a private bucket and an S3 access key in the project's Storage settings. Use the region shown there:
 
@@ -350,6 +411,8 @@ bonito serve --bucket "s3://NAME?region=REGION&endpoint=https://PROJECT.storage.
 ```
 
 The key can read and change every bucket in the project, so keep it on the server. Bonito needs both variables each time it starts.
+
+A server that has files already can switch without a restart. In the console, its administrator opens Settings, then Storage, and enters the bucket and its keys. New files go to the bucket at once and the others follow while people work. The server keeps the keys in its data folder, which `bonito admin backup` leaves out. Drives that are in shared storage cannot have such a bucket as well.
 
 ### Save space on your computer
 
@@ -375,7 +438,7 @@ Bonito stops taking new content while its disk has less than 1 GB or 5% free, wh
 ## Security
 
 - The server is reachable only from its own computer until you turn on sharing, set a domain or put a proxy in front.
-- Tokens can be limited to one drive or folder, to reading, and to a time. `bonito token revoke` stops one at once.
+- Tokens can be limited to one drive or folder, to reading, and to a time. `bonito token revoke` stops one at once. With [cloud storage](#use-it-on-several-computers-without-a-server), your other computers stop it when they next hear from the project.
 - Files on the server are not encrypted by Bonito. Anyone who can read its data folder can read your files, so use disk encryption. The same goes for the files a computer with a mounted folder has kept.
 - An agent that runs under your account on your computer can act as you. It can change everything in the mounted folder and read your saved sign-in. Limits, rules and approvals stop its mistakes there. To enforce them, run it in a sandbox, as another user or on another computer. `bonito mount --as claude` makes a second folder that has only the access of the connected agent.
 - What an agent reads goes to the company that runs its model. Someone who leaves a drive keeps what they copied.

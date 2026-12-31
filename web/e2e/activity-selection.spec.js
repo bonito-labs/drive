@@ -12,7 +12,7 @@ test("the newest change stays open while other work arrives", async ({ client, p
   await one("first.md", "s1");
   await signIn();
   await page.goto(drive.url("", "activity"));
-  const heading = page.locator(".split-detail").getByRole("heading");
+  const heading = page.locator(".split-detail .bar-about");
   await expect(heading).toContainText("Bot1");
   await two("second.md", "s2");
   const rows = page.getByRole("row").filter({ hasText: "Added" });
@@ -39,7 +39,7 @@ test("Back from a file and reload return to the chosen change", async ({ client,
   await expect(page).toHaveURL(/\/files\/.*\/docs\/index\.md\?v=/);
   await page.goBack();
   const check = async () => {
-    await expect(detail.getByRole("heading")).toContainText("Bot0");
+    await expect(detail.locator(".bar-about")).toContainText("Bot0");
     await expect(added).toHaveAttribute("aria-selected", "true");
     await expect(page).toHaveURL(/\/docs\?item=group%2F\d+$/);
   };
@@ -48,7 +48,7 @@ test("Back from a file and reload return to the chosen change", async ({ client,
   await check();
   await page.getByRole("combobox", { name: "Show changes by" }).selectOption({ label: "Bot2 (for you)" });
   await expect(page).toHaveURL(drive.url("docs", "activity"));
-  await expect(detail.getByRole("heading")).toContainText("Bot2");
+  await expect(detail.locator(".bar-about")).toContainText("Bot2");
 });
 
 test("a link reveals a change beyond the first page", async ({ client, page, signIn }) => {

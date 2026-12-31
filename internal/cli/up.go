@@ -17,6 +17,7 @@ import (
 
 	"github.com/bonito-labs/drive/internal/api"
 	"github.com/bonito-labs/drive/internal/client"
+	"github.com/bonito-labs/drive/internal/cloud"
 	"github.com/bonito-labs/drive/internal/config"
 	"github.com/bonito-labs/drive/internal/server"
 	"github.com/bonito-labs/drive/internal/store"
@@ -129,6 +130,8 @@ type upResult struct {
 	Problem string `json:"problem,omitempty"`
 	AtLogin bool   `json:"at_login"`
 	Role    string `json:"role,omitempty"` // when it is not a leader, and has no drives to show
+
+	Cloud *cloud.State `json:"cloud,omitempty"` // when the drives are shared with other computers
 }
 
 type upOptions struct {
@@ -199,8 +202,11 @@ func up(ctx context.Context, env Env, args []string) error {
 	}
 	result.URL = run.URL
 
-	if state := serverState(ctx, dir, run.URL); state != nil && state.Role != server.Leader {
-		return upOther(env, result, *state, *asJSON)
+	if state := serverState(ctx, dir, run.URL); state != nil {
+		if state.Role != server.Leader {
+			return upOther(env, result, *state, *asJSON)
+		}
+		result.Cloud = state.Cloud
 	}
 
 	saved, account, err := accountHere(ctx, env, dir, run.URL)
@@ -288,6 +294,7 @@ func up(ctx context.Context, env Env, args []string) error {
 		state = "running"
 	}
 	fmt.Fprintf(env.Stdout, "Bonito is %s at %s\nDrive: %s\nData:  %s\n", state, clean(result.URL), clean(result.Drive), clean(dir))
+	printCloud(env.Stdout, result.Cloud)
 	if result.Folder != "" {
 		fmt.Fprintf(env.Stdout, "Folder: %s\n", clean(result.Folder))
 	}
@@ -305,11 +312,15 @@ func up(ctx context.Context, env Env, args []string) error {
 		}
 		fmt.Fprintf(env.Stdout, "Paste this on your other computer to be signed in there as the owner. It works once, for 1h:\n\n  %s\n", result.Command)
 	}
+	other := [2]string{"invite --me", "add your other computer"}
+	if result.Cloud != nil {
+		other = [2]string{"cloud status", "see if this computer is up to date with your others"}
+	}
 	printNext(env, result.Folder == "", [][2]string{
 		{"open", "see your files in the browser"},
 		{"mount", "see them as a folder"},
 		{"invite", "add another person"},
-		{"invite --me", "add your other computer"},
+		other,
 		{"connect", "connect an agent"},
 	})
 	if err := login.apply(ctx, env, false); err != nil {
@@ -354,7 +365,7 @@ func accountHere(ctx context.Context, env Env, dir, url string) (config.Server, 
 		return saved, account, err
 	}
 	if errors.Is(err, errNotSignedIn) {
-		s, err := store.Attach(dir, store.Options{})
+		s, err := attach(ctx, dir)
 		if err != nil {
 			return saved, nil, err
 		}
@@ -433,7 +444,8 @@ func startWithPID(ctx context.Context, env Env, dir string, childPID *int, optio
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, log, log
-	cmd.Env = append(os.Environ(), "BONITO_HOME="+c.Dir())
+	bucket, err := store.BucketOf(ctx, dir) // if it cannot be read, the server says what is wrong
+	cmd.Env = append(childEnv(err != nil || bucket != "" && !store.KeysKept(dir)), "BONITO_HOME="+c.Dir())
 	detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return none, fmt.Errorf("Cannot start the server: %w", err)

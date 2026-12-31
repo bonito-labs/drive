@@ -10,10 +10,12 @@ import (
 )
 
 func (d *Drive) Grep(ctx context.Context, opt api.GrepOptions) (api.GrepPage, error) {
+	d.s.touch()
 	return d.s.index.Grep(ctx, source{d}, opt)
 }
 
 func (d *Drive) Search(ctx context.Context, opt api.SearchOptions) (api.SearchPage, error) {
+	d.s.touch()
 	return d.s.index.Search(ctx, source{d}, opt)
 }
 

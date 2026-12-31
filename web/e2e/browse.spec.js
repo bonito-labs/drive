@@ -39,6 +39,7 @@ test("a folder that does not exist says so", async ({ page, client, signIn, prob
   await signIn();
   await page.goto(drive.url("no/such folder"));
   await expect(page.getByRole("heading", { name: "There is nothing here" })).toBeVisible();
+  await expect(page.locator(".empty-icon")).toBeVisible();
   await page.getByRole("link", { name: "Go to the folder" }).click();
   await expect(page).toHaveURL(drive.url("no"));
 });

@@ -146,3 +146,16 @@ test.describe("like a Mac", () => {
     await expect(column).toHaveAttribute("aria-sort", "descending");
   });
 });
+
+test("the pane beside a group of selected items names them", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ "Docs/": "", "a.txt": "one", "b.txt": "three" });
+  await signIn();
+  await page.goto(drive.url());
+  await page.getByRole("grid").focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  const pane = page.locator(".split-detail");
+  await expect(pane.getByRole("status")).toHaveText("3 items selected");
+  await expect(pane.locator(".bar")).toContainText("1 folder · 2 files, 8 bytes");
+  await expect(pane.getByRole("list", { name: "Selected items" }).locator("bdi")).toHaveText(["Docs", "a.txt", "b.txt"]);
+  await expect(pane.getByRole("button", { name: "Move to trash" })).toBeVisible();
+});

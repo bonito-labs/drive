@@ -8,6 +8,7 @@ import (
 
 // ReadBlocks is api.BlockReader.
 func (d *Drive) ReadBlocks(ctx context.Context, hashes []string) ([][]byte, error) {
+	d.s.touch()
 	for _, hash := range hashes {
 		if !api.ValidHash(hash) {
 			return nil, badHash()

@@ -263,6 +263,26 @@ test.describe("image zoom inspection", () => {
     await expect.poll(() => parseTransform(page.locator(".picture img"))).toMatchObject({ scale: 1.25 });
   });
 
+  test("an SVG without its own size grows when zoomed in, also after the window changes", async ({ page, client }) => {
+    const drive = await client.drive();
+    await drive.write("logo.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"><rect width="400" height="100" fill="#2268c4"/></svg>');
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.goto(drive.url("logo.svg"));
+    const img = page.locator(".picture img");
+    const width = () => img.evaluate((el) => el.getBoundingClientRect().width);
+    for (const size of [{ width: 1200, height: 800 }, { width: 900, height: 700 }]) {
+      await page.setViewportSize(size);
+      const stage = await page.locator(".picture-stage").evaluate((el) => el.clientWidth);
+      await expect.poll(width).toBe(stage);
+      await expect(page.getByLabel("Current scale")).toHaveText("100%");
+      await page.getByRole("button", { name: "Zoom in" }).click();
+      await expect(page.getByLabel("Current scale")).toHaveText("125%");
+      await expect.poll(async () => Math.round(await width())).toBe(Math.round(stage * 1.25));
+    }
+    await page.getByRole("button", { name: "Fit", exact: true }).click();
+    await expect(page.getByText("300 × 75")).toHaveCount(0);
+  });
+
   test("keeps split pane compact in both themes at 640x400 and 1200x800 and fits on resize", async ({ page, client }) => {
     const drive = await client.drive();
     await drive.write("photo.png", await makePNG(page, 2400, 1600));

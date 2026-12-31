@@ -8,7 +8,7 @@ import { Bar, Modes, Nav, Split, Title } from "../lib/page.js";
 import { placesApart } from "../lib/places-apart.js";
 import { Link, isPlainClick, navigate, urlFor } from "../lib/router.js";
 import { useChanges, useNow, useStore } from "../lib/store.js";
-import { Actor, Button, Empty, Icon, Loading, Name, Notice, Select, ask, describeActor, openDialog, toast, toastError, useLoad, useOpening } from "../lib/ui.js";
+import { Actor, Button, Empty, Icon, Loading, Name, Notice, Select, cause, describeActor, openDialog, toast, toastError, useLoad, useOpening } from "../lib/ui.js";
 import { Diff, isProse } from "./file.js";
 import { WorkingDetail, clock, describeWork, rowsOf, stopAgent, useLive } from "./working.js";
 
@@ -194,6 +194,9 @@ export const textOf = (parts) => parts.map((part) => (typeof part === "string" ?
 
 /** Without the folder something was added to, which a row has no room for. */
 const brief = (parts) => (parts[0] === "Added " && parts.at(-2) === " to " ? parts.slice(0, -2) : parts);
+
+/** What was last said about the work. A row and its detail are named after it. */
+const noteOf = (group) => group.messages.at(-1);
 
 const Words = ({ parts }) => parts.map((part) => (typeof part === "string" ? part : html`<b><${Name}>${part.name}<//></b>`));
 
@@ -464,12 +467,17 @@ function Activity({ route, session, live }) {
   const working = session || path || query ? [] : rowsOf(live.agents, live.at, store.me).filter((row) => !stopped.has(row.token) && (!who || isBy(row.actor, who, store.me)));
   const rows = useMemo(() => {
     if (byFile) return filteredFiles(files, query);
-    const out = working.length ? [{ id: "working", heading: "Working now" }, ...working.map((row) => ({ id: `working/${row.key}`, actor: row.actor, time: row.last, row, parts: describeWork(row) }))] : [];
+    const out = working.map((row) => ({ id: `working/${row.key}`, actor: row.actor, time: row.last, row, parts: describeWork(row) }));
     let day = "";
     for (const group of groups) {
       if (who && !isBy(group.actor, who, store.me)) continue;
-      const matches = query || group.selected ? matchingPaths(group.selected ?? group.changes, query) : undefined;
-      if (matches && !matches.size) continue;
+      let matches = query || group.selected ? matchingPaths(group.selected ?? group.changes, query) : undefined;
+      let matched;
+      if (matches && !matches.size) {
+        if (session || !group.actor.session?.toLowerCase().includes(query)) continue;
+        matches = undefined;
+        matched = group.actor.session;
+      }
       const next = dayOf(group.time, now);
       if (next !== day) out.push({ id: `day/${next}`, heading: day = next });
       let parts = brief(group.parts);
@@ -480,7 +488,7 @@ function Activity({ route, session, live }) {
           parts = [{ id, path, name: name.toLowerCase().includes(query) ? name : path }, " · ", ...parts];
         }
       }
-      out.push({ id: `group/${group.key}`, seqs: group.seqs, actor: group.actor, time: group.time, group, parts, matches });
+      out.push({ id: `group/${group.key}`, seqs: group.seqs, actor: group.actor, time: group.time, group, parts, matches, matched });
     }
     return out;
   }, [groups, byFile, files, who, query, now, JSON.stringify(working)]);
@@ -512,7 +520,8 @@ function Activity({ route, session, live }) {
 
   const address = (item, value = filter, view = mode) =>
     urlFor("activity", store.info.id, path, { session, view: view === "files" ? view : undefined, item, filter: value, file: fileID, folder });
-  const scope = !session && (path || filter) && { file: file?.id, folder: file ? undefined : path, filter };
+  const typed = shown?.matched ? "" : filter;
+  const scope = !session && (path || typed) && { file: file?.id, folder: file ? undefined : path, filter: typed };
   const editID = path ? file?.id ?? history.state?.editID : undefined;
   // A new change can arrive while away. Remember even the default preview for Back.
   const remember = () => {
@@ -546,52 +555,37 @@ function Activity({ route, session, live }) {
     navigate(address(item, filter, view), { replace: true });
   };
 
-  const findSession = async (event) => {
-    const button = event.currentTarget;
-    const id = await ask({
-      title: "Find a session", text: "See the saves recorded with this ID across the drive.", action: "View session",
-      input: { label: "Session ID", trim: false, check: (value) => value ? null : "Enter a session ID." },
-    });
-    if (id && button.isConnected) {
-      remember();
-      navigate(urlFor("activity", store.info.id, "", { session: id }));
-    }
-  };
-
   useEffect(() => {
     document.title = `${session ? `Session ${visibleName(session)}` : "Activity"} - ${store.info.name} - Bonito Drive`;
   }, [store.info.name, session]);
 
   const columns = useMemo(() => [
-    { id: "name", label: session ? "Save" : html`<span class="event-label">File<span>Action</span></span>`, cell: ({ row, group, actor, parts }, _, two) => {
+    { id: "name", label: "", cell: ({ row, group, actor, parts, matched }) => {
       const entry = parts.find((part) => folders.has(part.path));
-      const folder = entry && html`<span class="muted" title=${visibleName(entry.path)}>
-        ${!two && " · "}<${Name}>${folders.get(entry.path) || `${store.info.name}/`}<//>${two && " · "}</span>`;
+      const folder = entry && html`<span class="event-where" title=${visibleName(entry.path)}>· <${Name}>${folders.get(entry.path) || `${store.info.name}/`}<//></span>`;
+      const who = html`<${Actor} actor=${actor} me=${store.me} />`;
+      if (row) {
+        const under = html`<span class="event-what"><${Words} parts=${parts} /></span> ${folder}${row.twin && html`<span class="event-where">· since ${clock(row.started)}</span>`}`;
+        return html`<i class="live" /><${Lines} under=${under}><span class="name">${who}</span><//>`;
+      }
       const file = parts.find((part) => part.name);
-      const icon = file ? html`<${EntryIcon} entry=${file} />` : html`<${Icon} name="other" />`;
-      const live = row && html`<i class="live" />`;
-      // Keep moves, filtered matches and multi-file summaries intact.
-      const simple = !two && parts.length === 2 && file && parts[1] === file && !row?.twin;
-      const action = parts[0] === "Working on " ? html`Working<span class="offscreen"> on </span>`
-        : parts[0] === "Kept a second version of " ? "Copy kept "
-        : parts[0] === "Added the folder " ? "Added "
-        : group?.undo ? "Undone " : parts[0];
-      const name = simple
-        ? html`<span class="name event-summary" title=${textOf(parts)}><span class="event-action">${live}${action}</span><b><${Name}>${file.name}<//></b>${folder}</span>`
-        : html`<span class="name" title=${textOf(parts)}><${Words} parts=${parts} /></span>`;
-      if (!two) return html`${icon}${!simple && live}${name}${!simple && folder}${row?.twin && html`<span>since ${clock(row.started)}</span>`}`;
-      const message = group?.messages[0];
-      const under = html`${folder}${session && `Commit ${group.key} · `}<${Actor} actor=${actor} me=${store.me} />${message && html`: <${Name}>${message}<//>`}`;
-      return html`${icon}<${Lines} under=${under}>${live}${name}<//>`;
+      const icon = file ? html`<${EntryIcon} entry=${file} />` : html`<${Icon} name=${parts.length === 3 && parts[2] === " to the trash" ? "trash" : "other"} />`;
+      const note = noteOf(group);
+      const plain = parts[0] === "Changed ";
+      const under = html`${session && html`<span class="event-commit">Commit ${group.key} ·</span> `}${who}${" "}
+        ${note && html`<span class="event-what" title=${textOf(parts)}>· ${plain && html`<span class="offscreen">Changed </span>`}<${Words} parts=${plain ? parts.slice(1) : parts} /></span> `}${folder}${matched && html`<span class="event-where" title=${visibleName(matched)}>· Session <${Name}>${matched}<//></span>`}`;
+      return html`${icon}<${Lines} under=${under}><span class="name" title=${note ? visibleName(note) : textOf(parts)}>${note ? html`<${Name}>${note}<//>` : html`<${Words} parts=${parts} />`}</span><//>`;
     } },
-    ...(session ? [] : [{ id: "who", label: "Who", width: 104, min: 400, cell: (item) => html`<${Actor} actor=${item.actor} me=${store.me} />` }]),
-    { id: "changed", label: "Time", width: 82, cell: (item) => activityTime(item, now) },
+    { id: "time", label: "", width: 62, end: true, cell: (item) => activityTime(item, now) },
   ], [now, folders, session]);
 
+  // Every loaded save was checked. Only one outside them can still have this ID.
+  const elsewhere = !session && query && (more || path);
   const place = session ? `session:${store.info.id}:${JSON.stringify([session, byFile, fileID, folder])}` : `activity:${store.info.id}:${path}`;
+  const nothing = !filtered && !rows.length && !more && !loading && !seeking && !error;
   const list = html`<${Bar} class="activity-bar"><${Nav}><${Title}>Activity<//><//>
-      <div class="activity-filters">
-        <input ref=${field} type="search" class="filter" aria-label="Filter by path" title="Filter by file or folder" placeholder="Find file" autocomplete="off" spellcheck=${false}
+      ${!nothing && html`<div class="activity-filters">
+        <input ref=${field} type="search" class="filter" aria-label=${session ? "Filter by path" : "Filter by path or session"} title=${session ? "Filter by file or folder" : "Filter by file, folder or session ID"} placeholder=${session ? "Find file" : "File or session"} autocomplete="off" spellcheck=${false}
           value=${filter} onInput=${(event) => pick(undefined, event.currentTarget.value)}
           onKeyDown=${(event) => {
             if (event.isComposing) return;
@@ -604,23 +598,21 @@ function Activity({ route, session, live }) {
           ${(who === ALL_AGENTS || groups.some(({ actor }) => describeActor(actor, store.me).agent)) && html`<option value=${ALL_AGENTS}>All agents</option>`}
           ${who && who !== ALL_AGENTS && !people.some(([key]) => key === who) && html`<option value=${who}>Selected author</option>`}
           ${people.map(([key, label]) => html`<option key=${key} value=${key}>${visibleName(label)}</option>`)}
-        <//>
-        <button class="icon-button find-session" type="button" aria-label="Find session by ID" title="Find session by ID" aria-haspopup="dialog" onClick=${findSession}>
-          <${Icon} name="history" /><span>Find session…</span>
-        </button>`}
-      </div>
+        <//>`}
+      </div>`}
     <//>
     ${session && html`<${SessionSummary} session=${session} changes=${changes} groups=${groups} files=${files} more=${more} loading=${loading} error=${error} />`}
     ${(fileID || folder) && html`<${Notice} action=${html`<${Link} href=${urlFor("activity", store.info.id, "", { session })} onClick=${(event) => isPlainClick(event) && remember()}>View full session<//>`}>
       Saves touching <b><${Name}>${folder || files[0]?.entry.path || fileID}<//></b>. Each save opens in full.<//>`}
-    ${path && html`<${Notice} action=${html`<${Link} class="button" href=${urlFor("activity", store.info.id)}>Show everything<//>`}>Only <b><${Name}>${about}<//></b>${earlier.length > 0 && html`, earlier <${Name}>${earlier[0]}<//>${earlier.length > 1 && ` and ${plural(earlier.length - 1, "other name")}`}`}<//>`}
-    ${error && html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${error.message}<//>`}
-    ${rows.length ? html`<${List} key=${place} label="Activity" rows=${rows} columns=${byFile ? fileColumns : columns} picked=${chosen} single steady tall=${session ? "always" : true} openOnClick=${Boolean(query)} class="activity" handle=${grid} onPick=${([id]) => pick(id)}
-        nameOf=${(item) => byFile ? item.entry.name : item.group ? textOf(item.parts) : ""} place=${place}
+    ${path && html`<${Notice} action=${html`<${Link} href=${urlFor("activity", store.info.id)}>Show everything<//>`}>Only <b><${Name}>${about}<//></b>${earlier.length > 0 && html`, earlier <${Name}>${earlier[0]}<//>${earlier.length > 1 && ` and ${plural(earlier.length - 1, "other name")}`}`}<//>`}
+    ${error && html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${cause(error)}<//>`}
+    ${rows.length ? html`<${List} key=${place} label="Activity" rows=${rows} columns=${byFile ? fileColumns : columns} picked=${chosen} single steady sections=${!byFile} tall="always" openOnClick=${Boolean(query)} class="activity" handle=${grid} onPick=${([id]) => pick(id)}
+        nameOf=${(item) => byFile ? item.entry.name : item.group ? noteOf(item.group) ?? textOf(item.parts) : ""} place=${place}
         onOpen=${(item) => pick(item.id)} onEnd=${() => more && !filtered && !seeking && !loading && !error && older()} />`
       : loading || (seeking && !error) ? html`<${Loading} label="Loading activity" />`
       : !error && html`<${Empty} icon=${filtered ? "search" : "activity"} title=${filtered ? (more ? "No matches in loaded changes" : "No matching changes") : session ? "No saves in this session" : "No activity yet"}
-          action=${(query || who) && html`<${Button} onClick=${clear}>Clear filters<//>`} />`}
+          action=${(query || who) && html`${elsewhere && html`<${Link} class="button" href=${urlFor("activity", store.info.id, "", { session: filter })} onClick=${(event) => isPlainClick(event) && remember()}>Open as session ID<//>`}
+            <${Button} onClick=${clear}>Clear filters<//>`}>${nothing && !session && !path && "Changes to the files in this drive show up here."}<//>`}
     ${!session && filtered && more && !error && html`<div class="select-bar"><span class="muted" role="status">${plural(changes.length, "change")} loaded</span>
       <${Button} busy=${loading || seeking} onClick=${older}>Show older<//></div>`}`;
   const detail = shown?.row ? html`<${WorkingDetail} row=${shown.row} remember=${remember}
@@ -628,8 +620,8 @@ function Activity({ route, session, live }) {
     : shown?.saves ? html`<${SessionFile} key=${shown.id} file=${shown} remember=${remember} more=${more} />`
     : shown ? html`<${GroupDetail} key=${shown.group.changes[0].seq} group=${shown.group} matches=${shown.matches} scope=${scope} remember=${remember} inSession=${Boolean(session)} />`
     : !wanted || error ? html`<${Bar} />`
-    : loading || seeking ? html`<${Loading} label="Finding the change" />`
-    : html`<${Empty} title="This change is unavailable">Choose another change from the list.<//>`;
+    : loading || seeking ? html`<${Bar} /><${Loading} label="Finding the change" />`
+    : html`<${Bar} /><${Empty} icon="activity" title="This change is unavailable">Choose another change from the list.<//>`;
   return html`<${Split} list=${list} detail=${detail} hideDetail=${!wanted && !rows.length && !loading && !seeking} />`;
 }
 
@@ -648,7 +640,7 @@ function SessionFile({ file, remember, more }) {
   const newer = saves.findIndex(({ group }) => group.key === latest);
   const opening = useOpening(latest);
   return html`<${Bar} class="activity-bar"><div class="bar-about">
-      <h2 class="bar-title"><${Name}>${entry.name}<//></h2>
+      <h2 class="bar-title" title=${visibleName(entry.name)}><${Name}>${entry.name}<//></h2>
       <p>${plural(saves.length, "save")}${more && " loaded"} · <${Name}>${entry.path}<//></p></div><//>
     <div class=${`detail-body activity-detail ${opening ? "opening" : ""}`}>
       ${newer > 0 && html`<button type="button" class="link change-note" onClick=${() => setLatest(saves[0].group.key)}>Show ${plural(newer, "new save")}</button>`}
@@ -696,21 +688,20 @@ function GroupDetail({ group, matches, scope, remember, inSession }) {
   const along = alongText(moved, items.length);
   // Keep only the latest comparison for each file in this entry.
   const seen = useRef(new Map()).current;
-  return html`<${Bar} class=${inSession ? "activity-bar session-bar" : together || along ? "activity-bar" : ""}><div class="bar-about"><h2 class="bar-title"><${Actor} actor=${group.actor} me=${store.me} full /></h2>
-      <p title=${together && folder ? visibleName(folder) : undefined}>${inSession && `Commit ${group.key} · `}<${Time} at=${group.time} now=${now} />${group.draft && html`, from the draft <${Name}>${group.draft}<//>`}
-        ${together && html` · ${VERBS[verb]} ${counted(items)}${where}`}</p></div>
+  const note = noteOf(group);
+  const sessionLink = session && !inSession && html` · <${Link} class="link" title=${visibleName(session)} href=${urlFor("activity", store.info.id, "", { session })}
+    onClick=${(event) => isPlainClick(event) && remember()}><span class="offscreen">View full session </span><${Name}>${session}<//><//>`;
+  return html`<${Bar} class=${inSession ? "activity-bar session-bar" : "activity-bar"}><div class="bar-about"><h2 class="bar-title" title=${note ? visibleName(note) : together ? undefined : textOf(parts)}>${note ? html`<${Name}>${note}<//>` : together ? html`${VERBS[verb]} ${counted(items)}${where}` : html`<${Words} parts=${parts} />`}</h2>
+      <p title=${together && folder ? visibleName(folder) : undefined}>${inSession && `Commit ${group.key} · `}<${Actor} actor=${group.actor} me=${store.me} full /> · <${Time} at=${group.time} now=${now} />${group.draft && html`, from the draft <${Name}>${group.draft}<//>`}
+        ${note && together && html` · ${VERBS[verb]} ${counted(items)}${where}`}${sessionLink}</p></div>
       ${store.info.write && html`<${Button} aria-label=${`${title}: ${textOf(parts)}${along && `, with ${along}`}`}
         onClick=${() => showUndo(store, group, { about: moved.length > 0 && html`<${AlsoMoved} moved=${moved} />` })}>Undo ${counted(items)}${along && ` and ${along}`}…<//>`}<//>
     <div class=${`detail-body activity-detail ${opening ? "opening" : ""}`} key=${matches && items[0].id}>
-      ${session && !inSession && html`<div class="activity-session">
-        <div class="path muted" title=${visibleName(session)}>Session <${Name}>${session}<//></div>
-        <${Link} href=${urlFor("activity", store.info.id, "", { session })} onClick=${(event) => isPlainClick(event) && remember()}>View full session<//>
-      </div>`}
       ${session && scope && html`<p class="session-message">
         <${Link} href=${urlFor("activity", store.info.id, "", { session, ...scope })} onClick=${(event) => isPlainClick(event) && remember()}>
           ${scope.file ? "View this file in the session" : scope.folder ? "View this folder in the session" : "View matching saves in the session"}<//>
       </p>`}
-      ${group.messages.map((message) => html`<p class="said"><${Name}>${message}<//></p>`)}
+      ${group.messages.slice(0, -1).map((message) => html`<p class="said"><${Name}>${message}<//></p>`)}
       ${store.info.write && group.seqs.length > 1 && html`<${Saves} group=${group} seen=${seen} />`}
       ${items.slice(0, limit).map((item, i) => html`<${Item} key=${item.id} item=${item} changes=${group.changes} together=${together} first=${i < OPENED} remember=${remember} seen=${seen} inSession=${inSession} />`)}
       ${items.length > limit && html`<button type="button" class="link change-note" onClick=${() => setLimit(limit + SHOWN)}>Show more (${items.length - limit} left)</button>`}

@@ -14,11 +14,20 @@ func detach(cmd *exec.Cmd) {
 }
 
 func waitLock(name string) (*os.File, error) {
+	return lockWith(name, windows.LOCKFILE_EXCLUSIVE_LOCK)
+}
+
+// tryLock is waitLock that fails when another process has the lock.
+func tryLock(name string) (*os.File, error) {
+	return lockWith(name, windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY)
+}
+
+func lockWith(name string, how uint32) (*os.File, error) {
 	f, err := os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	if err := windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &windows.Overlapped{}); err != nil {
+	if err := windows.LockFileEx(windows.Handle(f.Fd()), how, 0, 1, 0, &windows.Overlapped{}); err != nil {
 		f.Close()
 		return nil, err
 	}

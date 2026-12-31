@@ -19,8 +19,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/bonito-labs/drive/internal/api"
+	"github.com/bonito-labs/drive/internal/cloud"
 	"github.com/bonito-labs/drive/internal/gitio"
 	"github.com/bonito-labs/drive/internal/names"
+	"github.com/bonito-labs/drive/internal/store"
 )
 
 const (
@@ -92,6 +94,7 @@ type gitImport struct {
 	moves   int
 
 	leftOut map[string]map[string]bool // why, and which paths
+	own     map[string]bool            // folders of the repository that are a home of Bonito, or its data
 }
 
 type gitImportSummary struct {
@@ -208,6 +211,8 @@ func (g *gitImport) keeps(f gitio.File) (string, bool) {
 		g.leave("links", f.Path)
 	case f.Mode == "160000":
 		g.leave("submodules", f.Path)
+	case g.isOwn(f.Path):
+		g.leave(ownFolder, f.Path)
 	case names.Local(f.Path):
 		g.leave("files that stay on a computer", f.Path)
 	default:
@@ -218,6 +223,57 @@ func (g *gitImport) keeps(f gitio.File) (string, bool) {
 		g.leave("names a drive cannot hold", f.Path)
 	}
 	return "", false
+}
+
+func (g *gitImport) isOwn(p string) bool {
+	for dir := path.Dir(p); dir != "."; dir = path.Dir(dir) {
+		if g.own[dir] {
+			return true
+		}
+	}
+	return false
+}
+
+// findOwn looks through all of the history for sign-ins, storage keys and the
+// data of a server that someone committed.
+func (g *gitImport) findOwn(ctx context.Context, repo, last string, blobs *catFile) error {
+	g.own = map[string]bool{}
+	found, err := gitOutput(ctx, repo, append(slices.Clone(gitio.LogArgs), last, "--", ":(glob)**/config.json", ":(glob)**/bonito.db", ":(glob)**/bucket.json", ":(glob)**/cloud/*.json")...)
+	if err != nil {
+		return err
+	}
+	return gitio.ReadLog(strings.NewReader(found), func(c gitio.LogCommit) error {
+		for _, f := range c.Files {
+			if f.Status == 'D' || !strings.HasPrefix(f.Mode, "100") {
+				continue
+			}
+			r, _, err := blobs.open(f.Blob)
+			if err != nil {
+				return err
+			}
+			content, err := io.ReadAll(io.LimitReader(r, 1<<20))
+			if err := errors.Join(err, blobs.end(r)); err != nil {
+				return err
+			}
+			dir, ours := path.Dir(f.Path), false
+			switch path.Base(f.Path) {
+			case "config.json":
+				ours = signsIn(content)
+			case bucketKeys:
+				ours = store.IsKeys(bucketKeys, content)
+			case "bonito.db":
+				ours = bytes.HasPrefix(content, []byte(databaseMagic))
+			}
+			if path.Base(dir) == "cloud" && cloud.IsKey(path.Base(f.Path), content) {
+				dir, ours = path.Dir(dir), true
+			}
+			if ours && dir == "." {
+				return fmt.Errorf("This repository holds Bonito's own folder, with sign-ins or keys, so its history stays on your computer. %s in commit %.10s is one of them.", oneLine(f.Path), c.ID)
+			}
+			g.own[dir] = g.own[dir] || ours
+		}
+		return nil
+	})
 }
 
 type gitRename struct {
@@ -647,11 +703,26 @@ func (g *gitImport) send(ctx context.Context, c gitio.LogCommit, message, sessio
 			continue
 		}
 		var result api.CommitResult
-		if err := retrying(ctx, func() (err error) {
-			result, err = g.d.Commit(ctx, req)
-			return err
-		}); err != nil {
-			return parts, err
+		for try := 0; ; try++ {
+			err := retrying(ctx, func() (err error) {
+				result, err = g.d.Commit(ctx, req)
+				return err
+			})
+			if api.CodeOf(err) != api.CodeMissing || try == 3 {
+				if err != nil {
+					return parts, err
+				}
+				break
+			}
+			// The server cleaned up what was sent long ago, so send it again.
+			inline = 0
+			for i, p := range sent {
+				if p.kind == api.OpPut {
+					if req.Ops[i].Content, _, err = g.content(ctx, blobs, p.blob, limit, &inline); err != nil {
+						return parts, err
+					}
+				}
+			}
 		}
 		if result.Seq > g.seq {
 			parts++
@@ -856,6 +927,9 @@ func (g *gitImport) replay(ctx context.Context, c *fileCall, repo string, ids []
 		_ = cat.Wait()
 	}()
 	blobs := &catFile{ask: in, said: bufio.NewReaderSize(contents, 1<<16)}
+	if err := g.findOwn(ctx, repo, ids[len(ids)-1], blobs); err != nil {
+		return err
+	}
 	span := ids[len(ids)-1]
 	if next > 0 {
 		span = ids[next-1] + ".." + span

@@ -150,6 +150,11 @@ func newHandler(b Backend, more ...func(*http.ServeMux, func(string, accountFunc
 			r = r.WithContext(r.Context())
 			r.Body = body
 		}
+		if r.Header.Get(api.WaitHeader) != "" {
+			waiting := newStillHere(w)
+			defer waiting.answer(0)
+			w = waiting
+		}
 		mux.ServeHTTP(w, r)
 	})
 }

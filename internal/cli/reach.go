@@ -61,7 +61,7 @@ var (
 	tailscaleStatus = func(ctx context.Context) ([]byte, error) {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "tailscale", "status", "--json")
+		cmd := withoutKeys(exec.CommandContext(ctx, "tailscale", "status", "--json"))
 		cmd.WaitDelay = time.Second
 		return cmd.Output()
 	}

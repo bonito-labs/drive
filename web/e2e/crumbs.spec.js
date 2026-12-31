@@ -9,6 +9,7 @@ test("a deep path fits beside New and keeps every ancestor in reach", async ({ p
   await expect(link(page, "Invoice.csv")).toBeVisible();
   const crumbs = page.getByRole("navigation", { name: "Location" });
   const current = crumbs.getByRole("link", { name: "Receipts" });
+  await expect(current).toHaveAttribute("title", "Receipts");
   const add = page.getByRole("button", { name: "New", exact: true });
   const box = await current.boundingBox();
   expect(box.x + box.width).toBeLessThanOrEqual((await add.boundingBox()).x);
@@ -35,4 +36,14 @@ test("a window that changes its width leaves the path quiet", async ({ page, cli
     counts.add(await shown());
   }
   expect(counts.size).toBeGreaterThan(2);
+});
+
+test("a parent folder stays readable beside a short name", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ "Design/Renders/front.txt": "x" });
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await signIn();
+  await page.goto(drive.url("Design/Renders"));
+  const parent = page.getByRole("navigation", { name: "Location" }).getByRole("link", { name: "Design" });
+  await expect(parent).toBeVisible();
+  await expect.poll(() => parent.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });

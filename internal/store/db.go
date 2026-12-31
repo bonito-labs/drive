@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/bonito-labs/drive/internal/search"
+	"github.com/bonito-labs/drive/internal/sharedlog"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -32,7 +33,10 @@ import (
 type Options struct {
 	// Bucket is where large blocks go, as OpenBucket takes it. The data
 	// remembers it. Without one they are files in the data folder.
-	Bucket  string
+	Bucket string
+	// Shared is the log of a database that several computers share. Large
+	// blocks are then in its bucket.
+	Shared  sharedlog.Shared
 	Getenv  func(string) string // finds the keys of the bucket; os.Getenv if nil
 	Name    string
 	Version string
@@ -41,6 +45,11 @@ type Options struct {
 	// Stopped opens a folder whose server has moved, to say so. Nothing but
 	// what copying and moving need can be written there.
 	Stopped bool
+
+	// For tests of shared data.
+	step       func(name string) error
+	trustClock bool // it may jump
+	tables     int  // the version of the tables that it knows, if not the newest
 }
 
 // Store is one open data folder.
@@ -72,7 +81,15 @@ type Store struct {
 	copyMu  sync.Mutex
 	copying int // running copies
 
-	attached bool // a server may be writing as well
+	linking    sync.Mutex   // LinkBucket
+	leftBlocks atomic.Int64 // on the disk, and yet to go to the bucket
+	leftBytes  atomic.Int64
+	damaged    atomic.Int64 // that stay on the disk
+	// bucketProblem is what was wrong with the bucket of this server the last time, or nil.
+	bucketProblem atomic.Pointer[string]
+
+	attached bool    // a server may be writing as well
+	sh       *shared // nil when no other computer has this data
 }
 
 const (
@@ -81,6 +98,10 @@ const (
 	maxBatch     = 256
 	batchTime    = 20 * time.Millisecond
 )
+
+// lockWait is for a server that was killed. It no longer answers, and holds its
+// files a little longer.
+var lockWait = 5 * time.Second
 
 // Open opens a data folder, making or upgrading it when needed. Only one
 // process can have it open.
@@ -96,6 +117,10 @@ func openLocked(dir string, opt Options) (*Store, error) {
 		return nil, err
 	}
 	lock, err := lockFile(filepath.Join(dir, "lock"))
+	for end := time.Now().Add(lockWait); lockBusy(err) && time.Now().Before(end); {
+		time.Sleep(20 * time.Millisecond)
+		lock, err = lockFile(filepath.Join(dir, "lock"))
+	}
 	if err != nil {
 		if !lockBusy(err) {
 			return nil, fmt.Errorf("cannot use %s for data: %w", dir, err)
@@ -106,6 +131,9 @@ func openLocked(dir string, opt Options) (*Store, error) {
 	s.lock = lock
 	if err := s.start(false); err != nil {
 		return nil, errors.Join(err, s.release())
+	}
+	if err := s.openShared(); err != nil {
+		return nil, errors.Join(err, s.Close())
 	}
 	return s, nil
 }
@@ -133,6 +161,9 @@ func (s *Store) start(attached bool) (err error) {
 	if err := follows(s.dir); err != nil {
 		return err
 	}
+	if err := s.prepareShared(attached); err != nil {
+		return err
+	}
 	if err := private(filepath.Join(s.dir, databaseFile)); err != nil {
 		return fmt.Errorf("cannot open the database in %s: %w", s.dir, err)
 	}
@@ -153,8 +184,13 @@ func (s *Store) start(attached bool) (err error) {
 	if err := refuseStopped(writer); err != nil && !s.opt.Stopped {
 		return err
 	}
+	if err := s.knowShared(writer); err != nil {
+		return err
+	}
 	if attached {
-		err = current(writer)
+		err = current(writer, s.tables())
+	} else if s.sh != nil {
+		err = notNewer(writer) // openShared upgrades it
 	} else {
 		// Choose incremental vacuum before creating the first page.
 		// Setting it again writes the header even on a refused database.
@@ -179,8 +215,10 @@ func (s *Store) start(attached bool) (err error) {
 	if _, err := writer.get(`SELECT value FROM meta WHERE key = 'epoch'`, nil, &s.epoch); err != nil {
 		return err
 	}
-	if s.blobs, err = s.openBlobs(writer, attached); err != nil {
-		return err
+	if s.blobs == nil {
+		if s.blobs, err = s.openBlobs(writer, attached); err != nil {
+			return err
+		}
 	}
 	if !attached {
 		if s.index, err = search.Open(filepath.Join(s.dir, "index")); err != nil {
@@ -206,8 +244,23 @@ func (s *Store) start(attached bool) (err error) {
 			return err
 		}
 	}
+	if s.sh != nil {
+		if s.sh.look, err = s.connect(-8 << 10); err != nil {
+			return err
+		}
+		if !noSync { // the log in the storage has what a power cut takes
+			if err := writer.exec("PRAGMA synchronous = NORMAL"); err != nil {
+				return errors.Join(err, s.sh.look.close())
+			}
+		}
+		s.sh.main = writer
+	}
 	s.stopped.Go(func() {
 		defer close(s.drained)
+		if s.sh != nil {
+			s.sharedWriter()
+			return
+		}
 		defer writer.close()
 		s.writer(writer)
 	})
@@ -216,10 +269,19 @@ func (s *Store) start(attached bool) (err error) {
 			defer log.close()
 			s.checkpointer(log)
 		})
-		if !s.opt.Stopped {
+		if s.sh != nil {
+			s.stopped.Go(s.keepReserve)
+			s.stopped.Go(s.poller)
+			s.stopped.Go(s.snapshotter)
+			s.stopped.Go(s.compactor)
+			s.stopped.Go(s.cleaner)
+		} else if !s.opt.Stopped {
 			s.stopped.Go(s.keepReserve)
 			s.stopped.Go(s.saveLastUsed)
 			s.stopped.Go(s.cleaner)
+			if disk, ok := s.blobs.(*Disk); ok && disk.next.Load() != nil {
+				s.startMoving(disk)
+			}
 		}
 	}
 	return nil
@@ -281,6 +343,9 @@ func (s *Store) Close() error {
 
 func (s *Store) release() error {
 	var err error
+	if s.sh != nil {
+		s.sh.cancel()
+	}
 	if s.index != nil {
 		err = s.index.Close() // it may still be reading blocks
 	}
@@ -298,6 +363,11 @@ func (s *Store) release() error {
 		}
 		err = errors.Join(err, s.db.Close())
 	}
+	if s.sh != nil {
+		if v := s.sh.view.Swap(nil); v != nil {
+			err = errors.Join(err, v.leave())
+		}
+	}
 	if s.lock != nil {
 		err = errors.Join(err, unlock(s.lock))
 	}
@@ -309,10 +379,13 @@ type conn struct {
 	c     *sql.Conn
 	stmts map[string]*sql.Stmt
 	forks map[int64]fork
+	view  *view // that it reads, or nil
 }
 
-func (s *Store) connect(cache int) (*conn, error) {
-	c, err := s.db.Conn(context.Background())
+func (s *Store) connect(cache int) (*conn, error) { return connectTo(s.db, cache) }
+
+func connectTo(db *sql.DB, cache int) (*conn, error) {
+	c, err := db.Conn(context.Background())
 	if err != nil {
 		return nil, err
 	}
@@ -388,7 +461,7 @@ func (q *conn) get(text string, args []any, dest ...any) (bool, error) {
 // apart runs fn on one consistent snapshot like read, for work that goes through
 // the whole database: on a connection and with a cache of its own.
 func (s *Store) apart(fn func(q *conn) error) error {
-	q, err := s.connect(-256 << 10)
+	q, err := s.reader(-256 << 10)
 	if err != nil {
 		return err
 	}
@@ -416,6 +489,11 @@ func (s *Store) readOnce(ctx context.Context, fn func(q *conn) error) error {
 		return closed()
 	}
 	defer func() { s.readers <- q }()
+	next, err := s.renew(q)
+	q = next
+	if err != nil {
+		return s.fault(err)
+	}
 	if err := q.exec("BEGIN"); err != nil {
 		return s.fault(err)
 	}
@@ -426,6 +504,7 @@ func (s *Store) readOnce(ctx context.Context, fn func(q *conn) error) error {
 type job struct {
 	run     func(t *txn) error
 	control bool // runs also while a move keeps others from writing
+	upgrade bool // only changes the tables of shared data
 	again   bool // the disk was full, and may have some room now
 	tries   int
 	err     error
@@ -444,7 +523,11 @@ func (t *txn) onCommit(fn func()) { t.after = append(t.after, fn) }
 // write runs fn in a transaction and returns once it is durable. Jobs that
 // arrive together share one fsync, and one that fails leaves the others alone.
 func (s *Store) write(ctx context.Context, fn func(t *txn) error) error {
-	return s.catchingUp(ctx, func() error { return s.queue(ctx, job{run: fn}) })
+	write := func() error { return s.catchingUp(ctx, func() error { return s.queue(ctx, job{run: fn}) }) }
+	if b := s.shared(); b != nil {
+		return b.bringing(ctx, write)
+	}
+	return write()
 }
 
 // control is write for what copying and moving need.
@@ -683,15 +766,19 @@ func protect(fn func() error) (err error) {
 func (s *Store) fault(err error) error {
 	var refusal *api.Error
 	var need *needMerge
+	var far needBlocks
 	var late behind
 	var broken *sqlite.Error
 	switch {
-	case err == nil, errors.As(err, &refusal), errors.As(err, &need), errors.As(err, &late), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+	case err == nil, errors.As(err, &refusal), errors.As(err, &need), errors.As(err, &far), errors.As(err, &late), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return err
 	case outOfSpace(err):
 		return api.Errorf(api.CodeFull, "%s", diskFull)
 	case errors.Is(err, errBucket):
 		s.log.Error("the bucket failed", "error", err)
+		if s.sh != nil {
+			return api.Errorf(api.CodeUnavailable, "The shared storage cannot be used now, so large files cannot be saved, nor opened if they are not on this computer. bonito cloud status says what is wrong.")
+		}
 		return api.Errorf(api.CodeUnavailable, "The server cannot use its bucket right now. Try again in a moment. Its log says more.")
 	case isBusy(err):
 		s.log.Warn("another program kept the database locked", "error", err)

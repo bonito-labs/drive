@@ -86,3 +86,88 @@ test.describe("previews", () => {
     expect(left).toEqual([]);
   });
 });
+
+test("a long table keeps its header and row count in view", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ "parts.csv": `name,count\n${Array.from({ length: 200 }, (_, i) => `Part ${i},${i}`).join("\n")}\n` });
+  await signIn();
+  await page.goto(drive.url("parts.csv"));
+  const header = page.getByRole("columnheader", { name: "name" });
+  const { y } = await header.boundingBox();
+  await page.getByRole("cell", { name: "Part 199", exact: true }).scrollIntoViewIfNeeded();
+  expect((await header.boundingBox()).y).toBeCloseTo(y, 0);
+  await expect(page.getByText("200 rows")).toBeInViewport();
+});
+
+test("the edge of a table fades only while there are more columns", async ({ page, client, signIn }) => {
+  const names = Array.from({ length: 40 }, (_, i) => `column ${i}`).join(",");
+  const drive = await client.drive({ "wide.csv": `${names}\n${names}\n`, "small.csv": "a,b\n1,2\n" });
+  await signIn();
+  const sheet = page.locator(".sheet");
+  const fade = () => sheet.evaluate((el) => getComputedStyle(el).getPropertyValue("--more-columns"));
+  await page.goto(drive.url("wide.csv"));
+  await expect(sheet).toBeVisible();
+  test.skip(!await page.evaluate(() => CSS.supports("animation-timeline: scroll()")), "no scroll-driven animations");
+  await expect.poll(fade).toBe("40px");
+  await sheet.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+  await expect.poll(fade).toBe("0px");
+  await page.goto(drive.url("small.csv"));
+  await expect(page.getByRole("columnheader", { name: "a", exact: true })).toBeVisible();
+  await expect.poll(fade).toBe("0px");
+});
+
+test("the first column of a wide table stays while the others scroll", async ({ page, client, signIn }) => {
+  const names = Array.from({ length: 40 }, (_, i) => `column ${i}`).join(",");
+  const drive = await client.drive({ "wide.csv": `${names}\n${names.replaceAll("column", "cell")}\n` });
+  await signIn();
+  await page.goto(drive.url("wide.csv"));
+  const cells = [page.getByRole("columnheader", { name: "column 0", exact: true }), page.getByRole("cell", { name: "cell 0", exact: true })];
+  await expect(cells[1]).toBeVisible();
+  const before = await Promise.all(cells.map((cell) => cell.boundingBox()));
+  await page.locator(".sheet").evaluate((el) => { el.scrollLeft = 900; });
+  expect(await Promise.all(cells.map((cell) => cell.boundingBox()))).toEqual(before);
+  for (const cell of cells) {
+    expect(await cell.evaluate((el) => {
+      const { x, y } = el.getBoundingClientRect();
+      return document.elementFromPoint(x + 20, y + 10) === el;
+    })).toBe(true);
+  }
+});
+
+test("a sound plays, moves and mutes from its own controls", async ({ page, client, signIn }) => {
+  const rate = 3000, seconds = 20, samples = rate * seconds;
+  const wav = Buffer.alloc(44 + samples, 128);
+  wav.write("RIFF", 0); wav.writeUInt32LE(36 + samples, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate, 28);
+  wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write("data", 36); wav.writeUInt32LE(samples, 40);
+  const drive = await client.drive({ "beep.wav": wav });
+  await signIn();
+  await page.goto(drive.url("beep.wav"));
+  const player = page.getByRole("group", { name: "beep.wav" });
+  const position = player.getByRole("slider", { name: "Position" });
+  await expect(position).toHaveAttribute("aria-valuetext", "0:00 of 0:20");
+  await player.getByRole("button", { name: "Play" }).click();
+  await expect.poll(async () => Number(await position.inputValue())).toBeGreaterThan(0);
+  await player.getByRole("button", { name: "Pause" }).press("Enter");
+  await expect(player.getByRole("button", { name: "Play" })).toBeFocused();
+  await position.fill("10");
+  await expect(position).toHaveAttribute("aria-valuetext", "0:10 of 0:20");
+  expect(await player.locator("audio").evaluate((audio) => audio.currentTime)).toBeCloseTo(10, 0);
+  await player.getByRole("button", { name: "Mute", exact: true }).click();
+  await expect(player.getByRole("button", { name: "Unmute" })).toBeVisible();
+});
+
+test("the edge of a table in a note fades only while there are more columns", async ({ page, client, signIn }) => {
+  const line = (word, n) => `|${Array.from({ length: n }, (_, i) => `${word}${i}`).join("|")}|\n`;
+  const table = (n) => line("heading", n) + `|${"-|".repeat(n)}\n` + line("cell", n);
+  const drive = await client.drive({ "note.md": `${table(30)}\n${table(2)}` });
+  await signIn();
+  await page.goto(drive.url("note.md"));
+  const [wide, small] = [page.locator(".md-table").first(), page.locator(".md-table").last()];
+  const fade = (box) => box.evaluate((el) => getComputedStyle(el).getPropertyValue("--more-columns"));
+  await expect(wide).toBeVisible();
+  test.skip(!await page.evaluate(() => CSS.supports("animation-timeline: scroll()")), "no scroll-driven animations");
+  await expect.poll(() => fade(wide)).toBe("40px");
+  expect(await fade(small)).toBe("0px");
+  await wide.evaluate((el) => el.scrollTo(el.scrollWidth, 0));
+  await expect.poll(() => fade(wide)).toBe("0px");
+});

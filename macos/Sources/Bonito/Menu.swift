@@ -73,6 +73,12 @@ extension AppDelegate: NSMenuDelegate {
         let line = NSMenuItem(title: shown.line, action: nil, keyEquivalent: "")
         line.isEnabled = false
         menu.addItem(line)
+        if let text = shown.noticeLine {
+            let notice = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+            notice.isEnabled = false
+            notice.toolTip = shown.notice
+            menu.addItem(notice)
+        }
         for need in shown.needs {
             menu.addItem(Item(need.text.hasSuffix("…") ? need.text : "\(need.text)…") { [weak self] in self?.follow(need) })
             dropFeedback.didList(need)

@@ -36,3 +36,29 @@ test("wide saved columns yield to the file name and return when space allows", a
   await page.mouse.up();
   await expect.poll(() => date.evaluate((el) => el.clientWidth)).toBe(Math.round(before.width) - 16);
 });
+
+test("a file row reads on one line, and the sorted heading stays over its times", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ "Plan.md": "# Plan\n" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn();
+  await page.goto(drive.url());
+  const row = page.getByRole("row").filter({ hasText: "Plan.md" });
+  await expect(row).toBeVisible();
+  const baselines = await row.evaluate((el) => [...el.querySelectorAll(".name bdi, .actor, time")].map((text) => {
+    const mark = document.createElement("span");
+    mark.style.display = "inline-block";
+    text.append(mark);
+    const { bottom } = mark.getBoundingClientRect();
+    mark.remove();
+    return bottom;
+  }));
+  expect(baselines).toHaveLength(3);
+  expect(Math.max(...baselines) - Math.min(...baselines)).toBeLessThan(.5);
+
+  const heading = page.getByRole("columnheader", { name: "When" });
+  const label = () => heading.locator("span").evaluate((el) => el.getBoundingClientRect().right);
+  const before = await label();
+  await heading.getByRole("button").click();
+  await expect(heading).toHaveAttribute("aria-sort", "descending");
+  expect(await label()).toBe(before);
+});

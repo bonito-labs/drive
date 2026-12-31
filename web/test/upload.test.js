@@ -465,7 +465,8 @@ test("cancel midway, then retry sends only the missing blocks", async () => {
 
 test("a batch that lost the server resumes where it stopped", async () => {
   const data = big(5, 20 << 20);
-  server.fault = (r) => (r.method === "PUT" && server.puts.length >= 2 ? "offline" : null);
+  let sent = 0;
+  server.fault = (r) => (r.method === "PUT" && ++sent > 2 ? "offline" : null);
   const { uploader, batch } = await upload([file("big.bin", data)]);
   assert.equal(batch.status, "failed");
   server.fault = () => null;

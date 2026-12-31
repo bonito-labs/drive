@@ -154,14 +154,33 @@ test("a cancelled or failed sign out leaves unsaved text available", async ({ pa
   expect(await drafts()).toEqual([]);
 });
 
-test("the account remains available if a drive link no longer works", async ({ page, signIn, server }) => {
+test("the account remains available if a drive link no longer works", async ({ page, client, signIn, server }) => {
+  const drives = [await client.send("GET", "/v1/drives/Field%20notes")];
+  await page.route("**/v1/drives", (route) => route.request().method() === "GET" ? route.fulfill({ json: { drives } }) : route.continue());
   await signIn();
   await page.goto(server.url + "/files/missing");
   await expect(page.getByRole("heading", { name: "You cannot open this drive" })).toBeVisible();
+  const side = page.getByRole("navigation", { name: "Drives" });
+  await side.getByRole("link", { name: "Field notes" }).click();
+  await expect(page.getByRole("navigation", { name: "Drive", exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(side).toBeVisible();
   await button(page).click();
   await choose(page, /My drives/);
   await page.getByRole("link", { name: /Field notes/ }).click();
   await page.getByRole("link", { name: "Open drive" }).click();
+  await expect(page.getByRole("navigation", { name: "Drive", exact: true })).toBeVisible();
+});
+
+test("many drives can be switched from a drive link that no longer works", async ({ page, client, signIn, server }) => {
+  const real = await client.send("GET", "/v1/drives/Field%20notes");
+  const drives = [real, ...Array.from({ length: 6 }, (_, i) => ({ ...real, id: `${real.id}-${i}`, name: `Extra ${i}` }))];
+  await page.route("**/v1/drives", (route) => route.request().method() === "GET" ? route.fulfill({ json: { drives } }) : route.continue());
+  await signIn();
+  await page.goto(server.url + "/files/missing");
+  await page.getByRole("navigation", { name: "Drives" }).getByRole("button", { name: "Switch drive…" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: /Field notes/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/files/${real.id}`));
   await expect(page.getByRole("navigation", { name: "Drive", exact: true })).toBeVisible();
 });
 

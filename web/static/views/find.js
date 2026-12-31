@@ -221,7 +221,7 @@ export function Find({ doc, area, ask, handle, onKeys, onClose }) {
   const stay = (event) => event.preventDefault();
 
   return html`<div class="find" role="search" aria-label="Find in text" onKeyDown=${onKeys}>
-      <input ref=${input} type="text" aria-label="Find in text" placeholder="Find" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck=${false}
+      <label class="find-field"><input ref=${input} type="text" aria-label="Find in text" placeholder="Find" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck=${false}
         onFocus=${remember}
         onInput=${(event) => search(event.target.value)}
         onKeyDown=${(event) => {
@@ -229,7 +229,7 @@ export function Find({ doc, area, ask, handle, onKeys, onClose }) {
           event.preventDefault();
           step(event.shiftKey ? -1 : 1);
         }} />
-      <span class="find-count" role="status">${count}</span>
+      <span class="find-count" role="status">${count}</span></label>
       <${IconButton} name="up" label="Previous match" disabled=${!all.length} onMouseDown=${stay} onClick=${() => step(-1)} />
       <${IconButton} name="down" label="Next match" disabled=${!all.length} onMouseDown=${stay} onClick=${() => step(1)} />
       <${IconButton} name="close" label="Close find" onClick=${onClose} />

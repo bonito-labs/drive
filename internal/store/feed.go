@@ -94,6 +94,7 @@ func (d *Drive) Changes(ctx context.Context, after int64, limit int) (api.Change
 }
 
 func (d *Drive) History(ctx context.Context, opt api.HistoryOptions) (api.ChangePage, error) {
+	d.s.touch()
 	return d.history(ctx, opt, opt.Path != "" && opt.ID == "" && opt.Session == "" && opt.User == "")
 }
 

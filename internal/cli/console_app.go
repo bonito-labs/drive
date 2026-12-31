@@ -75,6 +75,7 @@ type runningApp struct {
 	URL     string `json:"url"`
 	Version string `json:"version"`
 	Shared  bool   `json:"shared"`
+	Notice  string `json:"notice,omitempty"` // what is wrong with the storage that several computers share
 }
 
 type appServer struct {
@@ -181,11 +182,17 @@ func (h *helper) watch(ctx context.Context) {
 			due = time.Now().Add(appServers)
 		}
 		if on {
-			now.Running = &runningApp{URL: run.URL, Version: run.Version, Shared: now.Running != nil && now.Running.Shared}
+			before := cmp.Or(now.Running, &runningApp{})
+			now.Running = &runningApp{URL: run.URL, Version: run.Version, Shared: before.Shared, Notice: before.Notice}
 			if i := slices.IndexFunc(c.Servers, func(s config.Server) bool { return s.URL == run.URL }); full && i >= 0 {
 				if state, err := serverShare(ctx, c.Servers[i], nil); err == nil {
 					now.Running.Shared = state.Share
 				}
+				asking, cancel := context.WithTimeout(ctx, statusWait)
+				if me, err := dial(c.Servers[i], "").Me(asking); err == nil {
+					now.Running.Notice = me.Server.Notice
+				}
+				cancel()
 			}
 		} else {
 			now.Running = nil

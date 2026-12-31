@@ -38,6 +38,21 @@ test("a tall menu fits beside its trigger, follows resize and keeps the keyboard
   await expect(file).toHaveAttribute("aria-selected", "true");
 });
 
+test("the pointer and the arrow keys move one highlight through a menu", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ "Report.md": "Line" });
+  await signIn();
+  await page.goto(drive.url());
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  const menu = page.getByRole("menu");
+  const item = (name) => menu.getByRole("menuitem", { name, exact: true });
+  const lit = () => menu.getByRole("menuitem").evaluateAll((all) => all.filter((el) => getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)").map((el) => el.textContent.trim()));
+  await item("New folder").hover();
+  await expect.poll(lit).toEqual(["New folder"]);
+  await page.keyboard.press("ArrowDown");
+  await expect(item("New note…")).toBeFocused();
+  await expect.poll(lit).toEqual(["New note…"]);
+});
+
 test("a context menu stays in the window near the bottom edge", async ({ page, client, signIn }) => {
   const drive = await client.drive(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`Report ${i+1}.md`, "Line"])));
   await signIn();
@@ -105,4 +120,20 @@ test("Quick Look shows a keyboard hint without stealing focus or swallowing navi
   await expect(tip).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+});
+
+test("two messages share their edges", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ "A.txt": "First", "A longer name.txt": "Second" });
+  await signIn();
+  await page.goto(drive.url());
+  for (const name of ["A.txt", "A longer name.txt"]) {
+    await row(page, name).click();
+    await page.keyboard.press("ControlOrMeta+Backspace");
+    await expect(page.getByText(`Moved ${name} to the trash.`)).toBeVisible();
+  }
+  const edges = (part) => page.locator(`.toast ${part}`).evaluateAll((all) => all.map((el) => [el.getBoundingClientRect().left, el.getBoundingClientRect().right]));
+  for (const part of ["> span", "> button:not(.icon-button)", "> .icon-button"]) {
+    const [first, second] = await edges(part);
+    expect(first).toEqual(second);
+  }
 });

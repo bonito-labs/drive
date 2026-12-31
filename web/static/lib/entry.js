@@ -1,5 +1,5 @@
 import { html, useEffect, useLayoutEffect, useRef, useState } from "./html.js";
-import { midSentence, visibleName, when, whenExact, whenShort } from "./format.js";
+import { midSentence, plural, size, visibleName, when, whenExact, whenShort } from "./format.js";
 import { isConflictCopy, kindOf } from "./kinds.js";
 import { useStore } from "./store.js";
 import { Actor, Icon, Name, describeActor, reason, toast } from "./ui.js";
@@ -102,4 +102,15 @@ export function EntryName({ entry, href, children }) {
   return html`<${Thumbnail} entry=${entry} />
     <a class="name" href=${href} title=${visibleName(entry.name)} tabindex="-1" draggable=${false}><${Name}>${entry.name}<//></a>
     ${copy && html`<span class="second" title="Second version"><span class="muted">second version</span><${Icon} name="versions" /></span>`}${children}`;
+}
+
+const PICKED = 100;
+
+/** What a group of selected items holds, so that a wrong one is noticed before they are moved or deleted. */
+export function PickedList({ entries }) {
+  const more = entries.length - PICKED;
+  return html`<ul class="short picked-list" aria-label="Selected items">
+    ${entries.slice(0, PICKED).map((entry) => html`<li key=${entry.id}><${EntryIcon} entry=${entry} /><${Name}>${entry.name}<//>
+      <span class="look-size">${entry.kind === "file" && size(entry.size)}</span></li>`)}
+    ${more > 0 && html`<li class="muted">and ${plural(more, "more item")}</li>`}</ul>`;
 }

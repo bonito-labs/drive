@@ -44,6 +44,25 @@ for (const width of [1100, 700, 640]) {
   });
 }
 
+for (const width of [640, 1280]) {
+  test(`the title of a deleted file stays beside Put back and level with the list title at ${width}px`, async ({ page, client, signIn }) => {
+    const drive = await client.drive({ "Old/Price sheet.txt": "79" });
+    await removeIn(drive)("Old/Price sheet.txt");
+    await page.setViewportSize({ width, height: 700 });
+    await signIn();
+    await page.goto(drive.url("", "trash"));
+    await rows(page).filter({ hasText: "Price sheet.txt" }).click();
+    await expect(page.getByText("You deleted it")).toBeVisible();
+    const middle = (locator) => locator.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return box.top + box.height / 2;
+    });
+    const list = await middle(page.locator(".split-list .bar-title"));
+    expect(Math.abs(await middle(page.locator(".split-detail .bar-title")) - list)).toBeLessThan(1.1);
+    expect(Math.abs(await middle(page.getByRole("button", { name: "Put back" })) - list)).toBeLessThan(1.1);
+  });
+}
+
 test("a folder preview excludes a child trashed separately in the same change", async ({ page, client, signIn }) => {
   const drive = await client.drive({ "Notes/first.txt": "First", "Notes/second.txt": "Second" });
   const folder = await drive.stat("Notes");

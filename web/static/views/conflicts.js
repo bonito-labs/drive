@@ -9,7 +9,7 @@ import { useSharedNeeds } from "../lib/needs.js";
 import { Bar, Modes, inApp } from "../lib/page.js";
 import { Link, urlFor } from "../lib/router.js";
 import { useChanges, useNow, useStore } from "../lib/store.js";
-import { Actor, Button, Icon, Loading, Name, Notice, toast, toastError, useLoad } from "../lib/ui.js";
+import { Actor, Button, Icon, Loading, Name, Notice, cause, toast, toastError, useLoad } from "../lib/ui.js";
 import { folderOf } from "./activity.js";
 import { Diff, isProse } from "./file.js";
 import { Preview, readText } from "./preview.js";
@@ -162,7 +162,7 @@ export function ConflictDetail({ copy }) {
       ${ready && !reviewFrom && data.original && html`<${Modes} label="View versions" modes=${VIEWS} value=${view} onChange=${setView} />`}
     <//>
     <div class="detail-body">
-    ${error ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${error.message}<//>`
+    ${error ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${cause(error)}<//>`
       : !ready ? html`<${Loading} label="Comparing" />`
       : reviewFrom ? html`<${Notice} tone="warn" action=${html`<${Button} onClick=${() => setReviewFrom(0)}>Compare again<//>`}>
           A version changed while you were looking.<//>`
@@ -235,7 +235,7 @@ export function SeparateDetail({ path, pair, refresh, refreshing, cancel, dismis
     <div class="detail-body">
       ${changed ? html`<${Notice} tone="warn" action=${html`<${Button} disabled=${refreshing} onClick=${() => { setChanged(false); setView("compare"); }}>Compare again<//>`}>
           A file changed while you were looking.<//>`
-        : problem ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${pair?.error ? refresh : reload}>Try again<//>`}>${problem.message}<//>`
+        : problem ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${pair?.error ? refresh : reload}>Try again<//>`}>${cause(problem)}<//>`
         : !files || loading ? html`<${Loading} label="Comparing" />`
         : !original || !copy ? html`<p class="pair-note">${remaining ? "Only one file is available." : "Neither file is available."}
             ${remaining && html`<${Revision} entry=${remaining} />`}</p>`
@@ -259,7 +259,8 @@ function Comparison({ pair, view, separate }) {
   const { original, copy, binary, cut, notes, rows } = pair;
   const noun = separate ? "file" : "version";
   const side = (number, entry, other) => html`<li id=${`version-${number}`}>
-    ${separate ? html`<span>${number}</span><${Revision} entry=${entry} />` : html`<${Link} href=${urlFor("files", store.info.id, entry.path, { v: entry.rev })} title=${visibleName(entry.path)}>Version ${number}<//>`}
+    <span class="version-key" aria-hidden=${separate ? undefined : "true"}>${number}</span>
+    ${separate ? html`<${Revision} entry=${entry} />` : html`<${Link} href=${urlFor("files", store.info.id, entry.path, { v: entry.rev })} title=${visibleName(entry.path)}>Version ${number}<//>`}
     <span class="muted">${separate && `Revision ${entry.rev} · `}<${Actor} actor=${entry.actor} me=${store.me} full /> · <${Time} at=${entry.mod_time} now=${now} short />
       ${Date.parse(entry.mod_time) > Date.parse(other.mod_time) && " (newer)"}</span>
     ${(cut || binary) && html`<span><a download href=${store.api.fileURL(entry.path, { rev: entry.rev, id: entry.id, download: true })}

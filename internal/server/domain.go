@@ -148,8 +148,8 @@ func (n noteRefusals) note(why string) {
 		return
 	}
 	why = strings.ToValidUTF8(why[:min(len(why), 300)], "")
-	os.WriteFile(filepath.Join(n.dir, renewalFile+"-domain"), []byte(n.domain+"\n"), 0o600)
-	os.WriteFile(filepath.Join(n.dir, renewalFile), []byte(why+"\n"), 0o600)
+	writeSecret(filepath.Join(n.dir, renewalFile+"-domain"), []byte(n.domain+"\n"))
+	writeSecret(filepath.Join(n.dir, renewalFile), []byte(why+"\n"))
 }
 
 // HasCertificate reports whether the data folder holds a certificate for name

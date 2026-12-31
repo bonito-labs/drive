@@ -174,7 +174,7 @@ func gitCommand(ctx context.Context, repo string, args ...string) *exec.Cmd {
 	all := []string{"-c", "core.hooksPath=" + os.DevNull, "-c", "protocol.allow=never", "-c", "core.fsmonitor=false",
 		"-c", "log.showSignature=false", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "-c", "core.longpaths=true", "-C", repo}
 	cmd := exec.CommandContext(ctx, "git", append(all, args...)...)
-	for _, v := range os.Environ() {
+	for _, v := range childEnv(false) {
 		// These would point git at another repository or let it run a program.
 		if !strings.HasPrefix(v, "GIT_") {
 			cmd.Env = append(cmd.Env, v)

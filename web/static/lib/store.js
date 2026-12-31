@@ -66,6 +66,31 @@ export class DriveSession {
   }
 }
 
+/** What the server says is wrong with its cloud storage, or "". */
+export function useNotice(me) {
+  const [notice, setNotice] = useState(me.server?.notice ?? "");
+  useEffect(() => {
+    setNotice(me.server?.notice ?? "");
+    if (!me.server?.shared) return;
+    let ended = false;
+    const check = async (look) => {
+      if (document.visibilityState !== "visible") return;
+      const now = await account.me(look).catch(() => null); // the drives say when the server is gone
+      if (now && !ended) setNotice(now.server.notice ?? "");
+    };
+    const look = () => check(1);
+    look();
+    const timer = setInterval(check, 15_000);
+    addEventListener("focus", look);
+    return () => {
+      ended = true;
+      clearInterval(timer);
+      removeEventListener("focus", look);
+    };
+  }, [me]);
+  return notice;
+}
+
 /** Belongs to one sign-in. A drive's live view can close while its uploads continue. */
 export class AccountUploads {
   constructor(owner) {

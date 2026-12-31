@@ -8,9 +8,9 @@ import { navigate, parse, urlFor } from "../lib/router.js";
 import { appleKeys } from "../lib/shortcuts.js";
 import { Bar } from "../lib/page.js";
 import { useNow, useStore } from "../lib/store.js";
-import { Button, Empty, IconButton, Loading, Name, Notice, describeActor, openDialog, toast, toastError, useLoad } from "../lib/ui.js";
+import { Button, Empty, IconButton, Loading, Name, Notice, cause, describeActor, openDialog, toast, toastError, useLoad } from "../lib/ui.js";
 import { Body } from "./preview.js";
-import { Diff } from "./file.js";
+import { Diff, isProse } from "./file.js";
 import { Find } from "./find.js";
 
 export const EDIT_LIMIT = 1 << 20;
@@ -471,11 +471,11 @@ function docFor(store, entry) {
   return doc;
 }
 
-function compare(title, from, to) {
+function compare(entry, title, from, to) {
   openDialog(({ close }) => html`
     <h2>${title}</h2>
     ${from === null || to === null ? html`<p>These versions cannot be compared here.</p>`
-      : html`<div class="compare"><${Diff} rows=${diffLines(from, to)} /></div>`}
+      : html`<div class="compare"><${Diff} rows=${diffLines(from, to)} words=${isProse(entry)} /></div>`}
     <div class="actions"><${Button} autofocus onClick=${() => close()}>Close<//></div>`, { label: title, wide: true });
 }
 
@@ -488,10 +488,10 @@ async function resolveEdits(doc, note, useSaved) {
     return html`
       <header class="resolve-head"><h2>${label}</h2><${IconButton} name="close" label="Close" autofocus onClick=${() => close()} /></header>
       ${loading ? html`<${Loading} label="Opening the saved version" />`
-        : error ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${error.message}<//>`
+        : error ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${cause(error)}<//>`
         : saved == null ? html`<p>These versions cannot be compared here.</p>`
         : html`<div class="resolve-key"><span>− ${note.who === "You" ? "Saved version" : html`Saved by <${Name}>${note.who}<//>`}</span><span>+ Your draft</span></div>
-          <div class="compare"><${Diff} rows=${diffLines(saved, mine)} /></div>`}
+          <div class="compare"><${Diff} rows=${diffLines(saved, mine)} words=${isProse(doc.entry)} /></div>`}
       <div class="actions resolve-actions">
         ${saved != null && html`<${Button} onClick=${() => close("saved")}>Use saved<//>
           <${Button} onClick=${() => close("mine")}>Use mine<//>`}
@@ -673,6 +673,7 @@ export function Editor({ entry, history, where, aside, onDone }) {
     }
     onDone();
   };
+  const wraps = prose || longLines(doc.text);
   const mode = preview ? "Write" : "Preview";
   const switchMode = () => {
     if (history.covered) history.toggle();
@@ -698,14 +699,56 @@ export function Editor({ entry, history, where, aside, onDone }) {
       ${elsewhere && html`<${Notice} tone="warn">Newer changes to this file were typed in another tab. What you see here has not been replaced.<//>`}
       ${doc.restored > 0 && html`<${Restored} time=${doc.restored} onContinue=${() => { doc.restored = 0; doc.emit(); doc.area?.focus(); }} onDiscard=${useTheirs} />`}
       <${DocNotice} doc=${doc} onUseTheirs=${useTheirs} />
-      ${doc.error ? html`<${Empty} title="This file did not open for editing" action=${html`<${Button} onClick=${() => doc.load()}>Try again<//>`}>${doc.error.message}<//>`
+      ${doc.error ? html`<${Empty} icon="text" title="This file did not open for editing" action=${html`<${Button} onClick=${() => doc.load()}>Try again<//>`}>${cause(doc.error)}<//>`
         : !doc.ready ? html`<${Loading} label="Opening the file" />`
         : html`${find > 0 && !preview && html`<${Find} handle=${finder} doc=${doc} area=${area} ask=${find} onKeys=${findKeys} onClose=${closeFind} />`}
-          <textarea ref=${area} class=${prose ? "editor-text" : "editor-code"} aria-label=${`Text of ${entry.name}`} hidden=${preview}
-            wrap=${prose || longLines(doc.text) ? "soft" : "off"} spellcheck=${prose} autocomplete="off" autocapitalize=${prose ? "sentences" : "off"} autocorrect=${prose ? "on" : "off"}
+          <textarea ref=${area} class=${prose ? "editor-text" : wraps ? "editor-code" : "editor-code numbered"} aria-label=${`Text of ${entry.name}`} hidden=${preview}
+            wrap=${wraps ? "soft" : "off"} spellcheck=${prose} autocomplete="off" autocapitalize=${prose ? "sentences" : "off"} autocorrect=${prose ? "on" : "off"}
             onInput=${(event) => doc.type(event.target.value)} onKeyDown=${findKeys} />
+          ${!wraps && html`<${LineNumbers} area=${area} text=${doc.text} />`}
           ${preview && html`<${Body} text=${doc.text} entry=${entry} kind="markdown" />`}`}
     </div>${aside}</div>`;
+}
+
+function lineCount(text) {
+  let count = 1;
+  for (let at = -1; (at = text.indexOf("\n", at + 1)) >= 0;) count++;
+  return count;
+}
+
+/** Numbers for the lines in view. Only for text that does not wrap, where every line has the same height. */
+function LineNumbers({ area, text }) {
+  const box = useRef();
+  useLayoutEffect(() => {
+    const el = area.current;
+    const { lineHeight, paddingTop } = getComputedStyle(el);
+    const [height, inset] = [parseFloat(lineHeight), parseFloat(paddingTop)];
+    let count = lineCount(text);
+    const draw = () => {
+      el.parentElement.style.setProperty("--digits", String(count).length);
+      const first = Math.max(0, Math.floor((el.scrollTop - inset) / height));
+      const last = Math.min(count, first + Math.ceil(el.clientHeight / height) + 1);
+      Object.assign(box.current.style, { top: `${el.offsetTop}px`, height: `${el.clientHeight}px` });
+      const sheet = box.current.firstChild;
+      sheet.style.transform = `translateY(${inset + first * height - el.scrollTop}px)`;
+      sheet.textContent = Array.from({ length: Math.max(0, last - first) }, (_, i) => first + i + 1).join("\n");
+    };
+    const typed = () => {
+      count = lineCount(el.value);
+      draw();
+    };
+    draw();
+    const watch = new ResizeObserver(draw);
+    watch.observe(el);
+    el.addEventListener("scroll", draw);
+    el.addEventListener("input", typed);
+    return () => {
+      watch.disconnect();
+      el.removeEventListener("scroll", draw);
+      el.removeEventListener("input", typed);
+    };
+  });
+  return html`<div ref=${box} class="editor-lines" aria-hidden="true"><div></div></div>`;
 }
 
 function Restored({ time, temporary, onContinue, onDiscard }) {
@@ -733,7 +776,7 @@ function DocNotice({ doc, onUseTheirs }) {
       }}>Compare<//>`}>
       Not saved. ${note.why || "The file changed again."}<//>`;
   }
-  const see = html`<${Button} tone="quiet" onClick=${() => compare("What changed", note.from, note.to)}>See what changed<//>`;
+  const see = html`<${Button} tone="quiet" onClick=${() => compare(doc.entry, "What changed", note.from, note.to)}>See what changed<//>`;
   return html`<${Notice} tone=${note.kind === "merged" ? "" : "warn"} action=${see}>
     ${note.kind === "merged" ? html`${who} also changed this file. Both changes are in it now.`
       : note.kind === "again" ? html`${who} also changed this file. Save again to put your latest words in with theirs.`

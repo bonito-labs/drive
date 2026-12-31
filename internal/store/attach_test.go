@@ -372,6 +372,10 @@ func TestAttachWritesBesideABusyServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	gap := 2 * time.Millisecond
+	if runtime.GOOS == "windows" {
+		gap = 10 * time.Millisecond // its sleeps are coarse
+	}
 	stop, stopped := make(chan struct{}), make(chan error, 1)
 	go func() {
 		for {
@@ -387,7 +391,7 @@ func TestAttachWritesBesideABusyServer(t *testing.T) {
 				return
 			default:
 			}
-			for free := time.Now(); time.Since(free) < 300*time.Microsecond; {
+			for free := time.Now(); time.Since(free) < gap; {
 			}
 		}
 	}()

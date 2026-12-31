@@ -7,7 +7,9 @@ import { visibleName } from "./format.js";
    Only the rows on screen exist, so 10,000 of them scroll as smoothly as ten. */
 
 const HEAD = 28;
-const SECTION = 32;
+const SECTION = 36;
+/** The part of a heading that stays at the top, as tall as the column titles. */
+const PINNED = 28;
 const SPARE = 16;
 const STEP = 8;
 const NARROW = 400;
@@ -56,20 +58,20 @@ function rowPositions(rows) {
  *   sort?: {by: string, reversed: boolean}, onSort?: (sort: object) => void,
  *   onOpen?: (row: any) => void, onLook?: (row: any) => void, onMenu?: (rows: any[], place: any) => void, onRename?: (row: any) => void,
  *   useRow?: (row: any) => [string, object], editing?: string,
- *   place?: string, handle?: {current: any}, single?: boolean, openOnClick?: boolean, steady?: boolean, tall?: boolean | "always", onEnd?: () => void, onWindow?: (from: number, to: number) => void, class?: string,
+ *   place?: string, handle?: {current: any}, single?: boolean, openOnClick?: boolean, steady?: boolean, sections?: boolean, tall?: boolean | "always", onEnd?: () => void, onWindow?: (from: number, to: number) => void, class?: string,
  * }} props
  *   The first column takes the room that is left. `min` hides a column in a list narrower than that. Rows are drawn again when `columns` is another array. `openOnClick` opens on a single click. `useRow` is a hook that adds to a row.
- *   `steady` keeps the rows in view where they are when others arrive above them. `tall` gives a row two lines in a narrow list, or always, and tells the cells so: what the hidden columns said goes under the name, in `Lines`. `onEnd` hears that the last rows are near.
+ *   `steady` keeps the rows in view where they are when others arrive above them. `sections` keeps the heading of the rows in view at the top. `tall` gives a row two lines in a narrow list, or always, and tells the cells so: what the hidden columns said goes under the name, in `Lines`. `onEnd` hears that the last rows are near.
  */
 export function List({
   label, rows, columns, picked, onPick, nameOf, sort, onSort, onOpen, onLook, onMenu, onRename, useRow, editing, place = "", handle,
-  single = false, openOnClick = false, steady = false, tall = false, onEnd, onWindow, class: extra = "",
+  single = false, openOnClick = false, steady = false, sections = false, tall = false, onEnd, onWindow, class: extra = "",
 }) {
   const head = columns.some((column) => column.label) ? HEAD : 0;
   const scroller = useRef();
   const [size, setSize] = useState({ width: 0, height: 800 });
   const two = tall === "always" || tall && size.width > 0 && size.width < NARROW;
-  const height = (two ? 46 : 32) + useRowSpacing();
+  const height = (two ? 48 : 32) + useRowSpacing();
   const { y, atY } = useMemo(() => rowPositions(rows), [rows]);
   const scroll = useRef({ offset: 0, height });
   const [first, setFirst] = useState(0);
@@ -82,6 +84,8 @@ export function List({
   const restored = useRef(false);
   const indexes = useMemo(() => new Map(rows.map((row, i) => [row.id, i])), [rows]);
   const start = useMemo(() => Math.max(0, rows.findIndex((row) => row.heading === undefined)), [rows]);
+  const headings = useMemo(() => (sections ? rows.flatMap((row, i) => (row.heading === undefined ? [] : [i])) : []), [rows, sections]);
+  const pinned = headings.length ? PINNED : 0;
   const last = useRef(0);
   // Keep the edited row mounted even if F2 came before the first arrow key.
   // When a row goes away, its successor takes the same position.
@@ -126,8 +130,10 @@ export function List({
     for (let i = from; i < to; i++) out.push(i);
     if (rows.length && at < from) out.unshift(at);
     else if (at >= to && at < rows.length) out.push(at);
+    const section = headings.findLast((i) => i <= from);
+    if (section < from) out.unshift(section);
     return out;
-  }, [from, to, at, rows.length]);
+  }, [from, to, at, rows.length, headings]);
 
   const top = useRef(null);
   useLayoutEffect(() => {
@@ -148,7 +154,7 @@ export function List({
   const inView = (index) => {
     const el = scroller.current;
     const start = y(index, height), end = y(index + 1, height) + head;
-    if (start < el.scrollTop) el.scrollTop = start;
+    if (start - pinned < el.scrollTop) el.scrollTop = start - (pinned && rows[index - 1]?.heading !== undefined ? SECTION : pinned);
     else if (end > el.scrollTop + el.clientHeight) el.scrollTop = end - el.clientHeight + 6;
     onScroll();
   };
@@ -244,7 +250,7 @@ export function List({
           el.scrollTop = y(index + 0.5, height) - (el.clientHeight - head) / 2;
           onScroll();
         }
-        const firstVisible = Math.max(0, Math.ceil(atY(el.scrollTop, height)));
+        const firstVisible = Math.max(0, Math.ceil(atY(el.scrollTop + pinned, height)));
         const visible = at >= firstVisible && y(at + 1, height) + head <= el.scrollTop + el.clientHeight;
         const row = rows[index ?? (visible ? at : firstVisible)];
         if (!row) return;
@@ -310,7 +316,7 @@ export function List({
     ? `minmax(48px, ${widthOf(widths?.[column.id], column.width)}px)`
     : "minmax(clamp(112px, 50%, 180px), 1fr)").join(" ");
 
-  return html`<div class=${`list ${extra} ${two ? "tall" : ""} ${onMenu ? "with-actions" : ""}`} role="grid" aria-label=${label} aria-multiselectable=${!single} aria-rowcount=${rows.length + (head ? 1 : 0)} tabindex="-1"
+  return html`<div class=${`list ${extra} ${two ? "tall" : ""} ${pinned ? "sections" : ""} ${onMenu ? "with-actions" : ""}`} role="grid" aria-label=${label} aria-multiselectable=${!single} aria-rowcount=${rows.length + (head ? 1 : 0)} tabindex="-1"
       ref=${scroller} style=${{ "--template": template, "--row": `${height}px` }} onScroll=${onScroll} onKeyDown=${onKeyDown}
       onPointerDown=${(event) => !event.target.closest(".row, .columns") && picked.size && event.button === 0 && onPick(new Set())}>
     ${head > 0 && html`<div class="columns" role="row" aria-rowindex="1">${visible.map((column, i) => html`<div role="columnheader" key=${column.id} class=${column.end ? "end" : ""}
@@ -320,6 +326,7 @@ export function List({
         : html`<span>${column.label}</span>`}</div>`)}</div>`}
     <div class="rows" role="rowgroup" style=${{ height: `${y(rows.length, height)}px` }}>
       ${shown.map((index) => html`<${Row} key=${rows[index].id} row=${rows[index]} index=${index} top=${y(index, height)} columns=${visible} picked=${picked.has(rows[index].id)}
+        section=${pinned && rows[index].heading !== undefined ? y(headings.find((i) => i > index) ?? rows.length, height) - y(index, height) : 0}
         tab=${index === at} editing=${editing === rows[index].id} events=${events} useRow=${useRow} two=${two}
         actionName=${onMenu && rows[index].heading === undefined && (picked.size > 1 && picked.has(rows[index].id)
           ? "Actions for selected items" : `Actions for ${visibleName(nameOf(rows[index]))}`)} />`)}
@@ -390,12 +397,13 @@ function rowEvents(act) {
   };
 }
 
-const Row = memo(({ row, index, top, columns, picked, tab, editing, events, useRow, two, actionName }) => {
+const Row = memo(({ row, index, top, section, columns, picked, tab, editing, events, useRow, two, actionName }) => {
   const [extra, { onDragStart, ...props }] = useRow ? useRow(row) : ["", {}];
   const style = { transform: `translateY(${top}px)` };
   if (row.heading !== undefined) {
-    style.height = `${SECTION}px`;
-    return html`<div class="row heading" role="row" style=${style}><div role="gridcell">${row.heading}</div></div>`;
+    const heading = (place) => html`<div class="row heading" role="row" style=${{ ...place, height: `${SECTION}px` }}><div role="gridcell">${row.heading}</div></div>`;
+    // Sticky positioning does not see a transform.
+    return section ? html`<div class="section" role="presentation" style=${{ top: `${top}px`, height: `${section}px` }}>${heading()}</div>` : heading(style);
   }
   return html`<div class=${`row ${picked ? "picked" : ""} ${extra}`} role="row" aria-rowindex=${index + 2} aria-selected=${picked} data-index=${index}
       tabindex=${tab ? 0 : -1} style=${style} ...${props} onPointerDown=${events.onPointerDown} onClick=${events.onClick} onDblClick=${events.onDblClick}

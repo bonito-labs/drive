@@ -330,3 +330,5 @@ func TestAge(t *testing.T) {
 		}
 	}
 }
+
+func (f *fakeAccount) Me(context.Context) (api.Me, error) { return api.Me{}, nil }

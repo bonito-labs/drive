@@ -53,7 +53,7 @@ func RunDrafts(t *testing.T, fresh func(t *testing.T) (string, SignIn)) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute) // only against a hang: LongUpdates takes minutes with -race on a slow machine
 			defer cancel()
 			id, in := fresh(t)
 			d := &drafting{id: id, in: in, boss: in(t, ada, api.Editor)}

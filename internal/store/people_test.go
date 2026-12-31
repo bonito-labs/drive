@@ -301,3 +301,29 @@ func TestInvitesEndWithTheirMaker(t *testing.T) {
 		t.Fatalf("%+v, %v", ended, err)
 	}
 }
+
+func TestDrivesTellTheRole(t *testing.T) {
+	s, boss, _ := timed(t)
+	ctx := t.Context()
+	drive, err := boss.CreateDrive(ctx, "Drive")
+	if err != nil {
+		t.Fatal(err)
+	}
+	invite, err := boss.CreateInvite(ctx, drive.ID, api.Viewer, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, joined, err := s.Join(ctx, invite.URL, nil, "Bea", "bea's laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for want, who := range map[api.Role]*Account{api.Owner: boss, api.Viewer: s.signedIn(t, joined.Secret)} {
+		drives, err := who.Drives(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(drives) != 1 || drives[0].Role != want {
+			t.Errorf("drives = %+v, want one with the role %s", drives, want)
+		}
+	}
+}

@@ -12,7 +12,7 @@ test("a search says which other drives have the words, and goes there", async ({
   await signIn();
   await page.goto(here.url());
   await page.getByRole("searchbox").fill("retail");
-  await expect(page.getByText(`Nothing in ${here.name} matches "retail"`)).toBeVisible();
+  await expect(page.getByText(`Nothing in ${here.name} matches “retail”`)).toBeVisible();
   const results = page.getByRole("region", { name: "Search results" });
   const others = results.getByRole("listitem");
   await expect(others).toHaveText([new RegExp(`${there.name}\\s*2 files`)]);

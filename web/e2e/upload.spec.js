@@ -71,6 +71,7 @@ test.describe("uploading", () => {
     });
     await page.locator("section.folder").dispatchEvent("dragover", { dataTransfer: data });
     await expect(page.locator("section.folder")).toHaveClass(/\bdrop\b/);
+    expect(await page.locator("section.folder").evaluate((el) => Number(getComputedStyle(el, "::after").zIndex) > Number(getComputedStyle(el.querySelector(".columns")).zIndex))).toBe(true);
     await page.locator("section.folder").dispatchEvent("drop", { dataTransfer: data });
     await expect(link(page, "dropped.txt")).toBeVisible();
     await expect(toast(page, "Left out 1 item")).toBeVisible();

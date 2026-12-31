@@ -150,6 +150,9 @@ func (c *Copy) Run(ctx context.Context) (err error) {
 	}
 	defer close(c.ended)
 	defer c.conn.Close()
+	if c.s.sh != nil {
+		return noCopies()
+	}
 	if c.s.lock == nil {
 		return errors.New("only the server itself can send a copy")
 	}
@@ -288,6 +291,9 @@ var errConn = errors.New("the copy broke off")
 // goes wrong lets people go on here. After it this server never leads again, and
 // when the answer is lost, calling again with a new copy repeats the order.
 func (s *Store) HandOver(ctx context.Context, c *Copy, to MovedTo) error {
+	if s.sh != nil {
+		return noCopies()
+	}
 	if to.URL == "" {
 		return api.Errorf(api.CodeInvalid, "A move needs the address of the new server.")
 	}

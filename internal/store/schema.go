@@ -26,6 +26,9 @@ import (
 // entries that someone changed in it since a seq, and conflicts those that could not be
 // merged with what the parent did after the rev base.
 //
+// named has the object of each large block when several computers share the data,
+// and dropped the objects that nothing uses any more and that can be deleted.
+//
 // token of an invite is the one that made it, or empty when it is older than that.
 var migrations = []string{`
 CREATE TABLE meta (key TEXT PRIMARY KEY, value BLOB NOT NULL) WITHOUT ROWID;
@@ -168,6 +171,9 @@ CREATE UNIQUE INDEX holds_deletes ON holds (drive, token) WHERE reason = 'delete
 DELETE FROM shared WHERE token NOT IN (SELECT id FROM tokens WHERE kind = 'device');
 `, `
 ALTER TABLE members ADD COLUMN looked INTEGER;
+`, `
+CREATE TABLE named (block INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+CREATE TABLE dropped (name TEXT PRIMARY KEY, time INTEGER NOT NULL) WITHOUT ROWID;
 `}
 
 // frozen refuses data that has other tables than its version says: builds from
@@ -223,14 +229,17 @@ func (q *conn) schema() (string, error) {
 	return all.String(), err
 }
 
+// ErrOtherVersion is from Attach. Open upgrades older data.
+var ErrOtherVersion = errors.New("this data belongs to another version of Bonito. Start its server with this version once, then try again")
+
 // current refuses data that another version of Bonito has to upgrade or read.
-func current(q *conn) error {
+func current(q *conn, newest int) error {
 	var version int
 	if _, err := q.get("PRAGMA user_version", nil, &version); err != nil {
 		return err
 	}
-	if version != len(migrations) {
-		return fmt.Errorf("this data belongs to another version of Bonito. Start its server with this version once, then try again")
+	if version != newest {
+		return ErrOtherVersion
 	}
 	return frozen(q)
 }

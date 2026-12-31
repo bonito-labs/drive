@@ -4,12 +4,12 @@ import { Link, navigate, openSettings, urlFor } from "../lib/router.js";
 import { checkParent, useFolder, useNow, useStore } from "../lib/store.js";
 import { download, entryMenu, moveWithPicker, newFolder, newNote, renameTo, trashEntries } from "../lib/actions.js";
 import { startDrag, uploadTo, useDropFolder } from "../lib/drop.js";
-import { EntryIcon, EntryName, Live, RenameField, Thumbnail, Time, albumOf } from "../lib/entry.js";
+import { EntryIcon, EntryName, Live, PickedList, RenameField, Thumbnail, Time, albumOf } from "../lib/entry.js";
 import { List, placeOf, setPlace } from "../lib/list.js";
 import { applyChanges } from "../lib/ops.js";
 import { folderSpot, openParent, pinAction } from "../lib/places.js";
 import { Bar, Crumbs, Nav, Split } from "../lib/page.js";
-import { Actor, Button, Empty, Icon, IconButton, Loading, Name, Notice, describeActor, openMenu, toast, useLoad } from "../lib/ui.js";
+import { Actor, Button, Empty, Icon, IconButton, Loading, Name, Notice, cause, describeActor, openMenu, toast, useLoad } from "../lib/ui.js";
 import { placesApart } from "../lib/places-apart.js";
 import { choose, sortOrders, usePreference } from "../lib/preferences.js";
 import { useOpenRecent } from "../lib/recent.js";
@@ -17,6 +17,7 @@ import { connectDialog } from "./access.js";
 import { folderOf } from "./activity.js";
 import { FileView } from "./file.js";
 import { Preview } from "./preview.js";
+import { kindOf } from "../lib/kinds.js";
 import { lastChange, useTracker } from "./working.js";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -262,10 +263,10 @@ export function FolderView({ path, entry: self, moved }) {
   if (gone || (error && !entries.size)) {
     const missing = gone || error.code === "not_found";
     return html`<${Bar}><${Nav}><${Crumbs} path=${path} parent=${self?.parent} /><//><//>
-      <${Empty} title=${gone ? "Someone moved this folder to the trash" : missing ? "This folder is not here" : "This folder did not open"}
+      <${Empty} icon=${gone ? "trash" : missing ? "search" : "folder"} title=${gone ? "Someone moved this folder to the trash" : missing ? "This folder is not here" : "This folder did not open"}
         action=${html`${gone ? html`<${Link} class="button" href=${urlFor("trash", store.info.id)}>Open the trash<//>` : html`<${Button} onClick=${reload}>Try again<//>`}
           <${Link} class="button" href=${urlFor("files", store.info.id)}>Go to <${Name}>${store.info.name}<//><//>`}>
-        ${gone ? null : missing ? "It may have been moved or deleted, or you may not have access to it." : error.message}<//>`;
+        ${gone ? null : missing ? "It may have been moved or deleted, or you may not have access to it." : cause(error)}<//>`;
   }
 
   const keys = (event) => {
@@ -286,7 +287,7 @@ export function FolderView({ path, entry: self, moved }) {
         <input ref=${folder} type="file" webkitdirectory hidden onChange=${(event) => { uploadTo(store, path, event.target.files, self?.id); event.target.value = ""; }} />`
         : html`<span class="muted read-only" title="You can look, but not change anything here.">Read only</span>`}
     <//>
-    ${error && html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>Some files may be missing from this list. ${error.message}<//>`}
+    ${error && html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>Some files may be missing from this list. ${cause(error)}<//>`}
     ${!rows.length ? loading ? html`<${Loading} label="Opening the folder" />`
       : html`<${Empty} icon=${path ? "folder" : "drive"} title=${path ? "This folder is empty" : "This drive is empty"} action=${write && html`<${Button} onClick=${() => files.current.click()}>Upload files…<//>
           ${!path && html`<${Button} onClick=${() => connectDialog(store)}>Connect an agent<//>`}`}>
@@ -320,11 +321,10 @@ function Many({ entries, folder, compact = false }) {
     <span role="status">${selected}${files.length === entries.length && html`<small class="muted"> · ${size(total)}</small>`}</span>
     ${actions}
   </div>`;
-  return html`<${Bar} /><div class="centre">
-    <h2 role="status">${selected}</h2>
-    ${files.length === entries.length && html`<p class="muted">${size(total)}</p>`}
-    ${actions}
-  </div>`;
+  const folders = entries.length - files.length;
+  const about = !folders ? size(total) : files.length ? `${plural(folders, "folder")} · ${plural(files.length, "file")}, ${size(total)}` : "";
+  return html`<${Bar} class="picked-bar"><div class="bar-about inline"><h2 class="bar-title" role="status">${selected}</h2>${about && html`<p>${about}</p>`}</div>${actions}<//>
+    <${PickedList} entries=${entries} />`;
 }
 
 const SAMPLE = 200;
@@ -394,7 +394,7 @@ function sampleCount(sample) {
 }
 
 function FolderPreview({ entry, sample, onOpen }) {
-  return html`<${Bar}><div class="bar-about"><h2 class="bar-title"><${Name}>${entry.name}<//></h2>
+  return html`<${Bar}><div class="bar-about inline"><h2 class="bar-title"><${Name}>${entry.name}<//></h2>
       <p>${sampleCount(sample)}</p></div>
       <${Button} onClick=${() => onOpen(entry)}>Open<//><//>
     <${Contents} sample=${sample} />`;
@@ -407,7 +407,7 @@ function Contents({ sample, details = false }) {
   if (sample.error) return html`<${Notice} tone="error">${sample.error.message}<//>`;
   if (!sample.rows.length) return html`<${Empty} icon="folder" title="This folder is empty" />`;
   if (!details && albumOf(sample.rows)) return html`<${Album} entries=${sample.rows} more=${sample.more} />`;
-  return html`<ul class="short">${sample.rows.map((entry) => html`<li key=${entry.id}>
+  return html`<ul class="short linked">${sample.rows.map((entry) => html`<li key=${entry.id}>
     <${Link} href=${urlFor("files", store.info.id, entry.path)} onClick=${() => store.seen.set(entry.path, entry)}><${EntryIcon} entry=${entry} /><${Name}>${entry.name}<//><//>
     ${details && html`<${Time} at=${entry.mod_time} now=${now} short /><span class="look-size">${entry.kind === "file" && size(entry.size)}</span>`}</li>`)}
     ${sample.more && html`<li class="muted">Open the folder to see all items.</li>`}</ul>`;
@@ -433,7 +433,7 @@ function About({ path, id, ready, readme, rows }) {
   const pictures = ready && albumOf(rows);
   if (pictures) {
     return html`<section class="recent" aria-labelledby="album-title">
-      <${Bar}><h2 class="bar-title" id="album-title">Pictures</h2><span>${pictures.length}</span><//>
+      <${Bar}><div class="bar-about inline"><h2 class="bar-title" id="album-title">Pictures</h2><p>${pictures.length}</p></div><//>
       <${Album} entries=${pictures} /></section>`;
   }
   return ready ? html`<${Recent} path=${path} id=${id} seq=${store.seq} />` : html`<${Bar} />`;
@@ -459,7 +459,7 @@ function Recent({ path, id, seq }) {
       ${sameActor && html`<${Actor} actor=${first.actor} me=${store.me} />`}
       ${sameTime && html`<span>${label}</span>`}
     <//>
-    <ul class="short">${rows.map((entry) => html`<li key=${entry.id}>
+    <ul class="short linked">${rows.map((entry) => html`<li key=${entry.id}>
       <${Link} href=${urlFor("files", store.info.id, entry.path)} title=${`${visibleName(entry.path)}\n${detail(entry)}`}
         aria-description=${detail(entry)} onClick=${(event) => open(event, entry.id)}>
         <${EntryIcon} entry=${entry} /><${Name}>${entry.name}<//>
@@ -491,16 +491,18 @@ function QuickLook({ entry, sample, index, count, partial, onStep, onOpen, onClo
     else return;
     event.preventDefault();
   };
-  return html`<dialog class="look" ref=${box} aria-label=${`Quick look at ${entry.name}`} onKeyDown=${keys} onCancel=${(event) => { event.preventDefault(); onClose(); }}
+  const short = entry.kind === "folder" || entry.size === 0 || ["audio", "archive"].includes(kindOf(entry));
+  return html`<dialog class=${short ? "look look-short" : "look"} ref=${box} aria-label=${`Quick look at ${entry.name}`} onKeyDown=${keys} onCancel=${(event) => { event.preventDefault(); onClose(); }}
       onPointerDown=${(event) => event.target === box.current && onClose()}>
     <header class="bar"><${IconButton} name="close" label="Close" aria-keyshortcuts="Escape" onClick=${onClose} />
+      <h2 class="bar-title" title=${visibleName(entry.name)}><${Name}>${entry.name}<//></h2>
+      ${sample && html`<span class="muted">${sampleCount(sample)}</span>`}
       ${count > 1 && html`<div class="look-nav" role="group" aria-label="Browse folder">
         <${IconButton} name="back" label="Previous item" aria-keyshortcuts="ArrowLeft" aria-disabled=${index === 0} onClick=${() => step(-1)} />
         <span class="muted" aria-live="polite" aria-atomic="true">${index + 1} of ${count}${partial ? "+" : ""}</span>
         <${IconButton} name="forward" label="Next item" aria-keyshortcuts="ArrowRight" aria-disabled=${index === count - 1} onClick=${() => step(1)} />
       </div>`}
-      <h2 class="bar-title" title=${visibleName(entry.name)}><${Name}>${entry.name}<//></h2>
-      ${sample && html`<span class="muted">${sampleCount(sample)}</span>`}<${Button} onClick=${onOpen}>Open<//></header>
+      <${Button} onClick=${onOpen}>Open<//></header>
     <div class="look-body" ref=${body} tabindex="-1">${entry.kind === "folder" ? html`<${Contents} key=${entry.id} sample=${sample} details />` : html`<${Preview} key=${entry.id} entry=${entry} source=${false} />`}</div>
   </dialog>`;
 }

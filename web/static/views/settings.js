@@ -11,12 +11,14 @@ import { AccessView, connections } from "./access.js";
 import { Preferences } from "./preferences.js";
 import { FileLinks, PeopleView, renameDrive, roleName } from "./people.js";
 import { SettingsSearch } from "./settings-search.js";
+import { StorageSettings } from "./storage.js";
 
 const sections = [
   ["profile", "person", "My profile", Profile],
   ["drives", "drive", "My drives", MyDrives],
   ["preferences", "preferences", "Preferences", Preferences],
   ["shortcuts", "keyboard", "Keyboard shortcuts", Shortcuts],
+  ["storage", "cloud", "Storage", StorageSettings],
 ];
 const sharing = [
   ["people", "people", "People", PeopleView],
@@ -59,7 +61,10 @@ function DriveSettings({ info, me, drives, onDrives, go }) {
       <div><h1><${Name}>${info.name}<//></h1>
         <p class="muted">${roleName(role) || (info.write ? "Can edit" : "Read only")}</p>
       </div>
-      ${role === "owner" && html`<${Button} aria-label="Rename drive" onClick=${() => renameDrive(info, onDrives)}>Rename<//>`}
+      <div class="identity-actions">
+        ${role === "owner" && html`<${Button} aria-label="Rename drive" onClick=${() => renameDrive(info, onDrives)}>Rename<//>`}
+        <${Link} class="button" href=${urlFor("files", info.id)}>Open drive<//>
+      </div>
     </div>
     <div class="drive-options">
       <h2>Access</h2>
@@ -117,7 +122,9 @@ function Sharing({ Page, info, me, uploads, onDrives, scoped }) {
 // A direct link (including the Mac menu) works without a previous workspace.
 // Within the app, leave the editor and the selected rows mounted underneath.
 export function Settings({ section, direct, info, drives, ...props }) {
-  const personal = sections.filter(([key]) => key !== "drives" || drives.length);
+  const { user, token } = props.me;
+  const runs = user.admin && token.kind === "device" && !token.grants?.length;
+  const personal = sections.filter(([key]) => key === "drives" ? drives.length : key !== "storage" || runs);
   // The first ID in a direct URL belongs to the workspace. A section such as
   // people/<id> keeps its own target across Back, Forward and reload.
   const [tab, target] = section.split("/");
@@ -238,9 +245,7 @@ export function Settings({ section, direct, info, drives, ...props }) {
     <${SettingsBack.Provider} value=${{ back }}>
       <main key=${section} class=${`view-${id}`} aria-label=${label} tabindex="-1">
         ${sharing.includes(active) ? html`<${Sharing} Page=${Page} ...${props} info=${selected} scoped=${Boolean(target)} />` : html`
-          <${Bar}><${Nav}>${!detail && html`<${Title}>${label}<//>`}<//>
-            ${detail && html`<${Link} class="button" href=${urlFor("files", selected.id)}>Open drive<//>`}
-          <//>
+          <${Bar}><${Nav}>${!detail && html`<${Title}>${label}<//>`}<//><//>
           <div class="settings"><div class="settings-body">
             ${missing && html`<p role="status" class="muted">That drive is no longer available.</p>`}
             <${Page} ...${props} profile=${profile} info=${selected} drives=${drives} close=${close} go=${go}

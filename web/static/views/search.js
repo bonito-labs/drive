@@ -11,7 +11,7 @@ import { RecentlyOpened } from "../lib/recent.js";
 import { Link, navigate, place, urlFor } from "../lib/router.js";
 import { appleKeys } from "../lib/shortcuts.js";
 import { useEntry, useStore } from "../lib/store.js";
-import { Button, Empty, Icon, Loading, Name, Notice, openMenu } from "../lib/ui.js";
+import { Button, Empty, Icon, Loading, Name, Notice, cause, openMenu } from "../lib/ui.js";
 import { placesOf } from "../lib/words.js";
 import { folderOf } from "./activity.js";
 import { FileView } from "./file.js";
@@ -68,10 +68,12 @@ export function excerpt(text, query) {
 }
 
 const MARKUP = /\.(svg|html?|xml)$/i;
+const MARKDOWN = /\.(md|markdown)$/i;
 
-/** Without the signs of a heading, a list, a table or markup, unless they are what is searched for. */
+/** Without the signs of a heading, a list, a table, a link, bold text or markup, unless they are what is searched for. */
 export function plainly(text, query, name = "") {
-  const words = MARKUP.test(name) ? text.replace(/<[^>]*(>|$)|^[^<]*>/g, " ").trim() : text;
+  const words = MARKUP.test(name) ? text.replace(/<[^>]*(>|$)|^[^<]*>/g, " ").trim()
+    : MARKDOWN.test(name) ? text.replace(/!?\[([^\]]+)\]\([^)\s]+\)/g, "$1").replace(/\*\*(\S|\S.*?\S)\*\*/g, "$1") : text;
   const plain = words.replace(/^\s*\|(.*)$/, (_, cells) => cells.replace(/\s*\|\s*$/, "").replace(/\s*\|\s*/g, ", ")).replace(/^(?:[\s#>*+-]|\[[ x]\] )+/, "");
   return placesOf(plain, query).length ? plain : text;
 }
@@ -294,6 +296,7 @@ export function SearchView({ route }) {
   const named = current ? names.data?.entries ?? [] : [];
   const found = [...named, ...answers.filter((file) => !file.lines.length && !named.some((entry) => entry.id === file.entry.id)).map((file) => file.entry)];
   const done = current && (names.data || names.error) && (!inside || text.data || text.error);
+  const again = html`<${Button} onClick=${() => [names, text].forEach((answer) => answer.error && answer.more())}>Try again<//>`;
   const skipped = current ? text.data?.skipped ?? 0 : 0;
   // Both requests can find the same file. Keep its place among the names
   // and add the matching line there, whichever response arrived first.
@@ -342,7 +345,6 @@ export function SearchView({ route }) {
       </span>` : name;
       return html`<${EntryIcon} entry=${row.entry} /><${Lines} under=${under}>${title}<//>`;
     } },
-    { id: "folder", width: 100, min: 460, cell: (row) => filter !== "names" && row.lines && html`<${Name}>${folder(row)}<//>` },
   ], [query, apart, store.info.name, filter]);
   const remember = (row) => {
     const visit = rememberHit(store, row === wanted ? match : matchFor(store, row.hit, query));
@@ -379,6 +381,7 @@ export function SearchView({ route }) {
   const empty = typed && done && !results.all.length && !names.error && !text.error && (!inside || text.data.complete);
   const filteredOut = done && results.all.length > 0 && !rows.length;
   const noMatch = { names: "No matching names", contents: "No matches inside files", folders: "No matching folders" };
+  const failed = done && !results.all.length && [...new Set([names.error, inside && text.error].filter(Boolean).map(cause))].join(" ");
   const partial = names.error || names.data?.more || (inside && (text.error || !text.data?.complete || text.data?.unread || text.data?.total > answers.length));
 
   const list = html`<section class="results" aria-label="Search results"
@@ -391,20 +394,21 @@ export function SearchView({ route }) {
     ${wanted && html`<${Button} class="show-folder" tone="quiet" aria-label="Show in folder" title="Show in folder" onClick=${() => show(wanted)}>
       <${Icon} name="folder" /><span>Show in folder</span><//>`}
     <//>
-    ${!typed && html`<${RecentlyOpened} scope=${scope}><div class="search-hint muted">${scope
+    ${!typed && html`<${RecentlyOpened} scope=${scope}><${Empty} icon="search" title="Find a file">${scope
       ? html`Search names and text in <${Name}>${scope}<//> and its subfolders.`
-      : "Search file names and text in this drive."}</div><//>`}
+      : "Search file names and text in this drive."}<//><//>`}
     ${typed && (results.all.length > 0 || filter !== "all") && html`<${ResultFilters} value=${filter} choices=${filters.map(([id, label]) => [id, label, done ? count(id) : null])}
       change=${changeFilter} focusResults=${() => rows.length && grid.current?.focus()} />`}
     <p class="offscreen" role="status">${!done ? "" : filter === "all"
       ? `${plural(found.length, "name")}, ${plural(files.length, "file")} with matching text` : plural(rows.length, "result")}</p>
-    ${current && names.error && html`<${Notice} tone="error">${names.error.message}<//>`}
-    ${current && inside && text.error && html`<${Notice} tone="error">${text.error.message}<//>`}
+    ${failed && html`<${Empty} role="alert" icon="search" title="The search did not finish" action=${again}>${failed}<//>`}
+    ${!failed && current && names.error && html`<${Notice} tone="error" action=${again}>${cause(names.error)}<//>`}
+    ${!failed && current && inside && text.error && text.error.message !== names.error?.message && html`<${Notice} tone="error" action=${again}>${cause(text.error)}<//>`}
     ${rows.length > 0 && html`<${List} key=${filter} label="Results" handle=${grid} rows=${rows} columns=${columns} picked=${chosen} onPick=${pick} single tall="always" nameOf=${(row) => row.name} onOpen=${open} onMenu=${menu} />`}
     ${filteredOut && html`<${Empty} icon="search" title=${partial ? "No matches in these results" : noMatch[filter]}
       action=${html`<${Button} onClick=${() => changeFilter("all")}>Show all results<//>`} />`}
     ${typed && !done && html`<${Loading} label=${current && names.data ? "Searching inside files" : "Searching"} />`}
-    ${empty && html`<${Empty} icon="search" title=${`Nothing in ${visibleName(scope?.split("/").at(-1) ?? store.info.name)} matches "${visibleName(query)}"`}
+    ${empty && html`<${Empty} icon="search" title=${`Nothing in ${visibleName(scope?.split("/").at(-1) ?? store.info.name)} matches “${visibleName(query)}”`}
         action=${html`${scope && html`<${Button} tone="primary" onClick=${widen}>Search all of <${Name}>${store.info.name}<//><//>`}
           <${Button} tone=${scope ? "quiet" : ""} onClick=${edit}>Edit search<//>`}>
       ${!inside && "Type at least two characters to search inside files."}

@@ -242,6 +242,11 @@ func TestPrefetch(t *testing.T) {
 	var running, peak, calls atomic.Int32
 	release := make(chan struct{})
 	for i := range 200 {
+		if i == prefetchers { // now each of the others waits or is dropped
+			for running.Load() < prefetchers {
+				time.Sleep(time.Millisecond)
+			}
+		}
 		hash, data := block(10, uint64(100+i))
 		c.Prefetch(hash, 10, func(context.Context, string) ([]byte, error) {
 			calls.Add(1)
@@ -253,15 +258,13 @@ func TestPrefetch(t *testing.T) {
 			return data, nil
 		})
 	}
-	for running.Load() < prefetchers {
-		time.Sleep(time.Millisecond)
-	}
 	close(release)
-	for len(c.queue) > 0 || running.Load() > 0 {
+	const taken = prefetchers + prefetchRoom
+	for until := time.Now().Add(time.Minute); c.Used() < taken*10 && time.Now().Before(until); {
 		time.Sleep(time.Millisecond)
 	}
 	c.Close()
-	if n := calls.Load(); peak.Load() != prefetchers || n < prefetchRoom || n > prefetchRoom+prefetchers || c.Used() != int64(n)*10 {
+	if n := calls.Load(); peak.Load() != prefetchers || n != taken || c.Used() != taken*10 {
 		t.Fatal(peak.Load(), n, c.Used())
 	}
 }

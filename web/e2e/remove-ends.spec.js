@@ -20,7 +20,8 @@ test("before an agent is removed, the page says which links, changes and invites
   await cancel();
   expect((await client.send("GET", `${drive.base}/holds`)).holds).toHaveLength(1);
   await remove("Remove Idle");
-  await expect(dialog(page)).toContainText("Nothing else ends with it.");
+  await expect(dialog(page)).toContainText("Nothing else stops working.");
+  await expect(dialog(page).locator("p")).toHaveCount(2);
   await cancel();
 
   // Invites and links end with the browser they were made in.

@@ -6,6 +6,7 @@ import { Link, isPlainClick, navigate, urlFor } from "../lib/router.js";
 import { useStore } from "../lib/store.js";
 import { Actor, Button, Name, describeActor, toast } from "../lib/ui.js";
 import { askToEnd } from "./access.js";
+import { endsLater } from "./people.js";
 
 /* Who is at work: agents right now, the files they just changed, and who last worked in a folder. */
 
@@ -233,7 +234,7 @@ export function useLive(store) {
 /** Asks first, then ends what this agent may do here. @returns {Promise<boolean>} */
 export async function stopAgent(row, me) {
   const name = visibleName(describeActor(row.actor, me).name);
-  const sure = await askToEnd(row.token, { title: `Stop ${name}?`, text: "It can no longer read or change anything on this server. What it saved stays.", action: "Stop" });
+  const sure = await askToEnd(row.token, { title: `Stop ${name}?`, text: `It can no longer read or change anything on this server. What it saved stays.${endsLater(me)}`, action: "Stop" });
   if (sure) toast(`${name} is stopped.`);
   return Boolean(sure);
 }

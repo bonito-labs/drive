@@ -3,7 +3,9 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -78,7 +80,7 @@ func TestPermissions(t *testing.T) {
 				t.Fatalf("%s: %v %v, want %v", path, info.Mode(), err, want)
 			}
 		}
-		if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		if entries, _ := os.ReadDir(dir); len(entries) != 2 { // the config and heldFile
 			t.Fatalf("left behind: %v", entries)
 		}
 	}
@@ -175,6 +177,55 @@ func TestLocks(t *testing.T) {
 		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("expected %s to be gone, got %v", p, err)
 		}
+	}
+}
+
+// A process that is killed while it saves holds nobody up, and one that only
+// takes long keeps its lock.
+func TestLockOfAKilledProcess(t *testing.T) {
+	if dir := os.Getenv("BONITO_TEST_HOLD"); dir != "" {
+		unlock, err := lock(filepath.Join(dir, "config.lock"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer unlock()
+		os.Stdout.WriteString("held\n")
+		time.Sleep(time.Minute)
+		return
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.lock")
+	getenv, noop := env("BONITO_HOME", dir), func(*Config) error { return nil }
+	cmd := exec.Command(os.Args[0], "-test.run=^TestLockOfAKilledProcess$")
+	cmd.Env = append(os.Environ(), "BONITO_TEST_HOLD="+dir)
+	out, err := cmd.StdoutPipe()
+	if err := errors.Join(err, cmd.Start()); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	if _, err := io.ReadFull(out, make([]byte, len("held\n"))); err != nil {
+		t.Fatal(err)
+	}
+
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	wait := lockWait
+	defer func() { lockWait = wait }()
+	lockWait = 200 * time.Millisecond
+	if err := Update(getenv, noop); err == nil {
+		t.Fatal("it took the lock of a process that still runs")
+	}
+
+	lockWait = 5 * time.Second
+	if now := time.Now(); os.Chtimes(path, now, now) != nil {
+		t.Fatal("the lock is gone")
+	}
+	cmd.Process.Kill()
+	cmd.Wait()
+	if err := Update(getenv, noop); err != nil {
+		t.Fatal(err)
 	}
 }
 

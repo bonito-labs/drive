@@ -114,6 +114,9 @@ type FS struct {
 	manifestMu sync.Mutex
 	manifests  map[string][]string
 
+	failedMu sync.Mutex
+	failed   map[string]failure // blocks
+
 	walk walk
 
 	fetched, fetchedBytes atomic.Int64
@@ -171,7 +174,7 @@ func Open(ctx context.Context, opt Options) (*FS, error) {
 	f := &FS{
 		drive: opt.Drive, opt: opt, lock: lock, files: newFiles(filepath.Join(opt.Dir, "data")),
 		wake: make(chan struct{}, 1), prod: make(chan struct{}, 1), changed: make(chan struct{}),
-		nodes: map[fsys.Ino]*node{}, byID: map[string]*node{}, alias: map[fsys.Ino]fsys.Ino{}, owner: map[fsys.Ino]*node{},
+		failed: map[string]failure{}, nodes: map[fsys.Ino]*node{}, byID: map[string]*node{}, alias: map[fsys.Ino]fsys.Ino{}, owner: map[fsys.Ino]*node{},
 		dirty: map[fsys.Ino]*node{}, shadows: map[fsys.Ino]*node{}, heads: map[fsys.Ino]*node{}, late: map[fsys.Ino]*node{}, orphans: map[fsys.Ino]*node{}, dead: map[fsys.Ino]*node{}, hollow: map[fsys.Ino]*node{},
 		vacated: map[place]vacancy{}, left: map[place]departure{}, manifests: map[string][]string{},
 	}

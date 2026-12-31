@@ -98,7 +98,7 @@ test("My drives follows a change to the only writable drive, even while viewing 
   await expect(create(box)).toHaveCount(0);
   await expect(done).toBeFocused();
   await changeRole("owner");
-  await expect(link).toContainText("Can edit");
+  await expect(link).toContainText("Owner");
   await expect(create(box)).toBeVisible();
   await expect(done).toBeFocused();
   await done.press("Enter");

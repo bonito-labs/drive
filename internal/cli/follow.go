@@ -560,6 +560,7 @@ func printServerHere(w io.Writer, s *server.State) {
 			fmt.Fprintf(w, "  %s, %s of %s, %s\n", clean(n.Label), clean(string(n.Kind)), clean(n.Name), used)
 		}
 	default:
+		printCloud(w, s.Cloud)
 		for _, f := range s.Followers {
 			fmt.Fprintf(w, "Copy on %s: %s\n", clean(f.Name), followerSays(f))
 		}

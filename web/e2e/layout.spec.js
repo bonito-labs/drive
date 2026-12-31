@@ -78,3 +78,12 @@ test("menus and dialogs have names and fit", async ({ page, client, signIn }) =>
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(link(page, "docs")).toBeVisible();
 });
+
+test("Settings lines up with the places above it in a narrow sidebar", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ "a.txt": "a" });
+  await page.setViewportSize({ width: 640, height: 780 });
+  await signIn();
+  await page.goto(drive.url());
+  const at = (name) => page.locator(".side .place > :nth-child(2)").filter({ hasText: name }).evaluate((el) => [el.getBoundingClientRect().x, getComputedStyle(el).fontSize]);
+  expect(await at("Settings")).toEqual(await at("Trash"));
+});

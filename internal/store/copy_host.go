@@ -54,6 +54,9 @@ func (q *conn) copyRows(prefix string, fn func(key string, value []byte) error) 
 
 // NewCopyCode makes a code that lets one server follow this one, once.
 func (s *Store) NewCopyCode(ctx context.Context) (code string, expires time.Time, err error) {
+	if s.sh != nil {
+		return "", expires, noCopies()
+	}
 	code, hash := newSecret("")
 	now := s.now().UTC()
 	expires = now.Add(CopyCodeLife)
@@ -84,6 +87,9 @@ func (s *Store) NewCopyCode(ctx context.Context) (code string, expires time.Time
 
 // RedeemCopyCode spends a code on the secret of a follower called name.
 func (s *Store) RedeemCopyCode(ctx context.Context, code, name string) (id, secret string, err error) {
+	if s.sh != nil {
+		return "", "", noCopies()
+	}
 	name, err = cleanLabel("A follower", name)
 	if err != nil {
 		return "", "", err

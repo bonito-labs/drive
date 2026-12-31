@@ -82,7 +82,7 @@ func init() {
 DRIVE/PATH works too. Copies what is in FOLDER. After a stop, run the same command again to go on.
 Matching files are skipped. Files whose content or executable bit differs are
 left alone and listed. Nothing is ever deleted.
-Links, version control data and installed dependencies stay here.
+Links, Bonito's own folders, version control data and installed dependencies stay here.
 In an exported folder, the .bonito-export record at the top stays here too.
 Finish an interrupted export before importing the folder.
 
@@ -115,6 +115,9 @@ folder of a drive: a drive commit for each commit, with its author and date.
 				return Usagef("give a folder, and if you like where to put it.")
 			}
 			if err := checkImportRoot(args[0]); err != nil {
+				return err
+			}
+			if err := findOwn(c.env).refuse(args[0]); err != nil {
 				return err
 			}
 			return c.importFolder(ctx, args, *dry, *replace, *message)
@@ -294,7 +297,7 @@ func (c *fileCall) importFolder(ctx context.Context, args []string, dry, replace
 	var totals importTotals
 	looking, stopLooking := context.WithCancel(ctx)
 	defer stopLooking()
-	files, walked := lookAt(looking, walk, target, info, there, replace, dry, s, &totals)
+	files, walked := lookAt(looking, walk, findOwn(c.env), target, info, there, replace, dry, s, &totals)
 	// decided hands the files to send to yield, in path order, and notes the rest.
 	decided := func(yield func(*importFile) bool) {
 		for f := range files {
@@ -404,7 +407,7 @@ func stoppedEarly(ctx context.Context, err error) error {
 
 // lookAt walks the folder and compares it with the drive while the caller sends.
 // The channel has every file in path order. walked waits for the walk to end.
-func lookAt(ctx context.Context, root, target string, dest api.DriveInfo, there map[string]api.Entry, replace, dry bool, s *importSummary, totals *importTotals) (files <-chan *importFile, walked func() error) {
+func lookAt(ctx context.Context, root string, own ownFolders, target string, dest api.DriveInfo, there map[string]api.Entry, replace, dry bool, s *importSummary, totals *importTotals) (files <-chan *importFile, walked func() error) {
 	order := make(chan *importFile, 1<<17) // far ahead of the sending, so that the total is soon known
 	work := make(chan *importFile)
 	var wg sync.WaitGroup
@@ -412,7 +415,7 @@ func lookAt(ctx context.Context, root, target string, dest api.DriveInfo, there 
 	wg.Go(func() {
 		defer close(order)
 		defer close(work)
-		err = walkFolder(ctx, root, target, dest, there, s, func(f *importFile) error {
+		err = walkFolder(ctx, root, own, target, dest, there, s, func(f *importFile) error {
 			f.done = make(chan struct{})
 			for _, to := range []chan *importFile{order, work} {
 				select {
@@ -478,7 +481,7 @@ func (f *importFile) judge(replace, dry bool, totals *importTotals) {
 
 // walkFolder emits, in path order, the files that can go to the drive, and notes
 // in s the names that cannot.
-func walkFolder(ctx context.Context, root, target string, dest api.DriveInfo, there map[string]api.Entry, s *importSummary, emit func(*importFile) error) error {
+func walkFolder(ctx context.Context, root string, own ownFolders, target string, dest api.DriveInfo, there map[string]api.Entry, s *importSummary, emit func(*importFile) error) error {
 	taken := map[string]string{} // folded drive path to the local name that has it
 	return filepath.WalkDir(root, func(file string, entry fs.DirEntry, walkErr error) error {
 		if err := ctx.Err(); err != nil {
@@ -512,6 +515,9 @@ func walkFolder(ctx context.Context, root, target string, dest api.DriveInfo, th
 				}
 			}
 			s.LeftOut[name]++
+			return skip()
+		case own.hasEntry(file, entry):
+			s.LeftOut[ownFolder]++
 			return skip()
 		case unopenable(entry.Name()):
 			s.CannotStore = append(s.CannotStore, importError{rel, unopenableName})

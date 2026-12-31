@@ -143,6 +143,11 @@ func (r *Replica) open() error {
 	if err != nil {
 		return err
 	}
+	if led && r.st.Take == nil {
+		if err := refuseSharedFolder(r.path(databaseFile)); err != nil {
+			return err
+		}
+	}
 	if fresh {
 		if led && !r.opt.Replace {
 			return fmt.Errorf("%s has data already. A copy needs a folder of its own", r.dir)

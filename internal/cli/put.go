@@ -159,9 +159,9 @@ target/report.txt or .env.example.
 				return Usagef("to upload several files, the last path must be a folder. End it in \"/\" to make one.")
 			}
 			var uploads []upload
-			var skipped int
+			var skipped, kept int
 			err = untilStopped(ctx, func() (err error) {
-				uploads, skipped, err = planUploads(locals, target, into, *recursive)
+				uploads, skipped, kept, err = planUploads(findOwn(c.env), locals, target, into, *recursive)
 				return err
 			})
 			if err != nil {
@@ -169,6 +169,9 @@ target/report.txt or .env.example.
 			}
 			if skipped > 0 {
 				fmt.Fprintf(c.env.Stderr, "Skipped %d local-only files, folders and links.\n", skipped)
+			}
+			if kept > 0 {
+				fmt.Fprintf(c.env.Stderr, "Left out: %s (%d). They hold sign-ins and keys.\n", ownFolder, kept)
 			}
 			if len(uploads) == 0 {
 				fmt.Fprintln(c.env.Stderr, "There are no files to upload.")
@@ -225,9 +228,7 @@ func movedFileHint(path, id string, now *api.Entry) string {
 }
 
 // planUploads lists the local files and where each one goes.
-func planUploads(locals []string, target string, into, recursive bool) ([]upload, int, error) {
-	var all []upload
-	skipped := 0
+func planUploads(own ownFolders, locals []string, target string, into, recursive bool) (all []upload, skipped, kept int, err error) {
 	seen := map[string]bool{}
 	add := func(u upload) error {
 		var err error
@@ -244,35 +245,38 @@ func planUploads(locals []string, target string, into, recursive bool) ([]upload
 	for _, local := range locals {
 		if local == "-" {
 			if into {
-				return nil, 0, Usagef("with - give the full path of the file, not a folder.")
+				return nil, 0, 0, Usagef("with - give the full path of the file, not a folder.")
 			}
 			if err := refuseLocal(target, target, false); err != nil {
-				return nil, 0, err
+				return nil, 0, 0, err
 			}
 			if err := add(upload{local: local, remote: target}); err != nil {
-				return nil, 0, err
+				return nil, 0, 0, err
 			}
 			continue
 		}
 		if runtime.GOOS == "windows" && windowsRenames(local) {
-			return nil, 0, fmt.Errorf("%s: Windows can read a name that ends in a dot or a space as another one. Rename it. Nothing was uploaded.", oneLine(local))
+			return nil, 0, 0, fmt.Errorf("%s: Windows can read a name that ends in a dot or a space as another one. Rename it. Nothing was uploaded.", oneLine(local))
 		}
 		info, err := os.Stat(local)
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, 0, fmt.Errorf("There is no file %s on this computer.", local)
+			return nil, 0, 0, fmt.Errorf("There is no file %s on this computer.", local)
 		}
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 		abs, err := filepath.Abs(local)
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
+		}
+		if err := own.refuse(local); err != nil {
+			return nil, 0, 0, err
 		}
 		if err := refuseLocal(local, filepath.Base(abs), len(locals) > 1); err != nil {
 			if info.IsDir() && len(locals) == 1 {
 				err = fmt.Errorf("%w From inside that folder you can send one file with bonito put report.txt docs/", err)
 			}
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 		remote := target
 		if into {
@@ -280,19 +284,19 @@ func planUploads(locals []string, target string, into, recursive bool) ([]upload
 		}
 		if !info.IsDir() {
 			if err := refuseLocal(remote, remote, false); err != nil {
-				return nil, 0, err
+				return nil, 0, 0, err
 			}
 			if err := add(localUpload(local, remote, info)); err != nil {
-				return nil, 0, err
+				return nil, 0, 0, err
 			}
 			continue
 		}
 		if !recursive {
-			return nil, 0, Usagef("%q is a folder. Use -r to upload it.", local)
+			return nil, 0, 0, Usagef("%q is a folder. Use -r to upload it.", local)
 		}
 		root, err := walkRoot(local, info)
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 		err = filepath.WalkDir(root, func(file string, entry fs.DirEntry, err error) error {
 			if err != nil || file == root {
@@ -306,6 +310,11 @@ func planUploads(locals []string, target string, into, recursive bool) ([]upload
 			switch {
 			case names.Local(rel):
 				skipped++
+				if entry.IsDir() {
+					return filepath.SkipDir
+				}
+			case own.hasEntry(file, entry):
+				kept++
 				if entry.IsDir() {
 					return filepath.SkipDir
 				}
@@ -324,10 +333,10 @@ func planUploads(locals []string, target string, into, recursive bool) ([]upload
 			return nil
 		})
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 	}
-	return all, skipped, nil
+	return all, skipped, kept, nil
 }
 
 // walkRoot follows a link selected as the folder, leaving links inside it

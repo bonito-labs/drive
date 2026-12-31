@@ -28,7 +28,7 @@ var openBrowser = func(address string) error {
 	case "windows":
 		name, args = "rundll32", []string{"url.dll,FileProtocolHandler", address}
 	}
-	return exec.Command(name, args...).Run()
+	return withoutKeys(exec.Command(name, args...)).Run()
 }
 
 func openConsole(ctx context.Context, env Env, args []string) error {

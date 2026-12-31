@@ -8,10 +8,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/bonito-labs/drive/internal/api"
+	"github.com/bonito-labs/drive/internal/remote"
 )
 
 type appSession struct {
@@ -175,4 +177,22 @@ func TestAppHelper(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Error("it runs on without the app")
 	}
+}
+
+func TestAppHearsOfTheSharedStorage(t *testing.T) {
+	f, a := newCloud(t), newComputer(t)
+	a.up(t)
+	mustConnect(t, f, a, project)
+	f.fail(func(string, string) error { return remote.ErrUnavailable })
+	if r := bonito(a, "x", "put", "-", "Drive:x.txt"); r.status == 0 {
+		t.Fatal("saved without storage")
+	}
+	app := startApp(t, a)
+	app.until("that the storage is away", func(r appReply) bool {
+		return r.Status != nil && r.Status.Running != nil && strings.Contains(r.Status.Running.Notice, "does not answer")
+	})
+	f.fail(nil)
+	app.until("that it is back", func(r appReply) bool {
+		return r.Status != nil && r.Status.Running != nil && r.Status.Running.Notice == ""
+	})
 }

@@ -8,8 +8,9 @@ import { decodeText, kindOf, langOf } from "../lib/kinds.js";
 import { plural, size } from "../lib/format.js";
 import { navigate, urlFor } from "../lib/router.js";
 import { useStore } from "../lib/store.js";
-import { Button, Empty, Loading, Notice, useLoad } from "../lib/ui.js";
+import { Button, Empty, Icon, Loading, Notice, cause, useLoad } from "../lib/ui.js";
 import { PicturePreview } from "./picture.js";
+import { SoundPreview } from "./sound.js";
 
 const TEXT_LIMIT = 512 << 10;
 const CSV_ROWS = 1000;
@@ -76,7 +77,8 @@ function MediaPreview({ url, entry, kind }) {
   const fail = () => setFailed(true);
   const player = kind === "audio" || kind === "video";
   if (failed) return html`<${NoPreview} entry=${entry} title=${player ? "This file did not play" : "This picture did not open"}>The file may be damaged, or your browser may not support this format.<//>`;
-  if (player) return html`<div class="media"><${kind} controls preload="metadata" playsinline src=${url} aria-label=${entry.name} onError=${fail} /></div>`;
+  if (kind === "audio") return html`<${SoundPreview} url=${url} entry=${entry} onError=${fail} />`;
+  if (player) return html`<div class="media"><video controls preload="metadata" playsinline src=${url} aria-label=${entry.name} onError=${fail} /></div>`;
   return html`<${PicturePreview} url=${url} entry=${entry} onError=${fail} />`;
 }
 
@@ -86,7 +88,7 @@ function TextPreview({ entry, rev, kind, source, onText }) {
   useEffect(() => {
     if (data && !loading) onText?.(data.text !== null && !data.wide);
   }, [data, loading]);
-  if (error) return html`<${Empty} title="This file did not open" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${error.message}<//>`;
+  if (error) return html`<${Empty} icon="text" title="This file did not open" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${cause(error)}<//>`;
   if (!data) return html`<${Loading} label="Opening the file" />`;
   if (data.text === null || entry.size === 0) return html`<${NoPreview} entry=${entry} />`;
   return html`<div class=${loading ? "refreshing" : ""}>
@@ -283,7 +285,7 @@ function Table({ text, rows }) {
   const cells = Array.from({ length: columns }, (_, c) => c);
   return html`<div class="sheet" tabindex="0"><table aria-label=${rows ? "JSON Lines" : "Data"}>
       <thead><tr>${cells.map((c) => html`<th class=${numeric[c] ? "num" : ""}>${head[c]}</th>`)}</tr></thead>
-      <tbody>${body.map((row, i) => html`<tr key=${i}>${cells.map((c) => html`<td class=${numeric[c] ? "num" : ""}>${row[c]}</td>`)}</tr>`)}</tbody>
+      <tbody>${body.map((row, i) => html`<tr key=${i}>${cells.map((c) => html`<td class=${numeric[c] ? "num" : ""} title=${row[c]?.length > (c ? 40 : 16) ? row[c] : undefined}>${row[c]}</td>`)}</tr>`)}</tbody>
     </table></div>
     <p class="footnote">${wide > columns && `The first ${columns} of ${plural(wide, "column")}. `}${plural(body.length, "row")}${truncated && html` shown. <button type="button" class="link" onClick=${() => setLimit(limit * 5)}>Show more</button>`}</p>`;
 }

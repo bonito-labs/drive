@@ -4,11 +4,11 @@ import { counts, diffLines, diffNotes, foldSame } from "../lib/diff.js";
 import { plural, size, visibleName } from "../lib/format.js";
 import { decodeText, kindOf } from "../lib/kinds.js";
 import { follow } from "../lib/live.js";
-import { LastChange } from "../lib/entry.js";
+import { EntryIcon, LastChange } from "../lib/entry.js";
 import { Bar } from "../lib/page.js";
 import { navigate, urlFor } from "../lib/router.js";
 import { useChanges, useNow, useStore } from "../lib/store.js";
-import { Button, Empty, Icon, Loading, Name, Notice, toast, toastError, useOpening } from "../lib/ui.js";
+import { Button, Empty, Icon, Loading, Name, Notice, cause, toast, toastError, useOpening } from "../lib/ui.js";
 import { folderOf } from "./activity.js";
 import { Diff, isProse } from "./file.js";
 
@@ -369,7 +369,7 @@ export function Review({ id, summary, resting, reload, onDone }) {
   const bar = html`<${Bar} />`;
   if (gone) return html`${bar}<${Empty} title="This draft is not here">It was discarded, or it covers more than you may see.<//>`;
   if (!review) {
-    if (error) return html`${bar}<${Empty} title="This draft did not open" action=${html`<${Button} onClick=${load}>Try again<//>`}>${error.message}<//>`;
+    if (error) return html`${bar}<${Empty} icon="text" title="This draft did not open" action=${html`<${Button} onClick=${load}>Try again<//>`}>${cause(error)}<//>`;
     return html`${bar}<${Loading} label="Opening the draft" />`;
   }
 
@@ -544,7 +544,7 @@ export function Review({ id, summary, resting, reload, onDone }) {
   const current = write && !newer && summary && summary.seq === review.seq && summary.round === review.round;
   const asked = current && summary.asked;
   const count = html`<span role="status">${write ? sum.label : plural(changes.length, "change")}</span>
-    ${deletions && html`<span>· ${deletions}</span>`}`;
+    ${deletions && html`<span><span class="dot">· </span>${deletions}</span>`}`;
   const reopened = newer && newer.review.opening !== review.opening;
   const choice = write && html`
     <${Button} title="Discard the whole draft" busy=${busy === "drop"} disabled=${Boolean(busy || query)} onClick=${drop}>Discard<//>
@@ -561,6 +561,7 @@ export function Review({ id, summary, resting, reload, onDone }) {
         : html`<div class="choose-all">${count}</div>`}
       ${current && !asked && myDraft(review, store.me) && html`<${Button} tone="quiet" busy=${busy === "ask"} disabled=${Boolean(busy || query)} onClick=${ask}
         title="Ask other editors and owners to review the whole draft">Ask for review${sum.count < sum.total && sum.total > 1 && ` of all ${sum.total}`}<//>`}
+      ${query && write && html`<span class="muted review-hint">Clear the filter to accept or discard.</span>`}
       ${short && html`<button type="button" class="icon-button review-toggle" title="Review tools" aria-label="Review tools" ref=${toolsButton}
         aria-expanded=${tools} disabled=${Boolean(query)} onClick=${() => setToolsOpen(!toolsOpen)}><${Icon} name="more" /></button>`}
     </div>`}
@@ -581,13 +582,12 @@ export function Review({ id, summary, resting, reload, onDone }) {
           }
         }} />
       ${query && html`<span role="status">${plural(matches.length, "match", "matches")}</span>
-        <${Button} tone="quiet" onClick=${() => { changeFilter(""); search.current.focus(); }}>Clear filter<//>
-        ${write && html`<span class="muted">Clear the filter to accept or discard.</span>`}`}
+        <${Button} tone="quiet" onClick=${() => { changeFilter(""); search.current.focus(); }}>Clear filter<//>`}
       ${!query && html`<${Button} tone="quiet" disabled=${matches.every((change) => reviewed.has(versionOf(change)))} onClick=${() => next()}>Next unreviewed<//>`}
     </div>`}
     ${newer && html`<${Notice} tone="warn" action=${html`<${Button} onClick=${showNew}>Show the new one<//>`}>This draft changed.<//>`}
     <div class="detail-body">
-    ${problem && html`<${Notice} tone="error" action=${html`<${Button} disabled=${Boolean(busy)} onClick=${load}>Try again<//>`}>${problem.message}<//>`}
+    ${problem && html`<${Notice} tone="error" action=${html`<${Button} disabled=${Boolean(busy)} onClick=${load}>Try again<//>`}>${cause(problem)}<//>`}
     ${left.length > 0 && html`<${Notice} tone="warn">${left.length === 1 ? "1 change was" : `${left.length.toLocaleString("en-US")} changes were`} not accepted.
       <ul class="left">${left.slice(0, PAGE).map((change) => html`<li key=${change.entry.id}><b><${Name}>${change.entry.path}<//></b>: <${Name}>${change.reason}<//></li>`)}
       ${left.length > PAGE && html`<li>and ${plural(left.length - PAGE, "more", "more")}</li>`}</ul><//>`}
@@ -659,7 +659,8 @@ function Change({ change, draft, found, reason, reviewed, onReview, open: isOpen
       <button type="button" class="change-toggle" aria-expanded=${isOpen} onClick=${() => onToggle(!isOpen)}>
         <${Icon} name=${isOpen ? "down" : "right"} />
         <span class="change-word">${word}</span>
-        <span class="change-name"><b><${Name}>${entry.name}<//></b>${entry.kind === "folder" && "/"} ${folder && html`<span class="muted" title=${visibleName(folder)}><${Name}>${folder}<//></span>`}</span>
+        <${EntryIcon} entry=${entry} />
+        <span class="change-name"><span class="change-file"><b><${Name}>${entry.name}<//></b>${entry.kind === "folder" && "/"}</span> ${folder && html`<span class="muted" title=${visibleName(folder)}><${Name}>${folder}<//></span>`}</span>
         <span class="change-counts">${change.files ? plural(change.files, "file") : found?.added !== undefined && html`<span class="plus">+${found.added}</span> <span class="minus">−${found.removed}</span>`}</span>
       </button>
     </div>
@@ -723,7 +724,7 @@ function Content({ change, draft, store, onSize }) {
   }, [turn]);
 
   const { data, error } = state;
-  if (error) return html`<${Notice} tone="error" action=${html`<${Button} onClick=${() => { setState({}); setTurn((n) => n + 1); }}>Try again<//>`}>${error.message}<//>`;
+  if (error) return html`<${Notice} tone="error" action=${html`<${Button} onClick=${() => { setState({}); setTurn((n) => n + 1); }}>Try again<//>`}>${cause(error)}<//>`;
   if (!data) return html`<div class="change-wait"><${Loading} label="Opening" /></div>`;
   if (shape === "none") {
     if (change.kind === "move") return null;

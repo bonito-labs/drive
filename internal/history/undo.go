@@ -103,9 +103,9 @@ func (s Selection) covers(changes []api.Change) string {
 	all := strings.Join(names, ", ")
 	switch {
 	case s.Session != "":
-		return fmt.Sprintf("This covers every selected save recorded as session %s (%s), including saves by other programs using the same folder or sign-in. Writers who share it cannot be undone separately.", s.Session, all)
+		return fmt.Sprintf("This covers every selected save in session %s by %s, even from other programs using the same folder or sign-in. They cannot be undone separately.", s.Session, all)
 	case s.User != "" || s.Label != "":
-		return fmt.Sprintf("This covers every selected save by %s: everything saved through their folders and sign-ins, including by other programs using the same folder. Writers who share one cannot be undone separately.", all)
+		return fmt.Sprintf("This covers every selected save by %s through their folders and sign-ins, even from other programs using the same folder. They cannot be undone separately.", all)
 	}
 	return ""
 }

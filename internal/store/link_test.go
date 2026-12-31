@@ -90,7 +90,9 @@ func TestLinksOfAgentsEndWithTheUpgrade(t *testing.T) {
 		theirs = append(theirs, linkBefore(t, bot, api.LinkRequest{Path: "team/plan.md"}))
 		gives(t, s, theirs[len(theirs)-1], []byte("plan"))
 	}
-	if err := s.write(bg, func(x *txn) error { return x.exec(`ALTER TABLE members DROP COLUMN looked; PRAGMA user_version = 5`) }); err != nil {
+	if err := s.write(bg, func(x *txn) error {
+		return x.exec(`ALTER TABLE members DROP COLUMN looked; DROP TABLE named; DROP TABLE dropped; PRAGMA user_version = 5`)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {

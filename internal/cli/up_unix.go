@@ -12,12 +12,17 @@ import (
 // detach keeps the server running after the terminal that started it closes.
 func detach(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
 
-func waitLock(name string) (*os.File, error) {
+func waitLock(name string) (*os.File, error) { return lockWith(name, syscall.LOCK_EX) }
+
+// tryLock is waitLock that fails when another process has the lock.
+func tryLock(name string) (*os.File, error) { return lockWith(name, syscall.LOCK_EX|syscall.LOCK_NB) }
+
+func lockWith(name string, how int) (*os.File, error) {
 	f, err := os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+	if err := syscall.Flock(int(f.Fd()), how); err != nil {
 		f.Close()
 		return nil, err
 	}

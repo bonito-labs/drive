@@ -100,8 +100,8 @@ test("short section labels preserve row alignment through the end of Activity", 
   const grid = page.getByRole("grid", { name: "Activity" });
   const heading = grid.locator(".heading").first();
   const entry = grid.locator(".row:not(.heading)").first();
-  await expect(heading).toHaveCSS("height", "32px");
-  await expect(entry).toHaveCSS("height", "46px");
+  await expect(heading).toHaveCSS("height", "36px");
+  await expect(entry).toHaveCSS("height", "48px");
   const start = await heading.boundingBox();
   expect((await entry.boundingBox()).y).toBe(start.y + start.height);
   await grid.evaluate((el) => { el.scrollTop = el.scrollHeight; });
@@ -129,7 +129,7 @@ test("changing spacing inside a file keeps its row visible on Back", async ({ pa
   await expect(last).toBeInViewport({ ratio: 1 });
 });
 
-for (const [view, compact, spacious] of [["files", 32, 40], ["search", 46, 54]]) {
+for (const [view, compact, spacious] of [["files", 32, 40], ["search", 48, 56]]) {
   test(`row spacing in ${view} respects the keyboard, window resizing and reload`, async ({ page, client, signIn }) => {
     const drive = await client.drive(Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`note-${i}.txt`, "hello"])));
     await signIn();

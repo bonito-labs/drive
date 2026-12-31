@@ -206,7 +206,11 @@ func (q *conn) close() error {
 	for _, stmt := range q.stmts {
 		errs = append(errs, stmt.Close())
 	}
-	return errors.Join(append(errs, q.c.Close())...)
+	errs = append(errs, q.c.Close())
+	if q.view != nil {
+		errs = append(errs, q.view.leave())
+	}
+	return errors.Join(errs...)
 }
 
 // UndoMove lets a folder lead again after a move, finished or not. After a

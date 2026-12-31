@@ -151,7 +151,7 @@ export function Preferences({ me, drives, close }) {
         : reset && html`<span role="status" class="muted">Widths reset.</span>`}
       <${Button} tone="quiet" class="reset-widths" data-setting="widths" title="Restore the sidebar, list and column widths"
         onClick=${() => { setSaved(resetWidths()); setReset(true); }}>Reset widths<//>
-      <${Button} type="submit" tone="primary">Done<//>
+      <${Button} type="submit">Done<//>
     </div>
   </form>`;
 }

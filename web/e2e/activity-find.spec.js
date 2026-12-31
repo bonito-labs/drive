@@ -1,6 +1,6 @@
 import { Client, dialog, expect, test } from "./helpers.js";
 
-const filter = (page) => page.getByRole("searchbox", { name: "Filter by path" });
+const filter = (page) => page.getByRole("searchbox", { name: /^Filter by path/ });
 const rows = (page) => page.getByRole("grid", { name: "Activity" }).getByRole("row");
 
 for (const width of [1280, 640]) {
@@ -76,7 +76,7 @@ for (const width of [1280, 640]) {
     await expect(dialog(page)).not.toContainText("other.md");
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
     await page.reload();
-    await expect(page.getByRole("heading", { name: label })).toBeVisible();
+    await expect(page.locator(".bar-about")).toContainText(label);
     await expect(files).toHaveText(["final.md", "notes.md"]);
     await expect(filter(page)).toHaveValue("draft.md");
     await expect(change).toContainText("draft.md");

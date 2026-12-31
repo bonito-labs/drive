@@ -1,6 +1,7 @@
 import { createContext, html, useContext, useEffect, useLayoutEffect, useRef, useState } from "./html.js";
 import { AccountButton, manyDrives, useDrivePicker } from "./account.js";
 import { useDropFolder } from "./drop.js";
+import { visibleName } from "./format.js";
 import { placeOf } from "./list.js";
 import { Pinned } from "./places.js";
 import { usePreference, useWidths } from "./preferences.js";
@@ -76,8 +77,21 @@ export const Title = ({ children }) => html`<h1 class="bar-title">${children}</h
 function Crumb({ path, id, last, children }) {
   const store = useStore();
   const [over, drop] = useDropFolder(store, path, id);
-  return html`<${Link} href=${urlFor("files", store.info.id, path)} class=${`crumb ${over ? "drop" : ""}`} aria-current=${last ? "location" : undefined}
+  return html`<${Link} href=${urlFor("files", store.info.id, path)} title=${visibleName(children)} class=${`crumb ${over ? "drop" : ""}`} aria-current=${last ? "location" : undefined}
     draggable=${false} ...${last ? {} : drop}><${Name}>${children}<//><//>`;
+}
+
+/** How many of the last names to show, so that a long one does not squeeze its parents down to a letter. */
+function readable(parts, count, width) {
+  const need = (name, most) => Math.min(most, 12 + name.length * 8.5);
+  while (count > 2) {
+    const shown = parts.slice(-count);
+    const last = need(shown.pop(), 200);
+    const parents = shown.reduce((sum, name) => sum + need(name, 88) + 16, 0);
+    if ((count < parts.length ? 44 : 0) + parents + last <= width) break;
+    count--;
+  }
+  return count;
 }
 
 export function Crumbs({ path, parent }) {
@@ -94,13 +108,14 @@ export function Crumbs({ path, parent }) {
 
   const parts = path ? [info.name, ...path.split("/")] : [info.name];
   // Leave room for the menu and a readable name beside each separator.
-  const count = parts.length * 80 <= width ? parts.length : Math.max(1, Math.floor((width - 28) / 80));
+  const fits = parts.length * 80 <= width ? parts.length : Math.max(1, Math.floor((width - 28) / 80));
+  const count = readable(parts, fits, width);
   const hidden = parts.length - count;
   const pathTo = (index) => parts.slice(1, index + 1).join("/");
   const parents = (event) => openMenu(event.currentTarget, parts.slice(0, hidden).map((label, index) => ({
     label, onSelect: () => navigate(urlFor("files", info.id, pathTo(index))),
   })));
-  return html`<nav ref=${bar} class="crumbs" aria-label="Location">
+  return html`<nav ref=${bar} class="crumbs" aria-label="Location" style=${{ "--name": `${parts.at(-1).length * .9 + 1}ch` }}>
     ${hidden > 0 && html`<${IconButton} name="more" label="Parent folders" aria-haspopup="menu" onClick=${parents} />`}
     ${parts.slice(hidden).map((part, i) => html`${i + hidden > 0 && html`<${Icon} name="right" />`}
       <${Crumb} key=${i + hidden} path=${pathTo(i + hidden)} id=${i === count - 2 ? parent : undefined} last=${i === count - 1}>${part}<//>`)}
@@ -116,7 +131,7 @@ const SHARING = [["people", "people", "People"], ["access", "devices", "Agents a
 
 const waiting = (count) => count > 0 && html`<b aria-label=${`${count} waiting`}>${count}</b>`;
 
-export function Sidebar({ view, route, folder, drives, needs, elsewhere, offline, onCreate, children }) {
+export function Sidebar({ view, route, folder, drives, needs, elsewhere, trouble, onCreate, children }) {
   const store = useStore();
   const { info, me } = store;
   const [width, change] = useWidths("bonito.sidebar");
@@ -146,7 +161,7 @@ export function Sidebar({ view, route, folder, drives, needs, elsewhere, offline
       ${PLACES.filter(([id]) => id !== "needs" || needs > 0 || view === "needs").map((entry) => item(entry))}
       <${Pinned} path=${view === "files" ? route.path : undefined} />
       <div class="side-head"><h2>Drives</h2>${onCreate && html`<${IconButton} name="plus" label="Create a drive" onClick=${onCreate} />`}</div>
-      ${(compact ? [info] : drives).map((drive) => html`<${Link} key=${drive.id} class="place" href=${urlFor("files", drive.id)} aria-current=${drive.id === info.id ? "true" : undefined}>
+      ${(compact ? [info] : drives).map((drive) => html`<${Link} key=${drive.id} class="place" href=${urlFor("files", drive.id)} title=${visibleName(drive.name)} aria-current=${drive.id === info.id ? "true" : undefined}>
         <${Icon} name="drive" /><${Name}>${drive.name}<//>${waiting(elsewhere.get(drive.id))}<//>`)}
       ${compact && html`<button type="button" class="place" aria-haspopup="dialog" onClick=${switchDrive}>
         <${Icon} name="switch" /><span>Switch drive…</span></button>`}
@@ -160,11 +175,29 @@ export function Sidebar({ view, route, folder, drives, needs, elsewhere, offline
     </nav>
     <div class="side-foot">
       ${children}
-      ${offline && html`<p class="offline" role="status">Reconnecting…</p>`}
+      ${trouble && html`<p class="offline" role="status">${trouble}</p>`}
       <${AccountButton} key=${route.url} ...${account} />
     </div>`;
   return html`<div class="side" ref=${box}>${inside}</div>
     <${Divider} label="Width of the sidebar" min=${160} max=${() => 320} value=${() => box.current?.offsetWidth ?? 0} onChange=${change} onReset=${() => change(0)} />`;
+}
+
+/** The sidebar of a page outside a drive: the drives to go to, and the account. */
+export function PlainSidebar({ me, drives }) {
+  const [width] = useWidths("bonito.sidebar");
+  const compact = manyDrives(drives);
+  const showDrives = useDrivePicker({ me, drives });
+  return html`<div class="side" style=${width && { "--sidebar": `${width}px` }}>
+    <div class="side-top" ...${windowDrag}></div>
+    <nav aria-label="Drives">
+      ${drives.length > 0 && html`<div class="side-head"><h2>Drives</h2></div>`}
+      ${!compact && drives.map((drive) => html`<${Link} key=${drive.id} class="place" href=${urlFor("files", drive.id)} title=${visibleName(drive.name)}>
+        <${Icon} name="drive" /><${Name}>${drive.name}<//><//>`)}
+      ${compact && html`<button type="button" class="place" aria-haspopup="dialog" onClick=${showDrives}>
+        <${Icon} name="switch" /><span>Switch drive…</span></button>`}
+    </nav>
+    <div class="side-foot"><${AccountButton} me=${me} drives=${drives} /></div>
+  </div>`;
 }
 
 function Search({ view, route, folder = "" }) {

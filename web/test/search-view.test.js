@@ -26,8 +26,8 @@ async function search(complete) {
 }
 
 test("a search that has not looked everywhere does not say that nothing matches", async () => {
-  assert.match(await search(true), /matches "needle"/);
+  assert.match(await search(true), /matches “needle”/);
   const part = await search(false);
   assert.match(part, /Not everything was searched/);
-  assert.doesNotMatch(part, /matches "needle"/);
+  assert.doesNotMatch(part, /matches “needle”/);
 });

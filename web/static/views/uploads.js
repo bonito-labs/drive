@@ -157,7 +157,7 @@ export function UploadPanel() {
     ${collapsed && html`
       ${busy && total > 0 && html`<progress max=${total} value=${sent} aria-label="Upload progress" title=${`${size(sent)} of ${size(total)}`}></progress>`}
       ${(detail || retry) && html`<div class="batch-state">
-        <span class=${warning && !retry ? "field-error" : "muted"}>${detail}</span>
+        <span class=${warning && !retry ? "field-error" : "muted"}>${detail || html`<${Name}>${nameOf(retry)}<//>`}</span>
         ${retry && html`<${Button} tone="quiet" onClick=${() => {
           toggle.current.focus();
           uploader.retry(retry.id);
@@ -194,27 +194,30 @@ function Destination({ batch, store }) {
   return html`<${Link} href=${href} onClick=${open}>${place}<//>`;
 }
 
+const nameOf = ({ files }) => !files.length ? "Folders" : files.length === 1 ? files[0].path.split("/").at(-1) : plural(files.length, "file");
+
 function Batch({ batch, store, toggle }) {
   const { files, status, bytesDone, bytesTotal, split, inTrash } = batch;
   const active = ongoing(batch);
   const failed = files.filter((file) => file.status === "failed");
   const saved = !active && status !== "done" && files.filter((file) => file.status === "done").length;
   const [errorLimit, setErrorLimit] = useState(5);
-  const name = !files.length ? "Folders" : files.length === 1 ? files[0].path.split("/").at(-1) : plural(files.length, "file");
+  const name = nameOf(batch);
   const act = (event) => {
     if (event.currentTarget === document.activeElement) toggle.current.focus({ preventScroll: true });
     if (active) store.uploads.cancel(batch.id);
     else store.uploads.retry(batch.id, split);
   };
   return html`<div class="batch" role="group" aria-label=${visibleName(name)}>
-    <div class="batch-name"><${Name}>${name}<//> <span class="muted">to <${Destination} batch=${batch} store=${store} /></span></div>
+    <div class="batch-name" title=${visibleName(name)}><${Name}>${name}<//> <span class="muted">to <${Destination} batch=${batch} store=${store} /></span></div>
     ${status === "sending" && html`<progress max=${bytesTotal || 1} value=${bytesDone} aria-label=${`Uploading ${name}`}></progress>`}
     <div class="batch-state">
       <span class=${status === "failed" || failed.length ? "field-error" : "muted"}>${status === "waiting" ? "Waiting" : status === "sending" ? `${size(bytesDone)} of ${size(bytesTotal)}`
-        : status === "cancelled" ? "Stopped" : failed.length && !split && !inTrash ? `${plural(failed.length, "file")} did not arrive` : status === "failed" ? batch.error : summary(batch.results)}</span>
+        : status === "cancelled" ? "Stopped" : failed.length && !split && !inTrash ? `${plural(failed.length, "file")} did not arrive` : status === "failed" ? "Failed" : summary(batch.results)}</span>
       ${saved > 0 && html`<span class="muted">${saved} saved</span>`}
       ${status !== "done" && html`<${Button} tone="quiet" title=${saved ? "Retry only unfinished files" : undefined} onClick=${act}>
         ${active ? "Stop" : status === "failed" ? "Try again" : "Continue"}<//>`}
+      ${status === "failed" && (!failed.length || split || inTrash) && html`<span class="muted">${batch.error}</span>`}
     </div>
     ${inTrash && status === "failed" && html`<${Link} href=${urlFor("trash", store.info.id)}>Open the trash<//>`}
     ${failed.length > 0 && html`<ul class="batch-errors">${failed.slice(0, errorLimit).map((file) => html`<li><${Name}>${file.path.split("/").at(-1)}<//>: ${file.error}</li>`)}</ul>`}

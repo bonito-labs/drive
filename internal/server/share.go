@@ -28,16 +28,8 @@ func (s *Server) routeShare(mux *http.ServeMux, b Backend) {
 }
 
 func (s *Server) answerShare(w http.ResponseWriter, r *http.Request, b Backend, change bool) error {
-	a, err := authorize(b, r)
-	if err != nil {
+	if err := adminOnly(b, r); err != nil {
 		return err
-	}
-	me, err := a.Me(r.Context())
-	if err != nil {
-		return err
-	}
-	if !me.User.Admin || me.Token.Kind != api.DeviceToken || len(me.Token.Grants) > 0 {
-		return api.Errorf(api.CodeForbidden, "Only the server's admin, on a computer they signed in on, can do this.")
 	}
 	if change {
 		var body struct {
@@ -56,4 +48,20 @@ func (s *Server) answerShare(w http.ResponseWriter, r *http.Request, b Backend, 
 	s.refreshPlace()
 	p := s.Place()
 	return reply(w, shareState{s.Shared(), p.URL, p.Fingerprint}, nil)
+}
+
+// adminOnly refuses anyone but the server's admin, and what the admin gave less access.
+func adminOnly(b Backend, r *http.Request) error {
+	a, err := authorize(b, r)
+	if err != nil {
+		return err
+	}
+	me, err := a.Me(r.Context())
+	if err != nil {
+		return err
+	}
+	if !me.User.Admin || me.Token.Kind != api.DeviceToken || len(me.Token.Grants) > 0 {
+		return api.Errorf(api.CodeForbidden, "Only the server's admin, on a computer they signed in on, can do this.")
+	}
+	return nil
 }

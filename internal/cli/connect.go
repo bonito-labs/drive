@@ -455,6 +455,11 @@ func disconnectAgent(ctx context.Context, env Env, args []string) error {
 		return errors.Join(forgetAccess(c, key), err)
 	}
 	err = left.end(ctx, env, c)
+	if err == nil && had.TokenID != "" {
+		if own, ok := knownServer(c, had.current(c).URL, had.current(c).Fingerprint); ok {
+			sayLate(env, api.Server{Shared: sharesHere(env, own.URL)})
+		}
+	}
 	if err == nil || left.Given {
 		if err != nil {
 			fmt.Fprintln(env.Stderr, err)

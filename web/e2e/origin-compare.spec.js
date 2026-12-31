@@ -235,6 +235,8 @@ test("a source list with many changes reads only the chosen file", async ({ page
   await expect(all).toHaveCount(names.length);
   await drive.write(names[7], "newest");
   const chosen = all.filter({ hasText: names[7] });
+  const [file, button] = await Promise.all([chosen.getByRole("link"), chosen.getByRole("button")].map((part) => part.boundingBox()));
+  expect(button.y).toBeLessThan(file.y + file.height);
   await chosen.getByRole("button", { name: "Compare versions" }).click();
   await expect(chosen.locator(".line.del .src")).toHaveText(names[7]);
   await expect(chosen.locator(".line.add .src")).toHaveText("newest");

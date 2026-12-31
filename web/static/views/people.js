@@ -5,7 +5,7 @@ import { checkName } from "../lib/ops.js";
 import { Bar, Nav, Title } from "../lib/page.js";
 import { useNow, useStore } from "../lib/store.js";
 import { onPrivateNetwork, onThisComputer, shellQuote } from "../lib/clients.js";
-import { Avatar, Button, CopyButton, Icon, IconButton, Loading, Name, Notice, Select, ask, openDialog, openMenu, toast, toastError, useLoad } from "../lib/ui.js";
+import { Avatar, Button, CopyButton, Icon, IconButton, Loading, Name, Notice, Select, ask, cause, openDialog, openMenu, toast, toastError, useLoad } from "../lib/ui.js";
 
 const ROLES = [
   ["editor", "Editor", "Can change files"],
@@ -14,6 +14,10 @@ const ROLES = [
 ];
 export const roleName = (role) => ROLES.find(([id]) => id === role)?.[1] ?? role;
 const DAY = 86_400;
+
+/** What to add about access that ends, when other computers share the drives and hear of it later. */
+export const endsLater = (me) => me.server?.shared
+  ? " Your other computers that are online follow within about a minute, and others once they are online again." : "";
 
 /** @param {string} expires @returns {string} how long is left, like "6 days" */
 export function timeLeft(expires) {
@@ -116,7 +120,7 @@ export function FileLinks({ info, api, countFiles = false }) {
               ${link.path && open && !open.has(link.entry) && html` <span class="muted">· Unavailable</span>`}
               <p class="muted"><${Name}>${link.by?.name || "Unknown creator"}<//> · <time datetime=${link.expires} title=${whenExact(link.expires)}>${timeLeft(link.expires)} left</time> · <code>${reference(link.id)}</code></p>
             </div>
-            <${Button} aria-label=${`Stop link ${reference(link.id)}`} onClick=${() => stop(link)}>Stop link<//>
+            <${Button} tone="quiet" aria-label=${`Stop link ${reference(link.id)}`} onClick=${() => stop(link)}>Stop link<//>
           </li>`)}</ul>`
           : html`<p class="muted">No file links. Use Share on a file to create one.</p>`)}
     </div>`}
@@ -134,7 +138,7 @@ export function PeopleView({ onDrives, onGone }) {
 
   const head = (actions) => html`<${Bar} class="sharing-bar"><${Nav}><${Title}>People<//><//>${actions}<//>`;
   if (members.error) {
-    return html`${head()}<${Notice} tone="error" action=${html`<${Button} onClick=${members.reload}>Try again<//>`}>${members.error.message}<//>`;
+    return html`${head()}<${Notice} tone="error" action=${html`<${Button} onClick=${members.reload}>Try again<//>`}>${cause(members.error)}<//>`;
   }
   if (!members.data) return html`${head()}<${Loading} />`;
 
@@ -172,7 +176,7 @@ export function PeopleView({ onDrives, onGone }) {
     </ul>
     ${onlyOwner && members.data.length > 1 && html`<p class="grant-note muted">Make someone else an owner before you leave or change your role.</p>`}
     ${owner && html`
-      ${invites.error && html`<${Notice} tone="error" action=${html`<${Button} onClick=${invites.reload}>Try again<//>`}>${invites.error.message}<//>`}
+      ${invites.error && html`<${Notice} tone="error" action=${html`<${Button} onClick=${invites.reload}>Try again<//>`}>${cause(invites.error)}<//>`}
       ${invites.data?.length > 0 && html`<h3 class="roster-title">Open invites</h3>
         <ul class="roster" aria-label="Open invites">
           ${invites.data.map((item) => html`<${OpenInvite} key=${item.id} invite=${item} reference=${reference(item.id)} drive=${info.id} onDone=${invites.reload} />`)}
@@ -222,8 +226,8 @@ function Member({ member, owner, onlyOwner, info, me, onChange, onGone, reload }
     const links = role === "owner" ? "file links and invites" : "file links";
     const sure = await ask({
       title: self ? `Leave ${visibleName(info.name)}?` : `Remove ${name} from ${visibleName(info.name)}?`,
-      text: html`${self ? "You and your agents" : "They and their agents"} lose access to this drive. ${self ? "Your" : "Their"} ${links} stop working.
-        <br />Files and drafts stay here. Downloaded copies and other people’s links are unaffected.${self ? " Ask an owner to invite you back." : ""}`,
+      text: html`${self ? "You and your agents" : "They and their agents"} lose access to this drive. ${self ? "Your" : "Their"} ${links} stop working.${endsLater(me)}`,
+      more: html`Files and drafts stay here. Downloaded copies and other people’s links are unaffected.${self ? " Ask an owner to invite you back." : ""}`,
       action: self ? "Leave drive" : "Remove", danger: true,
       run: () => account.removeMember(info.id, user.id).catch(refreshOnError),
     });
@@ -236,7 +240,7 @@ function Member({ member, owner, onlyOwner, info, me, onChange, onGone, reload }
   };
 
   return html`<li>
-    <span class="who"><${Avatar} name=${user.name} /><${Name}>${user.name}<//>${self && html` <span class="muted">(you)</span>`}</span>
+    <span class="who"><${Avatar} name=${user.name} /><span><${Name}>${user.name}<//>${self && html` <span class="muted">(you)</span>`}</span></span>
     ${owner && !onlyOwner ? html`<button type="button" class="button quiet role" aria-haspopup="menu" aria-label=${`Role of ${name}: ${roleName(role)}. Change it`}
         onClick=${roleMenu}>${roleName(role)}<${Icon} name="down" /></button>`
       : html`<span class="role muted">${roleName(role)}</span>`}

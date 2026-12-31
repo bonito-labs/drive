@@ -27,6 +27,7 @@ test("history, changes, compare, restore and undo", async ({ page, client, signI
   await showFileMode(page, "Changes");
   await expect(page.locator(".diff-sum")).toContainText("1 line added, 0 removed");
   await expect(page.locator(".diff .line.add .src")).toHaveText("two\n");
+  expect(await page.getByRole("group", { name: "Compare with" }).evaluate((el) => el.offsetWidth < el.parentElement.clientWidth / 2)).toBe(true);
   await page.getByRole("button", { name: "With now" }).click();
   await expect(page.locator(".diff .line.add .src")).toHaveText("three\n");
   await showFileMode(page, "Preview", "Changes");

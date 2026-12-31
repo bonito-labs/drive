@@ -69,7 +69,7 @@ export function Profile({ me, onUser, close, profile }) {
     </dl>
     <div class="actions">
       ${changed && html`<${Button} disabled=${busy} onClick=${() => close()}>Cancel<//>`}
-      <${Button} type="submit" tone="primary" busy=${busy}>${changed ? "Save" : "Done"}<//>
+      <${Button} type="submit" tone=${changed ? "primary" : undefined} busy=${busy}>${changed ? "Save" : "Done"}<//>
     </div>
   </form>`;
 }
@@ -197,14 +197,14 @@ export function MyDrives({ me, drives, info, onCreate, switching, close, onManag
           driveList.current = { query, id: d.id };
           onManage(d.id);
         }}>
-        <${Icon} name="drive" /><${Name}>${d.name}<//><span>${d.write ? "Can edit" : "Read only"}</span>
+        <${Icon} name="drive" /><${Name}>${d.name}<//><span>${!d.write ? "Read only" : d.role === "owner" ? "Owner" : "Can edit"}</span>
         ${switching ? d.id === info?.id && html`<${Icon} name="check" />` : html`<${Icon} name="right" />`}
       <//></li>`)}
     </ul>
     ${!switching && html`<${StartupDrive} user=${me.user} drives=${drives} />`}
     <div class="actions" ref=${actions}>
       ${!switching && onCreate && html`<${Button} onClick=${onCreate}><${Icon} name="plus" />Create a drive<//>`}
-      <${Button} key="done" tone="primary" onClick=${() => close()}>Done<//></div>`;
+      <${Button} key="done" onClick=${() => close()}>Done<//></div>`;
 }
 
 export function AccountButton({ me, drives }) {
@@ -227,15 +227,17 @@ export function AccountButton({ me, drives }) {
   const identity = html`<div class="identity"><${Mark} />
     <div><strong title=${visibleName(name)}><${Name}>${name}<//></strong><p title=${location.host}>${server} · ${plural(drives.length, "drive")}</p></div></div><hr />`;
   return html`<div class="account">
-    <button type="button" class="place open-settings" aria-haspopup="dialog" aria-keyshortcuts=${appleKeys() ? "Meta+," : "Control+,"}
-      onClick=${(event) => { event.currentTarget.focus({ preventScroll: true }); openSettings(); }}>
-      <${Icon} name="settings" /><span>Settings</span>
-    </button>
-    <button ref=${button} type="button" class="place me" aria-label=${`You are ${visibleName(name)}`} aria-haspopup="menu"
-      aria-expanded=${Boolean(bounds)} onClick=${toggle}
-      onKeyDown=${(event) => { if (event.key === "ArrowDown") { event.preventDefault(); toggle(); } }}>
-      <${Mark} /><${Name}>${name}<//><${Icon} name="switch" />
-    </button>
+    <div class="account-places">
+      <button type="button" class="place open-settings" aria-haspopup="dialog" aria-keyshortcuts=${appleKeys() ? "Meta+," : "Control+,"}
+        onClick=${(event) => { event.currentTarget.focus({ preventScroll: true }); openSettings(); }}>
+        <${Icon} name="settings" /><span>Settings</span>
+      </button>
+      <button ref=${button} type="button" class="place me" aria-label=${`You are ${visibleName(name)}`} aria-haspopup="menu"
+        aria-expanded=${Boolean(bounds)} onClick=${toggle}
+        onKeyDown=${(event) => { if (event.key === "ArrowDown") { event.preventDefault(); toggle(); } }}>
+        <${Mark} /><${Name}>${name}<//><${Icon} name="switch" />
+      </button>
+    </div>
     ${bounds && html`<${Menu} ...${bounds} label="Account" header=${identity} items=${items} trigger=${button.current} close=${close} />`}
   </div>`;
 }

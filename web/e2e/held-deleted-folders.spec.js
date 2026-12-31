@@ -51,6 +51,7 @@ for (const width of [1280, 640]) {
       const allow = page.getByRole("button", { name: "Delete them" });
       await expect(allow).toBeEnabled();
       await expect(page.getByRole("list", { name: "What would be deleted" })).toHaveText("memo.md");
+      await expect(page.getByText("In notes", { exact: true })).toHaveCount(target === "notes" ? 0 : 1);
       if (target === "notes") {
         await expect(roots(page).getByRole("listitem")).toHaveText(["notes · 1 file"]);
       } else await expect(roots(page)).toHaveCount(0);

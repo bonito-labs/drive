@@ -174,6 +174,7 @@ func status(ctx context.Context, env Env, args []string) error {
 			if problem := server.CertificateProblem(dir); problem != "" {
 				fmt.Fprintf(w, "Not ready: %s\n", clean(problem))
 			}
+		case report.Here != nil && report.Here.Cloud != nil: // "Shared: no" would sound as if the other computers had nothing
 		default:
 			fmt.Fprintln(w, "Shared: no. Turn it on with bonito share on.")
 		}

@@ -29,6 +29,7 @@ func TestLandedMigrations(t *testing.T) {
 		"3ab34a438493e85e532241fe455caec2ad7fc7fca6b971df7fb4900fdf79d603",
 		"45a67fbdf97155f079c83a9771aa648bf3e656e40c255bb784c30cd7cf3f4ac7",
 		"52ba18fa43712714ee17b40c8790a639ecd2d05216ec8e56563e61dbf65df3b3",
+		"33c074757e2e7731cd376617a21366ff32b008788ed8dfe37c6fe3cf62d02200",
 	}
 	if len(landed) != len(migrations) {
 		t.Fatalf("%d migrations, %d of them listed here: add the hash of the new one", len(migrations), len(landed))

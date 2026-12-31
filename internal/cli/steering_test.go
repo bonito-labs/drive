@@ -28,8 +28,18 @@ type feed struct {
 }
 
 func (f *feed) start() {
-	ctx, stop := context.WithCancel(f.t.Context())
-	f.w, f.stop = watchSteering(ctx, f.path), stop
+	ctx, stop := context.WithCancel(context.WithoutCancel(f.t.Context()))
+	w := watchSteering(ctx, f.path)
+	f.w, f.stop = w, func() {
+		done := make(chan struct{})
+		w.do(func() { close(done) })
+		select {
+		case <-done:
+		case <-ctx.Done():
+		}
+		stop()
+	}
+	f.t.Cleanup(f.stop) // the next test may change the time zone
 }
 
 func (f *feed) list() {
@@ -280,7 +290,7 @@ func TestMountTellsWhatOthersWroteForAgents(t *testing.T) {
 	b.ok(t, "unmount", "--all")
 	bonito(a, "{}", "put", "-", ".vscode/tasks.json")
 	r = b.ok(t, "mount")
-	if !strings.Contains(r.out, "2 files there "+words) || !strings.Contains(r.out, "The newest is .vscode/tasks.json, by ") || strings.Count(r.out, "\n") != 3 {
+	if !strings.Contains(r.out, "2 files there "+words) || !strings.Contains(r.out, "The newest is .vscode/tasks.json, by ") || strings.Count(r.out, "\n") != 4 {
 		t.Errorf("mount: %s", r.out)
 	}
 	_, command, _ := strings.Cut(strings.TrimSpace(r.out), "first: bonito ")

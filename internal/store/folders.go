@@ -25,6 +25,7 @@ type FolderChoice struct {
 
 // Folders refuses to step into a new folder at a path the caller already picked.
 func (d *Drive) Folders(ctx context.Context, folder, expected, cursor string, limit int) (FolderPage, error) {
+	d.s.touch()
 	if folder != "" {
 		var err error
 		if folder, err = names.Clean(folder); err != nil {

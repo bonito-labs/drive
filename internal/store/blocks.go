@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/bonito-labs/drive/internal/api"
 	"github.com/bonito-labs/drive/internal/merge"
@@ -35,6 +36,8 @@ type Disk struct {
 	// early leaves the last part of making a block durable to the database
 	// commit that records it. Until then a file may be there without its content.
 	early bool
+	// next is the bucket that the blocks are moving to. New ones go there at once.
+	next atomic.Pointer[Bucket]
 }
 
 // NewDisk uses a folder for blocks, making it when needed.
@@ -58,6 +61,19 @@ func (d *Disk) sweep() {
 func (d *Disk) file(hash string) string { return filepath.Join(d.dir, hash[:2], hash) }
 
 func (d *Disk) Put(ctx context.Context, hash string, data []byte) error {
+	if b := d.next.Load(); b != nil {
+		if _, err := os.Stat(d.file(hash)); errors.Is(err, fs.ErrNotExist) {
+			return b.Put(ctx, hash, data)
+		}
+		// Reading looks here first, and what is here may be no good.
+		if err := b.putProven(ctx, hash, data); err != nil {
+			return err
+		}
+		if err := os.Remove(d.file(hash)); err != nil && !errors.Is(err, fs.ErrNotExist) && !sharingViolation(err) {
+			return err
+		}
+		return nil
+	}
 	if there, err := d.Has(ctx, hash, int64(len(data))); err != nil || there && !d.early {
 		return err
 	}
@@ -112,16 +128,24 @@ func (d *Disk) sync(f *os.File) error {
 	return flush(f)
 }
 
-func (d *Disk) Has(_ context.Context, hash string, size int64) (bool, error) {
+func (d *Disk) Has(ctx context.Context, hash string, size int64) (bool, error) {
 	info, err := os.Stat(d.file(hash))
 	if errors.Is(err, fs.ErrNotExist) {
+		if b := d.next.Load(); b != nil {
+			return b.Has(ctx, hash, size)
+		}
 		return false, nil
 	}
 	return err == nil && info.Size() == size, err
 }
 
-func (d *Disk) Get(_ context.Context, hash string, offset, length int64) (io.ReadCloser, error) {
+func (d *Disk) Get(ctx context.Context, hash string, offset, length int64) (io.ReadCloser, error) {
 	f, err := os.Open(d.file(hash))
+	if errors.Is(err, fs.ErrNotExist) {
+		if b := d.next.Load(); b != nil {
+			return b.Get(ctx, hash, offset, length)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -131,13 +155,16 @@ func (d *Disk) Get(_ context.Context, hash string, offset, length int64) (io.Rea
 	}{io.NewSectionReader(f, offset, length), f}, nil
 }
 
-func (d *Disk) Delete(_ context.Context, hash string) error {
-	_, err := d.remove(hash)
+func (d *Disk) Delete(ctx context.Context, hash string) error {
+	_, err := d.remove(ctx, hash)
 	return err
 }
 
-func (d *Disk) remove(hash string) (bool, error) {
+func (d *Disk) remove(ctx context.Context, hash string) (bool, error) {
 	err := os.Remove(d.file(hash))
+	if b := d.next.Load(); b != nil && (err == nil || errors.Is(err, fs.ErrNotExist)) {
+		err = b.Delete(ctx, hash)
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -145,6 +172,17 @@ func (d *Disk) remove(hash string) (bool, error) {
 }
 
 func (d *Disk) List(ctx context.Context, fn func(hash string, size int64) error) error {
+	// The disk comes first: a block that moves meanwhile is in one or both.
+	if err := d.listFiles(ctx, fn); err != nil {
+		return err
+	}
+	if b := d.next.Load(); b != nil {
+		return b.List(ctx, fn)
+	}
+	return nil
+}
+
+func (d *Disk) listFiles(ctx context.Context, fn func(hash string, size int64) error) error {
 	for i := range 256 {
 		files, err := os.ReadDir(filepath.Join(d.dir, fmt.Sprintf("%02x", i)))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -167,7 +205,8 @@ func (d *Disk) List(ctx context.Context, fn func(hash string, size int64) error)
 }
 
 // stripe is held while a block is written or deleted, so that cleaning up never
-// removes one that was just sent again.
+// removes one that was just sent again. It says nothing about other computers,
+// for which sharedBlocks has names that are never used twice.
 func (s *Store) stripe(hash string) func() {
 	i, _ := strconv.ParseUint(hash[:2], 16, 8)
 	s.stripes[i].Lock()
@@ -187,6 +226,10 @@ func keepSmall(t *txn, hash string, data []byte) error {
 // keep stores a block and remembers who sent it, which keeps it until a commit
 // uses it. A block that nobody had counts against what user may add; merges have no user.
 func (s *Store) keep(ctx context.Context, drive int64, holder, user, hash string, data []byte, numbers bool, knows func(q *conn) (bool, error)) error {
+	shared := s.shared()
+	if shared != nil {
+		shared.cache.trim() // it must not keep new content out
+	}
 	if err := s.room(); err != nil {
 		return err
 	}
@@ -203,14 +246,10 @@ func (s *Store) keep(ctx context.Context, drive int64, holder, user, hash string
 		had, err := knows(q)
 		return !had, err
 	}
-	if err := s.read(ctx, func(q *conn) error {
-		var err error
-		if known, err = q.has(hash); err != nil {
-			return err
-		}
-		// Bringing back what was lost adds nothing.
-		if lost, err = q.lost(hash); err != nil || lost {
-			return err
+	// Bringing back what was lost adds nothing.
+	allowed := func(q *conn, lost bool) error {
+		if lost {
+			return nil
 		}
 		if err := q.fits(drive, int64(len(data)), numbers); err != nil {
 			return err
@@ -219,6 +258,38 @@ func (s *Store) keep(ctx context.Context, drive int64, holder, user, hash string
 			return err
 		}
 		return q.allows(user, int64(len(data)), s.now())
+	}
+	record := func(t *txn, lost bool, store func() error) error {
+		if !lost {
+			if err := t.fits(drive, int64(len(data)), numbers); err != nil {
+				return err
+			}
+			if counted, err := counts(t.conn); err != nil {
+				return err
+			} else if counted {
+				if err := t.spend(user, int64(len(data)), s.now(), true); err != nil {
+					return err
+				}
+			}
+		}
+		if err := store(); err != nil {
+			return err
+		}
+		return t.exec(`INSERT INTO uploads (hash, drive, holder, time) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET time = excluded.time`,
+			raw(hash), drive, holder, s.now().UnixNano())
+	}
+	if shared != nil && !small {
+		return shared.keep(ctx, hash, data, "", allowed, record)
+	}
+	if err := s.read(ctx, func(q *conn) error {
+		var err error
+		if known, err = q.has(hash); err != nil {
+			return err
+		}
+		if lost, err = q.lost(hash); err != nil {
+			return err
+		}
+		return allowed(q, lost)
 	}); err != nil {
 		return err
 	}
@@ -239,29 +310,15 @@ func (s *Store) keep(ctx context.Context, drive int64, holder, user, hash string
 		}
 	}
 	return s.write(ctx, func(t *txn) error {
-		if !lost {
-			if err := t.fits(drive, int64(len(data)), numbers); err != nil {
+		return record(t, lost, func() error {
+			if small {
+				return keepSmall(t, hash, data)
+			}
+			if err := t.exec(`INSERT INTO blocks (hash, size) VALUES (?, ?) ON CONFLICT DO NOTHING`, raw(hash), len(data)); err != nil {
 				return err
 			}
-			if counted, err := counts(t.conn); err != nil {
-				return err
-			} else if counted {
-				if err := t.spend(user, int64(len(data)), s.now(), true); err != nil {
-					return err
-				}
-			}
-		}
-		var err error
-		if small {
-			err = keepSmall(t, hash, data)
-		} else if err = t.exec(`INSERT INTO blocks (hash, size) VALUES (?, ?) ON CONFLICT DO NOTHING`, raw(hash), len(data)); err == nil {
-			err = t.found(hash)
-		}
-		if err != nil {
-			return err
-		}
-		return t.exec(`INSERT INTO uploads (hash, drive, holder, time) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET time = excluded.time`,
-			raw(hash), drive, holder, s.now().UnixNano())
+			return t.found(hash)
+		})
 	})
 }
 
@@ -315,6 +372,15 @@ func (c *commit) merged(now, old, want node) (merged, error) {
 	}
 	if !c.mergeHere {
 		return merged{}, need
+	}
+	var hashes []string
+	for _, hash := range slices.Concat(need.base, need.theirs, need.mine) {
+		if _, ok := need.small[hash]; !ok {
+			hashes = append(hashes, hash)
+		}
+	}
+	if err := c.s.near(c.t.conn, hashes...); err != nil {
+		return merged{}, err
 	}
 	return c.s.mergeWith(bg, need, c.t.conn, func(string, []byte) error {
 		return api.Errorf(api.CodeUnavailable, "Others keep changing %s. Try again in a moment.", now.Path)

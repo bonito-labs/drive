@@ -45,6 +45,22 @@ test("the newest deletions come first, and what was put back is not among them",
   await expect(rows(page).nth(2)).toContainText("old.txt");
 });
 
+test("a trash that does not open says so and opens when tried again", async ({ page, client, signIn, problems }) => {
+  const { drive } = await trashed(client, 1);
+  problems.allow(/status of 500 .*\/(history|entries)\b/);
+  await signIn();
+  const urls = new RegExp(`${drive.base}/(history|entries)\\b`);
+  await page.route(urls, (route) => route.fulfill({ status: 500 }));
+  await page.goto(drive.url("", "trash"));
+  const failed = page.getByRole("alert").filter({ has: page.getByRole("heading", { name: "The trash did not open" }) });
+  await expect(failed).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search the trash" })).toHaveCount(0);
+  await page.unroute(urls);
+  await failed.getByRole("button", { name: "Try again" }).click();
+  await expect(entry(page, "file-00000.txt")).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search the trash" })).toBeVisible();
+});
+
 for (const width of [1280, 640]) {
   test(`two deleted copies of one file are told apart by their times at ${width}px`, async ({ page, client, signIn }) => {
     const drive = await client.drive({ "other.txt": "x" });

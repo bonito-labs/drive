@@ -39,6 +39,17 @@ private func shown(_ status: AppStatus?, _ change: (inout Activity) -> Void = { 
         }
     }
 
+    @Test func sharedStorageTroubleIsOneQuietLine() {
+        var with = status()
+        let text = "This computer is offline, or abc.supabase.co does not answer. You can still read your files."
+        with.running?.notice = text
+        let got = shown(with)
+        #expect(got.noticeLine == "This computer is offline, or abc.supabase.co does not answer")
+        #expect(got.notice == text)
+        #expect(got.icon == .normal && got.needs.isEmpty)
+        #expect(shown(status()).noticeLine == nil)
+    }
+
     @Test func nothingIsSavedOrSavingWhileSignedOut() {
         let ended = Mount.State(state: "signed_out")
         #expect(shown(status(state: ended, unsent: 1)).line == "Signed out. 1 change waits on this Mac.")

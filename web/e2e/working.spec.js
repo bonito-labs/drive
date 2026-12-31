@@ -20,7 +20,6 @@ async function agent(client, drive, label = "Codex") {
 }
 
 const activity = (page) => page.getByRole("grid", { name: "Activity" });
-const working = (page) => activity(page).getByRole("gridcell", { name: "Working now" });
 const rows = (page) => activity(page).getByRole("row").filter({ has: page.locator(".live") });
 const done = (page) => activity(page).getByRole("row").filter({ has: page.locator(".name") }).filter({ hasNot: page.locator(".live") });
 const detail = (page) => page.locator(".split-detail");
@@ -35,7 +34,7 @@ test("an agent's row follows what it does, and Stop ends it", async ({ page, cli
   await signIn();
   await page.goto(drive.url("", "activity"));
   await expect(done(page)).not.toHaveCount(0);
-  await expect(working(page)).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(0);
 
   await codex.look();
   await expect(rows(page)).toContainText("Looking around", later);
@@ -70,7 +69,7 @@ test("an agent's row follows what it does, and Stop ends it", async ({ page, cli
   await expect(dialog(page)).toContainText("It can no longer read or change anything on this server. What it saved stays.");
   await dialog(page).getByRole("button", { name: "Stop", exact: true }).click();
   await expect(toast(page, "Codex is stopped.")).toBeVisible();
-  await expect(working(page)).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(0);
   await expect(codex.look()).rejects.toThrow(/401/);
   expect(await drive.read("plans/plan.md")).toBe("a better plan");
 });

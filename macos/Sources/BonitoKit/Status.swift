@@ -6,9 +6,11 @@ public struct AppStatus: Decodable, Sendable, Equatable {
         public var url: String
         public var version: String
         public var shared: Bool
+        /// What is wrong with the storage that several computers share.
+        public var notice: String?
 
-        public init(url: String, version: String = "1", shared: Bool = false) {
-            (self.url, self.version, self.shared) = (url, version, shared)
+        public init(url: String, version: String = "1", shared: Bool = false, notice: String? = nil) {
+            (self.url, self.version, self.shared, self.notice) = (url, version, shared, notice)
         }
     }
 

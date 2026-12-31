@@ -19,7 +19,10 @@ test("People says how many files are open to someone outside", async ({ page, cl
   const disclosure = page.getByRole("button", { name: "File links 2 files" });
   await expect(disclosure).toBeVisible();
   await disclosure.click();
-  await expect(page.getByText(/Anyone with the link can read the file/)).toBeVisible();
+  const note = page.getByText(/Anyone with the link can read the file/);
+  await expect(note).toBeVisible();
+  const label = await disclosure.getByText("File links").boundingBox();
+  expect(Math.abs((await note.boundingBox()).x - label.x)).toBeLessThan(1);
   const stop = page.getByRole("button", { name: /^Stop link / });
   await expect(stop).toHaveCount(4);
   const b = page.getByRole("listitem").filter({ hasText: "b.md" });

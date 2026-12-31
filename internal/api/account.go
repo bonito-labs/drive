@@ -33,6 +33,8 @@ type Server struct {
 	Name     string `json:"name"`
 	Version  string `json:"version"`
 	Protocol int    `json:"protocol"`
+	Shared   bool   `json:"shared,omitempty"` // other computers of the owner have the same drives
+	Notice   string `json:"notice,omitempty"` // what is wrong with sharing them now
 }
 
 // Protocol is raised when an old client can no longer talk to a new server.

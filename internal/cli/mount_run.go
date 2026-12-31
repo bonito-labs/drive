@@ -366,7 +366,7 @@ func runMount(ctx context.Context, env Env, r mountRecord, ready func(mountState
 				return nil, err
 			}
 			return watchedDrive{d, steering}, nil
-		}, Dir: r.Folder, State: filepath.Join(r.state, "files"), Cache: r.Cache, Name: r.Drive, Browse: browse(env),
+		}, Dir: r.Folder, State: filepath.Join(r.state, "files"), Cache: r.cacheSize(env), Name: r.Drive, Browse: browse(env),
 		Log: func(format string, args ...any) { logger.Print(clean(fmt.Sprintf(format, args...))) },
 	})
 	if err != nil {

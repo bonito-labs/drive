@@ -256,6 +256,13 @@ func (c *commit) extends(old, n node) (bool, error) {
 	if old.Size%api.BlockSize == 0 {
 		return false, nil
 	}
+	for _, hash := range []string{was[last], is[last]} {
+		if _, ok := c.small[hash]; !ok {
+			if err := c.s.near(c.t.conn, hash); err != nil {
+				return false, err
+			}
+		}
+	}
 	ctx, cancel := context.WithTimeout(bg, 20*time.Second)
 	defer cancel()
 	load := func(hash string) ([]byte, error) {

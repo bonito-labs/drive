@@ -46,6 +46,21 @@ test("filter overlapping matches without another search or a history step", asyn
 });
 
 for (const width of [640, 1280]) {
+  test("filter labels line up with the results under them at " + width + "px", async ({ page, client, signIn }) => {
+    const drive = await client.drive(notes);
+    await signIn();
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto(drive.url("", "search") + "?q=tide");
+    await expect(filter(page, "All")).toBeVisible();
+    await expect(names(page)).toHaveCount(4);
+    const [label, icon] = await page.evaluate(() => {
+      const text = document.createRange();
+      text.selectNodeContents(document.querySelector(".result-filters button").firstChild);
+      return [text.getBoundingClientRect().left, document.querySelector(".results .row .icon").getBoundingClientRect().left];
+    });
+    expect(Math.abs(label - icon)).toBeLessThan(.6);
+  });
+
   test("Back keeps the filtered result and the next search starts fresh at " + width + "px", async ({ page, client, signIn }) => {
     const drive = await client.drive(notes);
     await page.setViewportSize({ width, height: 400 });

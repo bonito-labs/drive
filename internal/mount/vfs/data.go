@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -288,8 +289,43 @@ func bare(err error) error {
 	return syscall.EIO
 }
 
+// A program hears of a failed read up to 8 s late, as the kernel of a Mac asks
+// again after 4 and then 8 s. Then it reads the page once more. That must not
+// start another long wait.
+const (
+	longFetch  = 3 * time.Second
+	failureFor = 10 * time.Second
+)
+
+// failure is the error of a fetch that took long, and until when it holds.
+type failure struct {
+	err   error
+	until time.Time
+}
+
 // fetch reads one block from the server.
 func (f *FS) fetch(ctx context.Context, hash string) ([]byte, error) {
+	began := time.Now()
+	f.failedMu.Lock()
+	last := f.failed[hash]
+	f.failedMu.Unlock()
+	if began.Before(last.until) {
+		return nil, last.err
+	}
+	data, err := f.fetchNow(ctx, hash)
+	now := time.Now()
+	f.failedMu.Lock()
+	defer f.failedMu.Unlock()
+	if err == nil {
+		clear(f.failed) // the others can be had again, too
+	} else if transient(err) && now.Sub(began) >= longFetch {
+		maps.DeleteFunc(f.failed, func(_ string, x failure) bool { return !now.Before(x.until) })
+		f.failed[hash] = failure{err, now.Add(failureFor)}
+	}
+	return data, err
+}
+
+func (f *FS) fetchNow(ctx context.Context, hash string) ([]byte, error) {
 	r, err := f.drive.ReadBlock(ctx, hash, 0, -1)
 	if err != nil {
 		f.trouble(err)

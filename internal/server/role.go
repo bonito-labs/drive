@@ -216,7 +216,11 @@ func (s *Server) setStore(st *store.Store) {
 }
 
 func (s *Server) options(stopped bool) store.Options {
-	return store.Options{Bucket: s.cfg.Bucket, Name: s.cfg.Name, Version: s.cfg.Version, Log: s.cfg.Log, Now: s.cfg.Now, Stopped: stopped}
+	opt := store.Options{Bucket: s.cfg.Bucket, Name: s.cfg.Name, Version: s.cfg.Version, Log: s.cfg.Log, Now: s.cfg.Now, Stopped: stopped}
+	if s.cfg.Cloud != nil {
+		opt.Shared = s.cfg.Cloud
+	}
+	return opt
 }
 
 func (s *Server) path(name string) string { return filepath.Join(s.cfg.Data, name) }
@@ -277,6 +281,9 @@ func (s *Server) open() error {
 
 // settle puts the settings of this place into data that came from another one.
 func (s *Server) settle(st *store.Store) error {
+	if s.cfg.Cloud != nil {
+		return nil // the data is of several places
+	}
 	var place map[string]string
 	if err := readJSON(s.path(placeFile), &place); errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -292,9 +299,9 @@ func (s *Server) settle(st *store.Store) error {
 }
 
 // setting reads a setting of this place: from the data, or while the data is
-// somebody else's, from placeFile.
+// somebody else's or of several computers, from placeFile.
 func (s *Server) setting(ctx context.Context, key string) (string, error) {
-	if st := s.store(); st != nil {
+	if st := s.store(); st != nil && s.cfg.Cloud == nil {
 		return st.Setting(ctx, key)
 	}
 	s.placeMu.Lock()
@@ -307,7 +314,7 @@ func (s *Server) setting(ctx context.Context, key string) (string, error) {
 }
 
 func (s *Server) setSetting(ctx context.Context, key, value string) error {
-	if st := s.store(); st != nil {
+	if st := s.store(); st != nil && s.cfg.Cloud == nil {
 		err := st.SetSetting(ctx, key, value)
 		// A server that moved keeps what it has.
 		if errors.As(err, new(*store.MovedError)) {

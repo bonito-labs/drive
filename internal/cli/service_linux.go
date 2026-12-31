@@ -117,7 +117,7 @@ func serviceUp(ctx context.Context, env Env, o upOptions) (bool, error) {
 		return true, err
 	}
 	for _, step := range [][]string{{"daemon-reload"}, {"enable", "bonito.service"}, {"restart", "bonito.service"}} {
-		if out, err := exec.CommandContext(ctx, "systemctl", step...).CombinedOutput(); err != nil {
+		if out, err := withoutKeys(exec.CommandContext(ctx, "systemctl", step...)).CombinedOutput(); err != nil {
 			return true, fmt.Errorf("systemctl %s failed: %s", step[0], cleanLines(strings.TrimSpace(string(out))))
 		}
 	}
@@ -262,7 +262,7 @@ func serviceAccount(ctx context.Context) (uid, gid int, err error) {
 		if _, err := user.LookupGroup(serviceUser); err == nil {
 			group = "--gid=" + serviceUser
 		}
-		out, err := exec.CommandContext(ctx, "useradd", "--system", group, "--home-dir", serviceHome, "--shell", "/usr/sbin/nologin", serviceUser).CombinedOutput()
+		out, err := withoutKeys(exec.CommandContext(ctx, "useradd", "--system", group, "--home-dir", serviceHome, "--shell", "/usr/sbin/nologin", serviceUser)).CombinedOutput()
 		if err != nil {
 			return 0, 0, fmt.Errorf("Cannot make the user %s: %v %s", serviceUser, err, cleanLines(strings.TrimSpace(string(out))))
 		}
@@ -354,7 +354,7 @@ func serviceRunning(ctx context.Context, env Env, data string) (runInfo, error) 
 			return run, nil
 		}
 		if time.Now().After(deadline) {
-			out, _ := exec.CommandContext(ctx, "journalctl", "-u", "bonito", "-n", "12", "--no-pager", "-o", "cat").CombinedOutput()
+			out, _ := withoutKeys(exec.CommandContext(ctx, "journalctl", "-u", "bonito", "-n", "12", "--no-pager", "-o", "cat")).CombinedOutput()
 			fmt.Fprintln(env.Stderr, cleanLines(strings.TrimSpace(string(out))))
 			return runInfo{}, errors.New("The service did not start. The lines above are from journalctl -u bonito.")
 		}
@@ -378,7 +378,7 @@ func serviceDown(ctx context.Context, env Env, data string) (bool, error) {
 		}
 		return true, errors.New("The server of this computer runs as a service. Run sudo bonito down.")
 	}
-	if out, err := exec.CommandContext(ctx, "systemctl", "disable", "--now", "bonito.service").CombinedOutput(); err != nil {
+	if out, err := withoutKeys(exec.CommandContext(ctx, "systemctl", "disable", "--now", "bonito.service")).CombinedOutput(); err != nil {
 		return true, fmt.Errorf("systemctl could not stop the service: %s", cleanLines(strings.TrimSpace(string(out))))
 	}
 	fmt.Fprintf(env.Stdout, "Stopped the server and its start at boot. The files stay in %s. Start it again with sudo bonito up.\n", serviceHome)

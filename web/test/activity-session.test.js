@@ -76,7 +76,7 @@ test("a reader can leave one file's filtered activity for the whole session and 
   const view = open(t, activity({ filter: "plan" }, first.entry.path), ({ id }) => ({ changes: id ? [first] : [other, first] }),
     { stat: async () => first.entry });
   const { body, calls, past, undos } = view;
-  const link = () => find(body, "a", "View full session");
+  const link = () => body.all.find((el) => el.localName === "a" && el.textContent.startsWith("View full session "));
   await until(link);
   assert.equal(link().attributes.href, activity({ session }));
   assert.match(body.textContent, /\\u202E/);
@@ -92,20 +92,12 @@ test("a reader can leave one file's filtered activity for the whole session and 
 
 test("a pasted ID opens a session even when none of its saves are in the current activity list", async (t) => {
   const session = "a + b/123";
-  const view = open(t, activity({}), (options) => ({
-    changes: options.session === session ? [change(2, "result.md", { actor: { ...agent, session } })] : [],
+  const view = open(t, activity({ filter: session }), (options) => ({
+    changes: options.session === session ? [change(2, "result.md", { actor: { ...agent, session } })] : [change(9, "other.md")],
+    more: options.session !== session, next: 9,
   }));
-  await until(() => view.body.textContent.includes("No activity yet"));
-  const button = view.body.all.find((el) => el.attributes["aria-label"] === "Find session by ID");
-  button.isConnected = true;
-  await click(button);
-  const form = view.overlays.querySelector("form");
-  const field = form.querySelector("input");
-  await send(form, "submit");
-  assert.match(form.textContent, /Enter a session ID/);
-  field.value = session;
-  await send(field, "input");
-  await send(form, "submit");
+  await until(() => find(view.body, "a", "Open as session ID"));
+  await click(find(view.body, "a", "Open as session ID"));
   await until(() => view.body.textContent.includes("result.md"));
   assert.equal(location.searchParams.get("session"), session);
   assert.equal(view.calls.at(-1).session, session);

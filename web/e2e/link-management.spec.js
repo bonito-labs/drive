@@ -1,4 +1,4 @@
-import { dialog, expect, link, test } from "./helpers.js";
+import { dialog, expect, link, row, test } from "./helpers.js";
 
 test.use({ screenshot: "off", trace: "off", video: "off" });
 
@@ -230,6 +230,7 @@ test("a paused link can be stopped in the trash before putting the file back", a
   await signIn();
   await page.goto(drive.url("", "trash") + `?item=${id}&rev=${results[0].entry.rev}`);
   await expect(page.getByText("Agreed", { exact: true })).toBeVisible();
+  await expect(page.locator(".file-body .notice")).toHaveCount(0);
   await button(page, "Check links…").click();
   const sheet = dialog(page);
   const links = sheet.getByRole("listitem");
@@ -256,4 +257,39 @@ test("returning to the window drops a stopped link and ignores the same file in 
   await expectStopped(page, seen);
   expect(seen.gets).toBeGreaterThan(before);
   await expect(rows(page)).toHaveCount(0);
+});
+
+test("each choice of what to share has its own lines beside its button", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ "Plan.md": "one" });
+  await signIn();
+  await page.goto(drive.url());
+  await row(page, "Plan.md").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await expect(dialog(page).getByRole("radio")).toHaveCount(2);
+  const [one, live] = await dialog(page).getByRole("radio").evaluateAll((inputs) => inputs.map((input) => {
+    const text = input.nextElementSibling.getBoundingClientRect(), dot = input.getBoundingClientRect();
+    return { dot: dot.right, left: text.left, top: text.top, bottom: text.bottom };
+  }));
+  expect(one.left - one.dot).toBeGreaterThan(5);
+  expect(live.left).toBe(one.left);
+  expect(live.top).toBeGreaterThanOrEqual(one.bottom);
+});
+
+test("the title and the answers of a long dialog stay in a short window", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ "Plan.md": "Line" });
+  await page.setViewportSize({ width: 640, height: 400 });
+  await signIn();
+  await page.goto(drive.url());
+  await row(page, "Plan.md").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+  const box = page.getByRole("dialog");
+  await expect(box.getByRole("radio")).toHaveCount(2);
+  const both = async () => {
+    await expect(box.getByRole("heading", { level: 2 })).toBeInViewport({ ratio: 1 });
+    await expect(box.getByRole("button", { name: "Copy link" })).toBeInViewport({ ratio: 1 });
+  };
+  expect(await box.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+  await both();
+  await box.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await both();
 });

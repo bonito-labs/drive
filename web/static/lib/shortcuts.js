@@ -2,10 +2,21 @@ import { html } from "./html.js";
 import { usePreference } from "./preferences.js";
 import { Button } from "./ui.js";
 
+const CAPS = { Cmd: "⌘", Shift: "⇧", Up: "↑", Down: "↓", "Up/Down": "↑↓", Return: "↩", Delete: "⌫" };
+
+/** The keys as they are drawn on the keyboard. Screen readers get the words. */
+function Keys({ keys }) {
+  const apple = appleKeys();
+  const caps = keys.split(/ \+ | or /);
+  // macOS writes Shift before Command.
+  if (apple) caps.sort((a, b) => (b === "Shift") - (a === "Shift"));
+  return html`<dd><span class="offscreen">${keys}</span>${caps.map((key) => html`<kbd aria-hidden="true">${(apple || /^(Up|Down)/.test(key)) && CAPS[key] || key}</kbd>`)}</dd>`;
+}
+
 function group(title, rows) {
   return html`<section>
-    <h3 class="muted">${title}</h3>
-    <dl class="shortcuts">${rows.filter(Boolean).map(([action, keys]) => html`<dt>${action}</dt><dd><kbd>${keys}</kbd></dd>`)}</dl>
+    <h3>${title}</h3>
+    <dl class="shortcuts">${rows.filter(Boolean).map(([action, keys]) => html`<dt>${action}</dt><${Keys} keys=${keys} />`)}</dl>
   </section>`;
 }
 

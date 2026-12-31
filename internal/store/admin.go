@@ -120,6 +120,10 @@ func (s *Store) Issue(ctx context.Context, user string, req api.TokenRequest) (a
 
 // Setting reads a value the server keeps with its data, or "".
 func (s *Store) Setting(ctx context.Context, key string) (string, error) {
+	if s.isLocal(key) {
+		all, err := s.readLocal()
+		return all[key], err
+	}
 	var value string
 	err := s.read(ctx, func(q *conn) error {
 		_, err := q.get(`SELECT value FROM meta WHERE key = ?`, []any{key}, &value)
@@ -130,6 +134,9 @@ func (s *Store) Setting(ctx context.Context, key string) (string, error) {
 
 // SetSetting keeps a value.
 func (s *Store) SetSetting(ctx context.Context, key, value string) error {
+	if s.isLocal(key) {
+		return s.changeLocal(func(all map[string]string) { all[key] = value })
+	}
 	return s.write(ctx, func(t *txn) error {
 		return t.exec(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value`, key, value)
 	})

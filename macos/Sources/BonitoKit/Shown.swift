@@ -75,9 +75,18 @@ public struct Shown: Sendable, Equatable {
     public var icon: Icon
     public var line: String
     public var needs: [Need]
+    /// What is wrong with the shared storage, in full. There is nothing to do about it in the app.
+    public var notice: String?
 
-    public init(icon: Icon, line: String, needs: [Need] = []) {
-        (self.icon, self.line, self.needs) = (icon, line, needs)
+    public init(icon: Icon, line: String, needs: [Need] = [], notice: String? = nil) {
+        (self.icon, self.line, self.needs, self.notice) = (icon, line, needs, notice)
+    }
+
+    /// The first sentence of it, for the menu.
+    public var noticeLine: String? {
+        guard let notice, !notice.isEmpty else { return nil }
+        let first = notice.range(of: ". ").map { String(notice[..<$0.lowerBound]) } ?? notice
+        return clip(first, to: 90)
     }
 
     public static func of(_ status: AppStatus?, _ doing: Activity, saving: Unsent?, reviews: RenameReviews? = nil) -> Shown {
@@ -85,7 +94,7 @@ public struct Shown: Sendable, Equatable {
         var needs = status.map { needs($0, doing, reused: reused) } ?? []
         if let broken = doing.broken { needs.insert(Need(.trouble, clip(broken), .message(broken), keys: ["broken"]), at: 0) }
         let (line, icon) = line(status, doing, saving: saving, comparing: !reused.isEmpty)
-        return Shown(icon: needs.isEmpty ? icon : .attention, line: line, needs: needs)
+        return Shown(icon: needs.isEmpty ? icon : .attention, line: line, needs: needs, notice: status?.running?.notice)
     }
 
     private static func line(_ status: AppStatus?, _ doing: Activity, saving: Unsent?, comparing: Bool) -> (String, Icon) {

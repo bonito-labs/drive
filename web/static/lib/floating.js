@@ -101,6 +101,7 @@ export const hintEvents = {
   onPointerLeave(event) {
     if (current?.button === event.currentTarget && !event.currentTarget.matches(":focus-visible")) current.leave();
   },
-  onFocus(event) { open(event.currentTarget, true); },
+  // Opening a dialog moves the focus. A hint nobody asked for would take the first Escape.
+  onFocus(event) { if (!event.currentTarget.autofocus) open(event.currentTarget, true); },
   onBlur(event) { dismissHint(event.currentTarget); },
 };

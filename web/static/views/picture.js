@@ -17,14 +17,21 @@ function bound(offset, dimension, visible, scale) {
 }
 
 // Fit can leave space on one axis. Allow panning only on axes that overflow.
-function constrain(viewer, img, stage) {
+function constrain(viewer, size, stage) {
   const scale = viewer.getScale();
   const pan = viewer.getPan();
-  const x = bound(pan.x, img.naturalWidth, stage.clientWidth, scale);
-  const y = bound(pan.y, img.naturalHeight, stage.clientHeight, scale);
+  const x = bound(pan.x, size.width, stage.clientWidth, scale);
+  const y = bound(pan.y, size.height, stage.clientHeight, scale);
   // Panzoom also reads the initial position on a timer after construction.
   viewer.setOptions({ startX: x, startY: y });
   viewer.pan(x, y);
+}
+
+// An SVG can leave out its own size. It then fills the stage, and that is its size.
+function sizeOf(img) {
+  const { naturalWidth: width, naturalHeight: height, clientWidth, clientHeight } = img;
+  return clientWidth > width || clientHeight > height
+    ? { width: clientWidth, height: clientHeight, fills: true } : { width, height };
 }
 
 export function PicturePreview({ url, entry, onError }) {
@@ -66,6 +73,11 @@ export function PicturePreview({ url, entry, onError }) {
     if (!size) return;
     const measure = () => {
       if (!box.clientWidth || !box.clientHeight) return;
+      if (size.fills) {
+        Object.assign(image.current.style, { width: "", height: "" });
+        const next = sizeOf(image.current);
+        if (next.width !== size.width || next.height !== size.height) return setSize(next);
+      }
       setFit(Math.min(1, box.clientWidth / size.width, box.clientHeight / size.height));
     };
     let width = box.clientWidth, height = box.clientHeight;
@@ -111,7 +123,7 @@ export function PicturePreview({ url, entry, onError }) {
     };
     active.zoom(level, { focal });
     if (center) active.pan(0, 0);
-    constrain(active, img, box);
+    constrain(active, size, box);
     setZoom(level);
   }
 
@@ -120,7 +132,7 @@ export function PicturePreview({ url, entry, onError }) {
     if (!active) return;
     const scale = active.getScale();
     active.pan(x / scale, y / scale, { relative: true });
-    constrain(active, image.current, stage.current);
+    constrain(active, size, stage.current);
   }
 
   const down = (event) => {
@@ -133,7 +145,7 @@ export function PicturePreview({ url, entry, onError }) {
   const drag = (event) => {
     if (!viewer.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
     viewer.current.handleMove(event);
-    constrain(viewer.current, image.current, stage.current);
+    constrain(viewer.current, size, stage.current);
   };
   const wheel = (event) => {
     if (!size || event.ctrlKey || event.metaKey) return;
@@ -169,15 +181,15 @@ export function PicturePreview({ url, entry, onError }) {
     setScale(zoom ? fit : fit < 1 ? 1 : 2, event);
   };
   const loaded = ({ currentTarget: img }) => {
-    if (img.naturalWidth && img.naturalHeight) setSize({ width: img.naturalWidth, height: img.naturalHeight });
+    if (img.naturalWidth && img.naturalHeight) setSize(sizeOf(img));
   };
   return html`<div class="picture" onKeyDown=${keys}>
     <div class="picture-stage" ref=${stage} role="region" aria-label=${entry.name} tabindex=${size ? 0 : undefined} data-mode=${zoom ? "zoom" : "fit"}
       onDblClick=${inspect} onWheel=${wheel} onPointerDown=${down} onPointerMove=${drag} onLostPointerCapture=${(event) => viewer.current?.handleUp(event)}>
-      <img ref=${image} src=${url} alt=${entry.name} style=${zoom ? size : undefined} onLoad=${loaded} onError=${onError} />
+      <img ref=${image} src=${url} alt=${entry.name} style=${zoom ? { width: size.width, height: size.height } : undefined} onLoad=${loaded} onError=${onError} />
     </div>
     ${size && html`<div class="picture-bar">
-      <div class="picture-meta"><span>${size.width} × ${size.height}</span>
+      <div class="picture-meta">${!size.fills && html`<span>${size.width} × ${size.height}</span>`}
         <a href=${url} target="_blank" rel="noopener noreferrer">Original<${Icon} name="open" /></a>
       </div>
       <div ref=${controls} class="picture-zoom" role="group" aria-label="Image zoom">

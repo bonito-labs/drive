@@ -199,8 +199,12 @@ func TestFileHeadersHostileNames(t *testing.T) {
 	}
 }
 
-// allowedURLs may appear in our own files: XML namespaces, not requests.
-var allowedURLs = []string{"http://www.w3.org/"}
+// allowedURLs may appear in our own files: XML namespaces and links to follow, not requests.
+var allowedURLs = []string{
+	"http://www.w3.org/",
+	"https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html",
+	"https://supabase.com/dashboard/project/_/storage/s3",
+}
 
 var (
 	htmlRules = map[string]*regexp.Regexp{

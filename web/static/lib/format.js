@@ -74,7 +74,7 @@ export function whenShort(date, now = Date.now(), locale) {
   const days = dayNumber(new Date(now)) - dayNumber(then);
   if (days === 1) return "Yesterday";
   if (days > 1 && days < 7) return format(then, locale, { weekday: "long" });
-  return when(date, now, locale).replace(/^now$/, "Just now");
+  return when(date, now, locale).replace(/^now$/, "Just now").replace(/ hours? ago$/, " hr ago");
 }
 
 /** The time of day with seconds, and the day unless it is today. @param {Date|string|number} date @param {Date|string|number} [now] @param {string} [locale] */

@@ -7,8 +7,8 @@ import { plural, size, visibleName } from "../lib/format.js";
 import { Modes } from "../lib/page.js";
 import { isPlainClick, navigate, urlFor } from "../lib/router.js";
 import { useChanges, useNow } from "../lib/store.js";
-import { Button, Loading, Name, Notice, openDialog, useLoad } from "../lib/ui.js";
-import { Diff } from "./file.js";
+import { Button, Loading, Name, Notice, cause, openDialog, useLoad } from "../lib/ui.js";
+import { Diff, isProse } from "./file.js";
 import { Lines } from "./preview.js";
 
 /* What a version of a file was made from, and what of that changed since. */
@@ -135,7 +135,7 @@ function showOrigin(store, origin, dialog, refresh) {
       return () => { dialog.current = null; };
     }, []);
     return html`<h2>${title}</h2>
-      ${error ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${refresh}>Try again<//>`}>${error.message}<//>`
+      ${error ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${refresh}>Try again<//>`}>${cause(error)}<//>`
         : !data ? html`<${Loading} label="Checking sources" />`
         : html`<${Inputs} origin=${data} store=${store} onLeave=${close} refresh=${refresh} loading=${loading} />`}
       <div class="actions"><${Button} autofocus onClick=${() => close()}>Close<//></div>`;
@@ -179,14 +179,18 @@ function Input({ input, store, now, onLeave, refresh, loading, expanded, choose 
     navigate(urlFor("files", store.info.id, path), { editID: id });
   };
   return html`<li>
-    <h3><a href=${store.api.fileURL(path, { id, rev: current.rev })} onClick=${open}><${Name}>${path}<//></a></h3>
-    ${input.was && html`<p class="muted">Previously <${Name}>${input.was}<//></p>`}
-    ${state === "current" ? html`<p class="muted">Not changed</p>` : html`
-      <p class="input-who muted"><${LastChange} actor=${current.actor} time=${current.mod_time} me=${store.me} now=${now} /></p>
-      ${choose && html`<${Button} aria-expanded=${expanded} onClick=${() => choose(expanded ? null : id)}>
+    <div class="input-head">
+      <div>
+        <h3><a href=${store.api.fileURL(path, { id, rev: current.rev })} onClick=${open}><${Name}>${path}<//></a></h3>
+        ${input.was && html`<p class="muted">Previously <${Name}>${input.was}<//></p>`}
+        ${state === "current" ? html`<p class="muted">Not changed</p>`
+          : html`<p class="input-who muted"><${LastChange} actor=${current.actor} time=${current.mod_time} me=${store.me} now=${now} /></p>`}
+      </div>
+      ${state === "changed" && choose && html`<${Button} aria-expanded=${expanded} onClick=${() => choose(expanded ? null : id)}>
         ${expanded ? "Hide comparison" : "Compare versions"}<//>`}
-      ${expanded && (loading ? html`<${Loading} label="Checking source" />`
-        : html`<${InputDiff} key=${`${rev}/${current.rev}`} input=${input} store=${store} refresh=${refresh} />`)}`}
+    </div>
+    ${state === "changed" && expanded && (loading ? html`<${Loading} label="Checking source" />`
+      : html`<${InputDiff} key=${`${rev}/${current.rev}`} input=${input} store=${store} refresh=${refresh} />`)}
   </li>`;
 }
 
@@ -236,5 +240,5 @@ function InputDiff({ input, store, refresh }) {
       : html`
         ${data.notes.map((note) => html`<p class="muted">${note}</p>`)}
         ${data.cut && html`<p>Only the start of the file is compared.</p>`}
-        <${Diff} rows=${data.rows} cut=${data.cut} />`}`;
+        <${Diff} rows=${data.rows} cut=${data.cut} words=${isProse(current)} />`}`;
 }

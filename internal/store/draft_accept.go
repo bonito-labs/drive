@@ -249,7 +249,7 @@ func (s *Store) accept(t *txn, who caller, d driveRow, in access, req api.Accept
 	if err != nil {
 		return done, err
 	}
-	return done, t.answer(f.parent, who.token.ID, req.Key, hash, result, false, now)
+	return done, t.answer(f.parent, who.token.ID, req.Key, hash, result, false, s.keyTime())
 }
 
 // stayed adds what the draft deleted when it was looked at, and an update since

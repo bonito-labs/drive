@@ -11,7 +11,7 @@ import { Bar, Nav, Split, Title, tell } from "../lib/page.js";
 import { navigate, urlFor } from "../lib/router.js";
 import { readSeparate, reminders, reviewed, separateIDs } from "../lib/separate.js";
 import { useChanges, useNow, useStore } from "../lib/store.js";
-import { Actor, Button, Empty, Icon, Loading, Name, Notice, toast, toastError, useLoad } from "../lib/ui.js";
+import { Actor, Button, Empty, Icon, Loading, Name, Notice, cause, toast, toastError, useLoad } from "../lib/ui.js";
 import { folderOf } from "./activity.js";
 import { Diff, isProse } from "./file.js";
 import { ConflictDetail, SeparateDetail, readCopies, useCopies } from "./conflicts.js";
@@ -114,7 +114,8 @@ export function NeedsView({ route }) {
   const now = useNow();
   const needs = useSharedNeeds();
   const { holds, drafts, dropped, copies, steering, pairs } = needs;
-  const detailPane = useRef();
+  const page = useRef(false);
+  useEffect(() => { page.current = true; return () => { page.current = false; }; }, []);
   const [decisions, setDecisions] = useState([]);
   const { data: saved, reload: refresh, loading: refreshing } = useLoad(async (signal) => new Map(await Promise.all(pairs.map(async (path) => {
     try {
@@ -135,7 +136,8 @@ export function NeedsView({ route }) {
     }
     const newest = (a, b) => Date.parse(b.time) - Date.parse(a.time);
     const waiting = [
-      ...holds.map((hold) => ({ id: `hold/${hold.id}`, icon: hold.reason === "rule" ? "text" : "trash", name: titleOf(hold, ""), note: hold.message, actor: hold.actor, time: hold.created, hold })),
+      ...holds.map((hold) => ({ id: `hold/${hold.id}`, icon: hold.reason === "rule" ? "text" : "trash", name: titleOf(hold, ""), note: hold.message, actor: hold.actor, time: hold.created, hold,
+        twin: holds.some((other) => other !== hold && other.message === hold.message) })),
       ...other,
       ...pairs.map((id) => {
         const pair = saved?.get(id);
@@ -178,36 +180,37 @@ export function NeedsView({ route }) {
   const go = (id) => navigate(urlFor("needs", store.info.id, id), { replace: true });
   const done = () => go("");
   const answered = (receipt) => {
-    if (!detailPane.current || !store.info.write) return;
+    if (!page.current || !store.info.write) return;
     setDecisions((old) => [receipt, ...old.slice(0, 19)]);
     toast(html`<strong class="decision-subject" title=${visibleName(receipt.subject)}><${Name}>${receipt.subject}<//></strong>${receipt.outcome}`);
     // A slow reply belongs to the request that sent it. Leave another selection alone.
     if (!history.state?.settings && location.pathname === urlFor("needs", store.info.id, `hold/${receipt.id}`)) done();
   };
   const columns = useMemo(() => [
-    { id: "name", label: "What", cell: (row, _, two) => {
-      const name = html`<span class="name"><${Name}>${row.name}<//></span>`;
-      const actor = row.actor && html`<${Actor} actor=${row.actor} me=${store.me} />`;
+    { id: "name", label: "", cell: (row) => {
       const session = row.hold && heldSession(row.actor);
-      const source = row.hold?.commits > 1 ? html`<span class="muted">${plural(row.hold.commits, "commit")}</span>`
-        : session && html`<span class="muted" title=${visibleName(session)}>Session <${Name}>${session}<//></span>`;
+      const said = [
+        row.actor && html`<${Actor} actor=${row.actor} me=${store.me} />`,
+        row.note && html`<span title=${visibleName(row.note)}><${Name}>${row.note}<//></span>`,
+        row.hold?.commits > 1 ? plural(row.hold.commits, "commit") : session && html`Session <${Name}>${session}<//>`,
+      ].filter(Boolean);
+      // Two requests can say the same. Then the session comes first, where it is never cut off.
+      if (session && row.twin) said.unshift(said.pop());
       return html`${row.entry ? html`<${EntryIcon} entry=${row.entry} />` : html`<${Icon} name=${row.icon} />`}
-        ${two ? html`<${Lines} under=${html`${source}${actor && html`${source && " · "}${actor}`}${row.note && html`${(actor || source) && ": "}<${Name}>${row.note}<//>`}`}>${name}<//>`
-          : html`${name}${source}${row.note && html`<span class="muted whole">${row.note}</span>`}`}`;
+        <${Lines} under=${html`<span>${said.map((part, i) => html`${i > 0 && " · "}${part}`)}</span>`}><span class="name" title=${visibleName(row.name)}><${Name}>${row.name}<//></span><//>`;
     } },
-    { id: "who", label: "From", width: 80, min: 400, cell: (row) => row.actor && html`<${Actor} actor=${row.actor} me=${store.me} />` },
-    { id: "changed", label: "When", width: 92, min: 320, cell: (row) => row.time && html`<${Time} at=${row.time} now=${now} short />` },
+    { id: "time", label: "", width: 76, min: 320, end: true, cell: (row) => row.time && html`<${Time} at=${row.time} now=${now} short />` },
   ], [now]);
 
   const checking = needs.copyError
-    ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${needs.retryCopies}>Try again<//>`}>${needs.copyError.message}<//>`
+    ? html`<${Notice} tone="error" action=${html`<${Button} onClick=${needs.retryCopies}>Try again<//>`}>${cause(needs.copyError)}<//>`
     : needs.checkingCopies && html`<${Loading} label="Checking versions" />`;
-  const empty = checking ? !asked && checking : needs.ready && html`<${Empty} icon="check" title="Nothing needs you" />`;
+  const empty = checking ? !asked && checking : needs.ready && html`<${Empty} icon="check" title="Nothing needs you">Requests to review, large deletes and second versions of a file show up here.<//>`;
   const recent = store.info.write && decisions.length > 0;
   const showRecent = recent && !active && !asked;
   const list = html`<${Bar}><${Nav}><${Title}>Needs you<//><//><//>
     ${!rows.length ? empty
-      : html`<${List} label="Needs you" rows=${rows} columns=${columns} picked=${picked} single tall nameOf=${(row) => row.name}
+      : html`<${List} label="Needs you" rows=${rows} columns=${columns} picked=${picked} single tall="always" class="activity waiting" nameOf=${(row) => row.name}
           onPick=${([id]) => id && go(id)} onOpen=${(row) => go(row.id)} />`}
     ${recent && !showRecent && html`<${Decisions} items=${decisions} compact />`}`;
   const [type, id] = (active?.id ?? asked).split("/");
@@ -223,7 +226,8 @@ export function NeedsView({ route }) {
     : type === "conflict" && checking ? html`<${Bar} />${checking}`
     : showRecent ? html`<${Decisions} items=${decisions} />`
     : html`<${Bar} />${asked && needs.ready && html`<${Empty} title="This is settled" />`}`;
-  return html`<${Split} list=${list} detail=${html`<div class="needs-detail" ref=${detailPane} inert=${resting}>${detail}</div>`} />`;
+  return html`<${Split} list=${list} detail=${html`<div class="needs-detail" inert=${resting}>${detail}</div>`}
+    hideDetail=${needs.ready && !checking && !rows.length && !asked && !recent} />`;
 }
 
 /** What a rule stopped, without folders that are only on the way to another one. */
@@ -325,7 +329,7 @@ function DeletePaths({ paths, total, folders, showFolderCounts }) {
 const FOLDER_PAGE = 50;
 
 /** A removed folder includes its subtree. A parent that stays can still lose a child. */
-function DeletedFolders({ roots, more, files, complete, reused }) {
+function DeletedFolders({ roots, more, files, complete, reused, restore }) {
   const [all, setAll] = useState(false);
   const counts = useMemo(() => {
     const counts = new Map(roots.map((root) => [root, 0]));
@@ -341,7 +345,8 @@ function DeletedFolders({ roots, more, files, complete, reused }) {
   return html`${more && html`<${Notice} tone="warn">More folders would go than the ${roots.length.toLocaleString("en-US")} listed here.<//>`}
     <p class="said">${reused ? "Each folder goes to the trash with everything in it. Each folder path is listed once. Different folders can share a path."
       : roots.length === 1 && !more ? "This folder goes to the trash with everything in it." : "These folders go to the trash with everything in them."}</p>
-    <ul class="said" aria-label="Going to the trash">
+    ${restore}
+    <ul class="said held-roots" aria-label="Going to the trash">
       ${roots.slice(0, roots.length - rest).map((path) => html`<li class="change-choices" key=${path}><${EntryIcon} entry=${{ kind: "folder" }} />
         <span title=${visibleName(path)}><${Name}>${path}<//>${complete && html` <span class="muted">· ${counts.get(path) ? plural(counts.get(path), "file") : "No files"}</span>`}</span></li>`)}
       ${rest > 0 && html`<li><button type="button" class="link" onClick=${() => setAll(true)}>Show ${plural(rest, "more folder")}</button></li>`}
@@ -393,8 +398,8 @@ function holdSources(hold, commits = []) {
 
 function HoldSessions({ sessions, count, partial }) {
   if (!sessions.length && count <= 1) return null;
-  if (count <= 1) return html`<p class="said">Session <${Name}>${sessions[0]}<//> <span class="muted">(first request). Identical requests share one decision.</span></p>`;
-  return html`<div class="said"><p>One decision covers ${plural(count, "commit")}.</p>
+  if (count <= 1) return html`<p class="said held-about">Session <${Name}>${sessions[0]}<//> (first request). Identical requests share one decision.</p>`;
+  return html`<div class="said held-about"><p>One decision covers ${plural(count, "commit")}.</p>
     ${sessions.slice(0, 5).map((session) => html`<p>Session <${Name}>${session}<//></p>`)}
     ${sessions.length > 5 && html`<p class="muted">Showing 5 of ${plural(sessions.length, "session")}.</p>`}
     ${partial && sessions.length > 0 && html`<p class="muted">Some commits have no session shown.</p>`}</div>`;
@@ -466,6 +471,8 @@ function HoldDetail({ hold: waiting, attempt, settle, onDone }) {
   const listed = (all && data?.goes) || hold.paths || [];
   const rest = hold.files - listed.length;
   const folder = !large && commonFolder(data?.goes.length ? data.goes : listed);
+  const inside = hasFolders && data.roots.length === 1 && data.roots[0] === folder;
+  const restore = !byRule && data?.would && !empty && html`<p class="said held-about">You can restore ${hold.files === 1 ? "this file" : "these files"} from Trash.</p>`;
   const [approve, refuse] = decisionLabels(hold, { skipped, byRule, extra, folders, large, kept });
   const choice = html`<${Button} disabled=${Boolean(busy)} busy=${busy === "no"} onClick=${() => decide(false)}>${refuse}<//>
     ${data?.whole !== false && !unread && html`<${Button} tone=${byRule && !deletions && !onlyDeletes ? "primary" : "danger"}
@@ -482,20 +489,20 @@ function HoldDetail({ hold: waiting, attempt, settle, onDone }) {
       ${explanation && html`<p class="muted">${explanation}</p>`}
     </div>`}
     <div class="detail-body held-preview">
-      ${unread && html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${unread.message}<//>`}
+      ${unread && html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${cause(unread)}<//>`}
       ${data?.whole === false && html`<${Notice} tone="warn">Not all of this can be shown here, so it cannot be allowed here. Look at it and decide in a terminal: <code>bonito approve ${hold.id}</code><//>`}
       ${current && data.skipped && html`<${Notice} tone="warn">Approving this request would change nothing. The drive can no longer apply it.<//>`}
       ${!byRule && current && !data.skipped && data.would?.stale > 0 && html`<${Notice} tone="warn">The drive will skip ${plural(data.would.stale, "commit")} because the files changed.<//>`}
       ${hold.message && html`<p class="said request-message"><${Name}>${hold.message}<//></p>`}
       <${HoldSessions} ...${current ? data.sources : holdSources(hold)} />
-      ${!byRule && data?.would && !empty && html`<p class="said muted">You can restore ${hold.files === 1 ? "this file" : "these files"} from Trash.</p>`}
-      ${byRule && html`<p class="change-note muted">${hold.rule ? html`Rule “<${Name}>${hold.rule.name || hold.rule.id}<//>”` : "A drive rule requires approval."}</p>`}
-      ${hasFolders && html`<${DeletedFolders} roots=${data.roots} reused=${data.reused} more=${data.moreRoots} files=${data.goes} complete=${data.showFolderCounts && data.goes.length === data.would?.files} />`}
+      ${!hasFolders && restore}
+      ${byRule && html`<p class="said held-about">${hold.rule ? html`Rule “<${Name}>${hold.rule.name || hold.rule.id}<//>”` : "A drive rule requires approval."}</p>`}
+      ${hasFolders && html`<${DeletedFolders} restore=${restore} roots=${data.roots} reused=${data.reused} more=${data.moreRoots} files=${data.goes} complete=${data.showFolderCounts && data.goes.length === data.would?.files} />`}
       ${large && current && html`<${DeletePaths} paths=${data.goes} total=${hold.files} folders=${data.folders} showFolderCounts=${data.showFolderCounts} />`}
       ${byRule && current && (partlyKept || hasFolders) && deletions > 0 && html`<p class="said">These files will be deleted.${partlyKept ? " The folder stays." : ""}</p>
         <${DeletePaths} paths=${data.goes} total=${deletions} showFolderCounts=${data.showFolderCounts} />`}
-      ${!byRule && !large && !empty && html`${folder && html`<p class="said muted">In <${Name}>${folder}<//></p>`}
-      <ul class="short" aria-label="What would be deleted">
+      ${!byRule && !large && !empty && html`${folder && !inside && html`<p class="said muted">In <${Name}>${folder}<//></p>`}
+      <ul class=${`short held-files ${inside ? "inside" : ""}`} aria-label="What would be deleted">
         ${listed.map((path, i) => html`<li key=${i}><${EntryIcon} entry=${{ kind: "file", name: path.split("/").at(-1) }} /><span class="path" title=${visibleName(path)}><${Name}>${folder ? path.slice(folder.length + 1) : path}<//></span></li>`)}
         ${rest > 0 && html`<li>${all || !data?.would ? html`<span class="muted">and ${plural(rest, "more", "more")}</span>` : html`<button type="button" class="link" onClick=${() => setAll(true)}>Show ${plural(rest, "more", "more")}</button>`}</li>`}
       </ul>`}
@@ -542,7 +549,7 @@ function Dropped({ draft, onDone }) {
     }
     setBusy(false);
   };
-  return html`<${Bar}><div class="bar-about"><h2 class="bar-title"><${Name}>${draft.name}<//></h2>
+  return html`<${Bar} class="review-bar"><div class="bar-about"><h2 class="bar-title"><${Name}>${draft.name}<//></h2>
       <p>Discarded <${Time} at=${draft.dropped} now=${now} /></p></div>
-    ${store.info.write && html`<${Button} busy=${busy} aria-label=${`Bring back ${visibleName(draft.name)}`} onClick=${bringBack}>Bring back<//>`}<//>`;
+    ${store.info.write && html`<div class="review-actions"><${Button} busy=${busy} aria-label=${`Bring back ${visibleName(draft.name)}`} onClick=${bringBack}>Bring back<//></div>`}<//>`;
 }

@@ -25,6 +25,7 @@ const recentCount = 12
 // whole commits, including old paths and deleted files, for a single row.
 // With folderID, only answer for the folder the caller actually opened.
 func (d *Drive) RecentFiles(ctx context.Context, folder, folderID string) ([]RecentFile, error) {
+	d.s.touch()
 	if folder != "" {
 		var err error
 		if folder, err = names.Clean(folder); err != nil {

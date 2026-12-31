@@ -34,7 +34,9 @@ test("a slow or failed folder cannot receive a move or show its predecessor's ro
   await expect(button(page, "Elsewhere")).toBeVisible();
   const lists = [];
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname.endsWith("/entries")) lists.push(request.url());
+    const { pathname, searchParams } = new URL(request.url());
+    // The sidebar counts conflict copies in the background, sometimes this late.
+    if (pathname.endsWith("/entries") && searchParams.get("glob") !== "* (conflict *") lists.push(request.url());
   });
   await button(page, "Work").click();
   await expect(move(page)).toBeDisabled();
@@ -45,6 +47,7 @@ test("a slow or failed folder cannot receive a move or show its predecessor's ro
   await expect(move(page)).toBeDisabled();
   await button(page, "Try again").click();
   await expect(button(page, "Reports")).toBeVisible();
+  await expect(button(page, "Reports").locator("[data-kind=folder]")).toBeVisible();
   await expect(move(page)).toBeEnabled();
   expect(lists).toEqual([]);
   await move(page).click();
@@ -130,3 +133,19 @@ test("Undo cannot put a file into a different folder with the original name", as
   expect(await drive.read("notes.txt")).toBe("here");
   expect(await drive.paths()).toEqual(["Work/", "former/", "notes.txt"]);
 });
+
+for (const height of [800, 480, 400]) {
+  test(`the folder list ends on a whole row in a window ${height}px high`, async ({ page, client, signIn }) => {
+    const drive = await client.drive({ "Note.md": "Line", ...Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`Folder ${String(i + 1).padStart(2, "0")}/a.md`, ""])) });
+    await page.setViewportSize({ width: 640, height });
+    await signIn();
+    await page.goto(drive.url());
+    await row(page, "Note.md").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Move to…" }).click();
+    const list = page.getByRole("group", { name: "Subfolders" });
+    await expect(list.getByRole("button")).toHaveCount(14);
+    const cut = await list.evaluate((el) => el.clientHeight % el.querySelector("button").offsetHeight);
+    expect(cut).toBe(0);
+    await expect(page.getByRole("button", { name: "Move here" })).toBeInViewport({ ratio: 1 });
+  });
+}

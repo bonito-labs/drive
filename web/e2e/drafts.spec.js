@@ -63,7 +63,7 @@ test.describe("drafts", () => {
     await page.goto(drive.url());
     await expect(waits(page)).toContainText("1");
     await waits(page).click();
-    await expect(rows(page)).toHaveText([/rewrite intro.*4 changes.*Codex/]);
+    await expect(rows(page)).toHaveText([/rewrite intro.*Codex.*4 changes/]);
     await expect(page).toHaveURL(needsURL(drive));
 
     await expect(count(page)).toHaveText("4 changes");
@@ -71,6 +71,7 @@ test.describe("drafts", () => {
     await expect(about).toContainText("Codex wrote it");
     await expect(about.locator(".actor")).toHaveAttribute("title", "Codex, for you");
     await expect(page.locator(".change-word")).toHaveText(["New", "Moved", "Deleted", "Changed"]);
+    await expect(page.locator(".change-toggle [data-kind]:visible")).toHaveCount(4);
     await expect(section(page, "plan.md").locator(".change-counts")).toHaveText("+1 −1");
     await expect(section(page, "plan.md").locator(".line.add")).toContainText("TWO");
     await expect(section(page, "new.txt").locator(".line.add")).toContainText("hello");

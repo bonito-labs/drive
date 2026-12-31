@@ -110,3 +110,13 @@ test("Done returns to the drive switcher and choosing a drive closes it", async 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(link(page, "Survey.txt")).toBeVisible();
 });
+
+test("the drive filter in Settings is as wide as the list below it", async ({ page, client, signIn }) => {
+  const { first } = await drives(page, client);
+  await signIn();
+  await page.goto(first.url().replace("/files/", "/settings/"));
+  await page.getByRole("dialog").getByRole("link", { name: "My drives" }).or(page.getByRole("dialog").getByRole("button", { name: "My drives" })).first().click();
+  const width = (locator) => locator.evaluate((el) => el.offsetWidth);
+  await expect(filter(page)).toBeVisible();
+  expect(await width(filter(page))).toBe(await width(picker(page).getByRole("list").first()));
+});

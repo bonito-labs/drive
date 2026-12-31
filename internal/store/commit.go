@@ -237,7 +237,7 @@ func (s *Store) commit(t *txn, a access, req api.CommitRequest, hash []byte, mer
 	if err != nil {
 		return none, nil, err
 	}
-	return result, nil, t.answer(drive, a.holder, req.Key, hash, done, false, c.now)
+	return result, nil, t.answer(drive, a.holder, req.Key, hash, done, false, s.keyTime())
 }
 
 func readOnly() error { return api.Errorf(api.CodeForbidden, "This access is read only.") }

@@ -233,12 +233,14 @@ func tokenRevoke(ctx context.Context, env Env, args []string) error {
 		return err
 	}
 	before, listErr := account.Tokens(ctx)
+	me, _ := account.Me(ctx) // first, as it may be our own token
 	ended, err := account.RevokeToken(ctx, rest[0])
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(env.Stdout, "Revoked token %s.\n", clean(rest[0]))
 	sayEnded(env, ended)
+	sayLate(env, me.Server)
 	if listErr != nil {
 		return nil
 	}

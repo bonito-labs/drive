@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -482,5 +483,34 @@ func TestRenewalProblem(t *testing.T) {
 	seed(t, data, time.Now().Add(90*24*time.Hour))
 	if got := RenewalProblem(data); got != "" {
 		t.Errorf("after renewal: %s", got)
+	}
+}
+
+// Whoever asks while the authority refuses once more still hears its reason.
+func TestRenewalProblemIsWhole(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a file that is being replaced cannot be read there for a moment")
+	}
+	data := t.TempDir()
+	seed(t, data, time.Now().Add(10*time.Hour))
+	n := noteRefusals{dir: filepath.Join(data, "acme"), domain: testDomain}
+	n.note("port 80 is closed")
+	done := make(chan struct{})
+	defer func() { <-done }()
+	go func() {
+		defer close(done)
+		for range 200 {
+			n.note("port 80 is closed")
+		}
+	}()
+	for {
+		if got := RenewalProblem(data); !strings.Contains(got, "port 80 is closed") {
+			t.Fatalf("%q does not say why", got)
+		}
+		select {
+		case <-done:
+			return
+		default:
+		}
 	}
 }

@@ -205,7 +205,8 @@ function table(token, ctx) {
     const align = token.align[i];
     return h(tag, { style: align ? { textAlign: align } : undefined }, inline(c.tokens, ctx));
   };
-  return h("div", { class: "md-table", tabindex: "0", role: "group", "aria-label": "Table" }, h("table", null,
+  const short = [token.header, ...token.rows].every(([first]) => first.text.length <= 20);
+  return h("div", { class: "md-table", tabindex: "0", role: "group", "aria-label": "Table" }, h("table", { class: short ? "short-names" : undefined },
     h("thead", null, h("tr", null, token.header.map((c, i) => cell("th", c, i)))),
     h("tbody", null, token.rows.map((row) => h("tr", null, row.map((c, i) => cell("td", c, i)))))));
 }

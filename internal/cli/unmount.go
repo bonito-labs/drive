@@ -34,6 +34,7 @@ func unmountCommand(ctx context.Context, env Env, args []string) error {
 		return nil
 	})
 	const usage = "unmount [options] [FOLDER | DRIVE]"
+	dropKeys()
 	rest, ok, err := parse(env, fs, args, usage, -1)
 	if !ok {
 		return err

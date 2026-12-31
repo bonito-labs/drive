@@ -6,7 +6,8 @@ const findToggle = (page) => dialog(page).getByRole("button", { name: "Find fold
 const browseToggle = (page) => dialog(page).getByRole("button", { name: "Browse", exact: true });
 const findBox = (page) => dialog(page).getByRole("searchbox", { name: "Find folder" });
 const up = (page) => dialog(page).getByRole("button", { name: "Parent folder", exact: true });
-const isEntries = (url) => url.pathname.endsWith("/entries");
+// The sidebar counts conflict copies in the background at any time.
+const isEntries = (url) => url.pathname.endsWith("/entries") && url.searchParams.get("glob") !== "* (conflict *";
 
 async function openMove(page, drive, name, start = "") {
   await page.goto(drive.url(start));

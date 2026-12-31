@@ -13,9 +13,10 @@ test("pasting a session ID preserves its spaces through review and Undo", async 
   const { seq } = await save(client, drive, session, put("exact.txt"));
   await signIn();
   await page.goto(drive.url("", "activity"));
-  await page.getByRole("button", { name: "Find session by ID" }).click();
-  await dialog(page).getByRole("textbox", { name: "Session ID" }).fill(session);
-  await dialog(page).getByRole("button", { name: "View session" }).click();
+  await page.getByRole("searchbox", { name: "Filter by path or session" }).fill(session);
+  await expect(grid(page).getByRole("row")).toHaveCount(2);
+  await expect(grid(page)).toContainText("exact.txt");
+  await page.getByRole("link", { name: "View full session" }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get("session") === session);
   await expect(grid(page)).toContainText("exact.txt");
   await expect(grid(page)).not.toContainText("short.txt");
@@ -59,4 +60,23 @@ test("Back from the full session remembers the file after its old name is reused
   await original();
   await page.reload();
   await original();
+});
+
+test("a session with no saves in this folder can still be opened by its ID", async ({ page, client, signIn }) => {
+  const drive = await client.drive();
+  await save(client, drive, "other", put("Team/plan.txt"));
+  await save(client, drive, "Review 7", put("outside.txt"));
+  await signIn();
+  await page.goto(drive.url("Team", "activity"));
+  const field = page.getByRole("searchbox", { name: "Filter by path or session" });
+  await field.fill("Review 7");
+  await page.getByRole("link", { name: "Open as session ID" }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("session") === "Review 7");
+  await expect(grid(page)).toContainText("outside.txt");
+  await page.goBack();
+  await expect(field).toHaveValue("Review 7");
+  await page.getByRole("link", { name: "Show everything" }).click();
+  await field.fill("nothing like this");
+  await expect(page.getByRole("heading", { name: "No matching changes" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open as session ID" })).toHaveCount(0);
 });

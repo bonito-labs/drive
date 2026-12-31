@@ -25,7 +25,7 @@ test("a full page reads and edits down the same centred column", async ({ page, 
   await page.goto(drive.url());
   await row(page, "Plan.md").click();
   await expect(text).toBeVisible();
-  expect((await gaps(text))[0]).toBe(20);
+  expect((await gaps(text))[0]).toBe(16);
 
   await page.setViewportSize({ width: 640, height: 400 });
   await page.goto(drive.url("Plan.md"));

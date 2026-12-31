@@ -94,7 +94,6 @@ func httpClient(custom *http.Client, fingerprint string) (*http.Client, error) {
 		t := http.DefaultTransport.(*http.Transport).Clone()
 		t.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 		t.MaxIdleConnsPerHost = 32
-		t.ResponseHeaderTimeout = time.Minute
 		c.Transport = t
 	}
 	if fingerprint != "" {
@@ -188,13 +187,16 @@ func (c *conn) attempt(ctx context.Context, at *target, req request) (*http.Resp
 		r.Header.Set("Content-Type", req.contentType)
 		release = func() { body.Close() }
 	}
+	if r.Method != http.MethodGet {
+		r.Header.Set(api.WaitHeader, "1")
+	}
 	if c.token != "" {
 		r.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	if c.session != "" {
 		r.Header.Set("Bonito-Session", c.session)
 	}
-	resp, err := at.http.Do(r)
+	resp, err := patiently(at.http, r)
 	return resp, release, err
 }
 

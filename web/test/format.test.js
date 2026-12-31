@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { globForSearch, plural, size, unseenParts, visibleName, when, whenClock, whenExact } from "../static/lib/format.js";
+import { globForSearch, plural, size, unseenParts, visibleName, when, whenClock, whenExact, whenShort } from "../static/lib/format.js";
 
 test("sizes", () => {
   const cases = [[0, "0 bytes"], [1, "1 byte"], [812, "812 bytes"], [4200, "4.2 KB"], [4000, "4 KB"], [999_949, "1 MB"],
@@ -16,6 +16,8 @@ test("times", () => {
   assert.equal(at(2026, 11, 25, 14, 56), "4 min ago");
   assert.equal(at(2026, 11, 25, 13, 0), "2 hours ago");
   assert.equal(at(2026, 11, 25, 14, 0), "1 hour ago");
+  assert.equal(whenShort(new Date(2026, 11, 25, 13, 0), now, "en-GB"), "2 hr ago");
+  assert.equal(whenShort(new Date(2026, 11, 25, 14, 0), now, "en-GB"), "1 hr ago");
   assert.equal(at(2026, 11, 24, 14, 5), "Yesterday, 14:05");
   assert.equal(at(2026, 11, 21, 14, 5), "Mon, 14:05");
   assert.equal(at(2026, 11, 3), "3 Dec");

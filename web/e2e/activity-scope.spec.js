@@ -65,7 +65,7 @@ test("a folder scope keeps the path filter, follows moves out and excludes simil
   await expect(activity).toHaveCount(2);
   await expect(grid(page)).toContainText("final.txt");
   await expect(grid(page)).not.toContainText("extra.txt");
-  await page.getByRole("searchbox", { name: "Filter by path" }).fill("");
+  await page.getByRole("searchbox", { name: /^Filter by path/ }).fill("");
   await expect(activity).toHaveCount(3);
   await page.reload();
   await expect(activity).toHaveCount(3);
@@ -104,7 +104,7 @@ test("a path search can follow the selected session without restricting the driv
   await expect(page).toHaveURL((url) => url.searchParams.get("session") === "work" && url.searchParams.get("filter") === "plan");
   await expect(grid(page)).toContainText("plan.txt");
   await expect(grid(page)).not.toContainText(/other.txt|plan-copy.txt/);
-  await page.getByRole("searchbox", { name: "Filter by path" }).fill("");
+  await page.getByRole("searchbox", { name: /^Filter by path/ }).fill("");
   await expect(grid(page)).toContainText("other.txt");
   await expect(grid(page)).not.toContainText("plan-copy.txt");
 });

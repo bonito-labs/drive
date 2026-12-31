@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -35,7 +36,7 @@ const unused = `NOT EXISTS (SELECT 1 FROM uses u WHERE u.block = b.n) AND NOT EX
 // lately, and records that have run out. History is never touched.
 func (s *Store) Clean(ctx context.Context) (Cleaned, error) {
 	var total Cleaned
-	now := s.now()
+	now := s.cleanTime()
 	for _, old := range []struct {
 		text   string
 		before time.Time
@@ -50,8 +51,10 @@ func (s *Store) Clean(ctx context.Context) (Cleaned, error) {
 			var n int64
 			if err := s.write(ctx, func(t *txn) error {
 				var err error
-				n, err = t.run(old.text, old.before.UnixNano(), cleanBatch)
-				return err
+				if n, err = t.run(old.text, old.before.UnixNano(), cleanBatch); err != nil {
+					return err
+				}
+				return s.cleaned(t, n)
 			}); err != nil {
 				return total, err
 			}
@@ -64,16 +67,26 @@ func (s *Store) Clean(ctx context.Context) (Cleaned, error) {
 		return total, err
 	}
 	if err := s.write(ctx, func(t *txn) error { // a draft that nothing was done in
-		return t.exec(`UPDATE drives SET deleted = ? WHERE deleted IS NULL AND n IN (SELECT n FROM drafts f WHERE f.changed < ? AND NOT EXISTS (SELECT 1 FROM drafted d WHERE d.drive = f.n))`,
+		n, err := t.run(`UPDATE drives SET deleted = ? WHERE deleted IS NULL AND n IN (SELECT n FROM drafts f WHERE f.changed < ? AND NOT EXISTS (SELECT 1 FROM drafted d WHERE d.drive = f.n))`,
 			now.UnixNano(), now.Add(-emptyDraftLife).UnixNano())
+		if err != nil {
+			return err
+		}
+		return s.cleaned(t, n)
 	}); err != nil {
 		return total, err
 	}
-	if err := s.purgeOld(ctx); err != nil {
+	if err := s.purgeOld(ctx, now); err != nil {
 		return total, err
 	}
 	if err := s.dropUnused(ctx, &total); err != nil {
 		return total, err
+	}
+	if b := s.shared(); b != nil {
+		if err := errors.Join(b.forget(ctx), b.sweep(ctx, now, &total)); err != nil {
+			return total, err
+		}
+		return total, s.shrink(ctx, false)
 	}
 	// A crash between forgetting a block and removing it leaves one nobody knows.
 	if err := s.blobs.List(ctx, func(hash string, size int64) error {
@@ -156,12 +169,15 @@ func (s *Store) drop(ctx context.Context, blocks []block, total *Cleaned) error 
 				gone.Blocks++
 				gone.Bytes += b.size
 			}
-			return nil
+			return s.cleaned(t, int64(gone.Blocks))
 		}); err != nil {
 			return err
 		}
 		total.Blocks += gone.Blocks
 		total.Bytes += gone.Bytes
+	}
+	if b := s.shared(); b != nil {
+		return b.drop(ctx, large, total)
 	}
 	// Side by side they share the syncs of the database.
 	group, inner := errgroup.WithContext(ctx)
@@ -233,6 +249,7 @@ func (s *Store) dropBlock(ctx context.Context, hash string) (bool, error) {
 	defer s.stripe(hash)()
 	var n int64
 	err := s.write(ctx, func(t *txn) error {
+		n = 0 // it may run again
 		var err error
 		var block int64
 		if ok, err := t.get(`SELECT n FROM blocks b WHERE hash = ? AND `+unused, []any{raw(hash)}, &block); err != nil || !ok {
@@ -257,7 +274,7 @@ func (s *Store) dropBlock(ctx context.Context, hash string) (bool, error) {
 // checks under the stripe whether someone has sent the block again.
 func (s *Store) removeUnused(ctx context.Context, hash string) (bool, error) {
 	if d, ok := s.blobs.(*Disk); ok {
-		gone, err := d.remove(hash)
+		gone, err := d.remove(ctx, hash)
 		if sharingViolation(err) {
 			return false, nil
 		}
@@ -284,12 +301,18 @@ func (s *Store) cleanTokens(ctx context.Context, now time.Time) error {
 				return err
 			}
 		}
-		return nil
+		return s.cleaned(t, int64(len(ended)))
 	})
 }
 
 func (s *Store) cleaner() {
-	timer := time.NewTimer(time.Minute)
+	first, every := time.Minute, cleanEvery
+	var shared *sharedBlocks
+	if s.opt.Shared != nil { // not all computers at the same moment
+		shared = s.shared()
+		first, every = 10*time.Minute+anyTime(50*time.Minute), sharedClean
+	}
+	timer := time.NewTimer(first)
 	defer timer.Stop()
 	ctx, cancel := context.WithCancel(bg)
 	defer cancel()
@@ -307,6 +330,9 @@ func (s *Store) cleaner() {
 		case <-timer.C:
 		case <-asked.C:
 			asked.Reset(2 * time.Second)
+			if shared != nil {
+				shared.cache.trim()
+			}
 			if done, err := s.freeWhenAsked(ctx); err != nil && ctx.Err() == nil {
 				s.log.Error("freeing space failed", "error", err)
 				asked.Reset(time.Minute)
@@ -317,12 +343,24 @@ func (s *Store) cleaner() {
 		case <-s.closing:
 			return
 		}
+		if shared != nil {
+			if err := shared.mend(ctx); err != nil && ctx.Err() == nil {
+				s.log.Error("large files that the storage lacks could not be sent again", "error", err)
+			}
+			if turn, err := shared.turn(ctx); err != nil || !turn {
+				if err = errors.Join(err, shared.forget(ctx)); err != nil && ctx.Err() == nil {
+					s.log.Error("cleaning up failed", "error", err)
+				}
+				timer.Reset(every)
+				continue
+			}
+		}
 		if done, err := s.Clean(ctx); err != nil && ctx.Err() == nil {
 			s.log.Error("cleaning up failed", "error", err)
 		} else if done.Blocks > 0 {
 			s.log.Info("cleaned up", "blocks", done.Blocks, "bytes", done.Bytes)
 		}
-		timer.Reset(cleanEvery)
+		timer.Reset(every)
 	}
 }
 
@@ -363,7 +401,8 @@ func (s *Store) Purge(ctx context.Context, drive string) (freed Cleaned, later b
 	if err := s.purge(ctx, drive); err != nil {
 		return freed, false, err
 	}
-	if s.lock == nil {
+	// Any computer that shares the data may free it.
+	if s.lock == nil && s.shared() == nil {
 		lock, err := lockFile(filepath.Join(s.dir, "lock"))
 		if lockBusy(err) {
 			return freed, true, s.write(ctx, func(t *txn) error {
@@ -396,6 +435,7 @@ func (s *Store) purge(ctx context.Context, drive string) error {
 	}
 	var drafts []string // they need its history
 	if err := s.write(ctx, func(t *txn) error {
+		drafts = nil // it may run again
 		return t.each(`UPDATE drives SET deleted = COALESCE(deleted, 2) WHERE n IN (SELECT n FROM drafts WHERE parent = ?) RETURNING id`, []any{n}, func(rows *sql.Rows) (bool, error) {
 			var id string
 			err := rows.Scan(&id)

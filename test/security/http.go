@@ -299,7 +299,7 @@ func (p *probe) changing() [][2]string {
 		{"POST", "/v1/tokens"}, {"DELETE", "/v1/tokens/tok_none"},
 		{"PUT", p.drive("/blocks/" + api.HashBlock(nil))}, {"POST", p.drive("/blocks/missing")},
 		{"POST", p.drive("/commits")}, {"PUT", p.file("csrf.txt")}, {"POST", p.drive("/holds/hold_none")},
-		{"POST", "/v1/session/links"}, {"POST", "/v1/device/BCDF-GHJK"}, {"POST", "/v1/server"},
+		{"POST", "/v1/session/links"}, {"POST", "/v1/device/BCDF-GHJK"}, {"POST", "/v1/server"}, {"POST", "/v1/storage"}, {"POST", "/v1/storage/limit"},
 		{"DELETE", "/v1/session"},
 	}
 }

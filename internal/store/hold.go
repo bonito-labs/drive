@@ -570,7 +570,7 @@ func (d *Drive) withdraw(ctx context.Context, req api.CommitRequest) (api.Commit
 		if err := d.removeHold(t, w.Hold); err != nil {
 			return err
 		}
-		return t.answer(d.n, a.holder, req.Key, req.AnswerFor, done, true, d.s.now())
+		return t.answer(d.n, a.holder, req.Key, req.AnswerFor, done, true, d.s.keyTime())
 	})
 	if err != nil {
 		return api.CommitResult{}, err
@@ -707,7 +707,7 @@ func (d *Drive) carryOut(t *txn, by access, id string, approve bool, merges map[
 	for i := range commits {
 		w := &commits[i]
 		if first := byNumber[w.same]; first != nil {
-			if err := t.answer(d.n, w.token, w.key, w.hash, first.done, first.refused, d.s.now()); err != nil {
+			if err := t.answer(d.n, w.token, w.key, w.hash, first.done, first.refused, d.s.keyTime()); err != nil {
 				return result, nil, err
 			}
 			continue
@@ -741,7 +741,7 @@ func (d *Drive) carryOut(t *txn, by access, id string, approve bool, merges map[
 		if w.done, err = json.Marshal(refusal); err != nil {
 			return result, nil, err
 		}
-		if err := t.answer(d.n, w.token, w.key, w.hash, w.done, true, d.s.now()); err != nil {
+		if err := t.answer(d.n, w.token, w.key, w.hash, w.done, true, d.s.keyTime()); err != nil {
 			return result, nil, err
 		}
 	}

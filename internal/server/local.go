@@ -18,6 +18,7 @@ import (
 
 	"github.com/bonito-labs/drive/internal/api"
 	"github.com/bonito-labs/drive/internal/client"
+	"github.com/bonito-labs/drive/internal/cloud"
 	"github.com/bonito-labs/drive/internal/store"
 )
 
@@ -36,6 +37,9 @@ type State struct {
 	Copy      *store.ReplicaState `json:"copy,omitempty"`
 	Behind    float64             `json:"behind,omitempty"` // seconds since the last round
 	Following *followState        `json:"following,omitempty"`
+
+	// Of one that shares its data with the owner's other computers.
+	Cloud *cloud.State `json:"cloud,omitempty"`
 
 	// Of a server that moved.
 	Moved   *api.Move       `json:"moved,omitempty"`
@@ -91,11 +95,30 @@ func (s *Server) local(w http.ResponseWriter, r *http.Request) {
 func (s *Server) localRoute(w http.ResponseWriter, r *http.Request, what string) error {
 	ctx := r.Context()
 	if r.Method == http.MethodGet && what == "state" {
+		late := false
+		if r.URL.Query().Has("look") {
+			if caught := s.catchUp(); caught != nil {
+				select {
+				case <-caught:
+				case <-time.After(lookWait):
+					late = true
+				}
+			}
+		}
 		state, err := s.state(ctx)
+		if state.Cloud != nil {
+			state.Cloud.Late = late
+		}
 		return reply(w, state, err)
 	}
 	if r.Method != http.MethodPost {
 		return api.Errorf(api.CodeNotFound, "This server has no such address.")
+	}
+	if what == "admin" {
+		if s.cfg.Cloud == nil {
+			return api.Errorf(api.CodeInvalid, "This server keeps its data on this computer alone, so the admin commands work on its folder and not through it.")
+		}
+		return s.admin(w, r)
 	}
 	var body struct {
 		MoveRequest
@@ -115,6 +138,9 @@ func (s *Server) localRoute(w http.ResponseWriter, r *http.Request, what string)
 	leader := func() error {
 		if now.kind != Leader {
 			return api.Errorf(api.CodeInvalid, "This server does not lead. See bonito status.")
+		}
+		if s.cfg.Cloud != nil {
+			return api.Errorf(api.CodeInvalid, "This computer shares its drives through cloud storage, so they cannot also be copied or moved to another server. To make it an ordinary server first: bonito cloud disconnect")
 		}
 		return nil
 	}
@@ -204,6 +230,9 @@ func (s *Server) localRoute(w http.ResponseWriter, r *http.Request, what string)
 		}
 		return done(w, err)
 	case "move":
+		if s.cfg.Cloud != nil {
+			return leader()
+		}
 		return s.streamMove(w, r, body.MoveRequest)
 	case "move/undo":
 		s.telling.cancelIfAny()
@@ -269,6 +298,7 @@ func (s *Server) state(ctx context.Context) (State, error) {
 	now, st := s.role.Load(), s.store()
 	s.refreshPlace()
 	out := State{Role: now.kind, URL: s.Place().URL}
+	out.Cloud = s.cloudState()
 	switch {
 	case now.kind == Follower:
 		out.From = now.from

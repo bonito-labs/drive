@@ -18,6 +18,7 @@ test("shortcut help preserves keyboard navigation and leaves typing alone", asyn
   await expect(help(page)).toBeVisible();
   await expect(help(page)).toContainText("Space");
   await expect(help(page)).toContainText("Cmd + Up");
+  await expect(help(page).locator("dt", { hasText: "Previous match" }).locator("+ dd kbd")).toHaveText(["⇧", "⌘", "G"]);
   await page.keyboard.press("Escape");
   await expect(active).toBeFocused();
   await expect(active).toHaveAttribute("aria-selected", "true");
@@ -61,6 +62,7 @@ test("the account menu shows Windows keys and returns focus when done", async ({
   await expect(help(page)).toContainText("Ctrl + K");
   await expect(help(page)).toContainText("Ctrl + S");
   await expect(help(page)).not.toContainText("Cmd");
+  await expect(help(page).locator("dt", { hasText: "Previous match" }).locator("+ dd kbd")).toHaveText(["Ctrl", "Shift", "G"]);
   await done(page).click();
   await expect(account(page)).toBeFocused();
   await page.keyboard.press("Control+k");

@@ -201,7 +201,10 @@ func TestMountAsAgent(t *testing.T) {
 	}
 	c := newComputer(t)
 	t.Setenv("BONITO_NOBROWSE", "1")
-	home := os.Getenv("HOME")
+	home, err := filepath.EvalSymlinks(os.Getenv("HOME")) // as the mount shows it
+	if err != nil {
+		t.Fatal(err)
+	}
 	mine, its := filepath.Join(home, "mine"), filepath.Join(home, "its")
 	force := func() {
 		for _, dir := range []string{mine, its} {
