@@ -113,7 +113,7 @@ func (sc *scope) story(seq int64) (*story, error) {
 		return nil, err
 	}
 	var one int
-	mixed, err := sc.t.q.get(`SELECT 1 FROM changes WHERE drive = ? AND seq = ? AND (until = seq OR kind = 'folder' AND op IN ('move', 'delete', 'restore')) LIMIT 1`,
+	mixed, err := sc.t.q.get(`SELECT 1 FROM changes WHERE drive = ? AND seq = ? AND `+isMixed+` LIMIT 1`,
 		[]any{drive, seq}, &one)
 	if err != nil {
 		return nil, err

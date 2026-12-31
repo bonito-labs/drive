@@ -95,7 +95,7 @@ func (d *Drive) Changes(ctx context.Context, after int64, limit int) (api.Change
 
 func (d *Drive) History(ctx context.Context, opt api.HistoryOptions) (api.ChangePage, error) {
 	d.s.touch()
-	return d.history(ctx, opt, opt.Path != "" && opt.ID == "" && opt.Session == "" && opt.User == "")
+	return d.history(ctx, opt, opt.ID == "" && opt.Session == "" && opt.User == "")
 }
 
 // Only folder stale scans pay for these indexed comparisons. The previous
@@ -115,7 +115,7 @@ const writerColumns = `, CASE WHEN c.op = 'put' AND c.prev > 0 AND EXISTS (
 	AND (x.op = 'restore' OR (? AND x.op = 'move'))
 ) ELSE 0 END`
 
-// history can look for the entries that a path is about first.
+// history can look for the entries that a path, or the caller's folder, is about first.
 func (d *Drive) history(ctx context.Context, opt api.HistoryOptions, byEntry bool) (api.ChangePage, error) {
 	where, path := "", ""
 	var args []any
@@ -182,7 +182,7 @@ func (d *Drive) history(ctx context.Context, opt api.HistoryOptions, byEntry boo
 		if err != nil {
 			return err
 		}
-		if byEntry {
+		if byEntry && path != "" {
 			ids, ok, err := a.tree.q.everAt(spans, path, a.folder)
 			if err != nil {
 				return err
@@ -209,15 +209,25 @@ func (d *Drive) history(ctx context.Context, opt api.HistoryOptions, byEntry boo
 			hints = &writerHints{}
 			extra = []any{&hints.same, &hints.reads, &hints.restored}
 		}
-		for _, span := range slices.Backward(spans) {
-			if page.More {
-				break
+		look := math.MaxInt // after so many changes, look for the entries of the caller's folder
+		if byEntry && path == "" && a.folder != "" {
+			look = readFirst
+		}
+		var about []string // the entries to look for in the rest of the log
+		for rest := slices.Clone(spans); len(rest) > 0 && !page.More; {
+			span := rest[len(rest)-1]
+			rest = rest[:len(rest)-1]
+			from, where, args, order, floor := from, where, args, ` ORDER BY c.seq DESC, c.n DESC`, span.after
+			if about != nil {
+				only, more, to := a.aboutFolder(span, about)
+				from, order = ` FROM commits k CROSS JOIN changes c ON c.drive = k.drive AND c.seq = k.seq `, ` ORDER BY k.seq DESC, c.n DESC`
+				where, args, floor = only+where, append(more, args...), to
 			}
 			params := []any{span.drive, span.drive, span.upTo}
 			if opt.ForStale {
 				params = append([]any{span.after, spans[0].drive, scoped}, params...)
 			}
-			if err := a.tree.q.each(`SELECT `+columns+from+`WHERE k.drive = ? AND c.drive = ? AND c.seq <= ? `+where+` ORDER BY c.seq DESC, c.n DESC`,
+			if err := a.tree.q.each(`SELECT `+columns+from+`WHERE k.drive = ? AND c.drive = ? AND c.seq <= ? `+where+order,
 				append(params, args...), func(rows *sql.Rows) (bool, error) {
 					r, err := scanLogged(rows, scoped, extra...)
 					if err != nil {
@@ -226,6 +236,20 @@ func (d *Drive) history(ctx context.Context, opt api.HistoryOptions, byEntry boo
 					if r.n.Rev != last && (len(page.Changes) >= pageLimit(opt.Limit) || scanned >= maxScan) {
 						page.Next, page.More = last, true
 						return false, ctx.Err()
+					}
+					if r.n.Rev != last && scanned >= look {
+						most := look
+						if look *= 5; len(page.Changes)*8 < pageLimit(opt.Limit) {
+							ids, ok, err := a.tree.q.everIn(spans, "", a.folder, most)
+							if err != nil {
+								return false, err
+							}
+							if ok {
+								span.upTo = last - 1
+								about, rest, look = ids, append(rest, span), math.MaxInt
+								return false, ctx.Err()
+							}
+						}
 					}
 					scanned, last = scanned+1, r.n.Rev
 					c, ok, err := a.shown(r)
@@ -247,6 +271,9 @@ func (d *Drive) history(ctx context.Context, opt api.HistoryOptions, byEntry boo
 					return true, nil
 				}); err != nil {
 				return err
+			}
+			if !page.More && floor > span.after {
+				page.Next, page.More = floor+1, true
 			}
 		}
 		if opt.ForUndo && opt.ID != "" && a.write && d.n > 0 && len(page.Changes) > 0 {

@@ -18,8 +18,14 @@ const maxPathRows = 5000
 // others. No index has paths, but a path is the names of an entry and of the
 // folders above it, and each of those is a version of its own. For someone
 // limited to a folder it adds the folders above that one, as a change to them
-// can be told as one to theirs. ok is false when there is too much to look at.
+// can be told as one to theirs. Without a path it is about all of that folder.
+// ok is false when there is too much to look at.
 func (q *conn) everAt(spans []span, p, scope string) (ids []string, ok bool, err error) {
+	return q.everIn(spans, p, scope, maxPathRows)
+}
+
+// everIn is everAt that looks at no more than so many versions.
+func (q *conn) everIn(spans []span, p, scope string, most int) (ids []string, ok bool, err error) {
 	rows := 0
 	// look adds what a query finds for each of some entries to all, and returns what is new.
 	look := func(text string, from []string, all map[string]bool, more ...any) (found []string, err error) {
@@ -33,11 +39,11 @@ func (q *conn) everAt(spans []span, p, scope string) (ids []string, ok bool, err
 						found = append(found, id)
 					}
 					rows++
-					return rows <= maxPathRows, err
+					return rows <= most, err
 				}); err != nil {
 					return nil, err
 				}
-				if rows > maxPathRows {
+				if rows > most {
 					return nil, nil
 				}
 			}
@@ -50,6 +56,9 @@ func (q *conn) everAt(spans []span, p, scope string) (ids []string, ok bool, err
 		if at, err = look(below+` AND name = ?`, at, map[string]bool{}, name); err != nil {
 			return nil, false, err
 		}
+	}
+	if p == "" {
+		at = []string{scope}
 	}
 	all := map[string]bool{}
 	for _, id := range at {
@@ -74,7 +83,7 @@ func (q *conn) everAt(spans []span, p, scope string) (ids []string, ok bool, err
 	for id := range all {
 		ids = append(ids, id)
 	}
-	return ids, rows <= maxPathRows, nil
+	return ids, rows <= most, nil
 }
 
 // oneOf limits a query to these entries.
