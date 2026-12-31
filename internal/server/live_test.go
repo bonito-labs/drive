@@ -170,6 +170,146 @@ func TestLiveInDraft(t *testing.T) {
 	}
 }
 
+func TestLiveInDraftsForEachCaller(t *testing.T) {
+	l := newLinking(t)
+	ctx := t.Context()
+	now := time.Now()
+	l.server.live.now = func() time.Time { return now }
+	info, err := l.drive.Info(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.put("plans/plan.md", []byte("one\n"))
+	me, err := l.server.Store.Account(l.owner, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	issue := func(label string, grants ...api.Grant) string {
+		t.Helper()
+		token, err := me.CreateToken(ctx, api.TokenRequest{Label: label, Kind: api.AgentToken, Grants: grants})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token.Secret
+	}
+	codex := issue("Codex")
+	work := func(drive, path string) {
+		t.Helper()
+		d, err := client.New(client.Config{URL: l.url, Token: codex}).Open(ctx, drive)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.Commit(ctx, api.CommitRequest{Key: api.NewKey(), Ops: []api.Op{
+			{Kind: api.OpPut, Path: path, Content: &api.Content{Size: 1, Inline: []byte("x")}},
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	draft := func(drive, name, folder string) string {
+		t.Helper()
+		made, err := me.CreateDraft(ctx, drive, api.DraftRequest{Name: name, Folder: folder})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return made.ID
+	}
+	other, err := me.CreateDrive(ctx, "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	whole, part := draft(info.ID, "whole", ""), draft(info.ID, "part", "plans")
+	draft(info.ID, "idle", "")
+	work(whole, "plans/whole.md")
+	now = now.Add(time.Minute)
+	work(part, "plans/part.md")
+	work(draft(other.ID, "elsewhere", ""), "other.md")
+
+	callers := []struct{ name, token string }{
+		{"owner", l.owner},
+		{"agent", issue("Whole")},
+		{"folder", issue("Narrow", api.Grant{Drive: info.ID, Folder: "plans", Write: true})},
+		{"reader", issue("Reader", api.Grant{Drive: info.ID})},
+		{"elsewhere", issue("Elsewhere", api.Grant{Drive: info.ID, Folder: "plans"}, api.Grant{Drive: other.ID})},
+	}
+	see := func(when string, want ...string) {
+		t.Helper()
+		for i, c := range callers {
+			got := ""
+			for _, one := range l.working(c.token, info.ID) {
+				got += one.Draft + ":"
+				for _, f := range one.Files {
+					got += f.Path + " "
+				}
+			}
+			if got != want[i] {
+				t.Errorf("%s, %s sees %q, want %q", when, c.name, got, want[i])
+			}
+		}
+	}
+	both, only := "part:plans/part.md whole:plans/whole.md ", "part:plans/part.md "
+	see("in two drafts", both, both, only, both, only)
+	now = now.Add(working - time.Minute)
+	see("at the end of the five minutes", both, both, only, both, only)
+	now = now.Add(1)
+	see("just after them", only, only, only, only, only)
+	if err := me.DropDraft(ctx, part); err != nil {
+		t.Fatal(err)
+	}
+	see("after a drop", "", "", "", "", "")
+	if err := me.ReopenDraft(ctx, part); err != nil {
+		t.Fatal(err)
+	}
+	see("open again", only, only, only, only, only)
+}
+
+func TestLiveDoesNotCountChangesOfDrafts(t *testing.T) {
+	l := newLinking(t)
+	ctx := t.Context()
+	info, err := l.drive.Info(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	me, err := l.server.Store.Account(l.owner, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, err := me.CreateToken(ctx, api.TokenRequest{Label: "Codex", Kind: api.AgentToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft, err := me.CreateDraft(ctx, info.ID, api.DraftRequest{Name: "large"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := client.New(client.Config{URL: l.url, Token: agent.Secret}).Open(ctx, draft.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := func(from, to int) {
+		t.Helper()
+		var ops []api.Op
+		for i := from; i < to; i++ {
+			ops = append(ops, api.Op{Kind: api.OpPut, Path: fmt.Sprint(i), Content: &api.Content{Size: 1, Inline: []byte("x")}})
+		}
+		if _, err := d.Commit(ctx, api.CommitRequest{Key: api.NewKey(), Ops: ops}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cost := func() float64 {
+		t.Helper()
+		if got := l.working(l.owner, info.ID); len(got) != 1 || got[0].Draft != "large" || len(got[0].Files) != liveFiles {
+			t.Fatalf("got %+v", got)
+		}
+		return testing.AllocsPerRun(20, func() { l.working(l.owner, info.ID) })
+	}
+	change(0, liveFiles)
+	few := cost()
+	change(liveFiles, liveFiles+400)
+	if many := cost(); many > few+400 {
+		t.Fatalf("%.0f allocations with %d changes in the draft, %.0f with 400 more", few, liveFiles, many)
+	}
+}
+
 func TestInputsRoute(t *testing.T) {
 	l := newLinking(t)
 	info, err := l.drive.Info(t.Context())

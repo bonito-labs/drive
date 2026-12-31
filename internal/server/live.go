@@ -43,6 +43,7 @@ type live struct {
 	mu     sync.Mutex
 	now    func() time.Time
 	drives map[string]map[string]*Working // by drive or draft, then by token
+	drafts map[string]string              // the drive of each draft that an agent opened
 }
 
 func (l *live) did(drive, token string, actor api.Actor, files ...WorkingFile) {
@@ -102,6 +103,25 @@ func (l *live) of(drive string) []Working {
 	return all
 }
 
+// busy finds the drafts of a drive that agents work in.
+func (l *live) busy(drive string) []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var drafts []string
+	for draft, all := range l.drives {
+		if l.drafts[draft] != drive {
+			continue
+		}
+		for _, w := range all {
+			if l.now().Sub(w.Last) <= working {
+				drafts = append(drafts, draft)
+				break
+			}
+		}
+	}
+	return drafts
+}
+
 // open opens a drive, and watches what is done with it when an agent asks.
 func (l *live) open(ctx context.Context, a *store.Account, name string) (api.Drive, error) {
 	d, err := a.Open(ctx, name)
@@ -112,6 +132,11 @@ func (l *live) open(ctx context.Context, a *store.Account, name string) (api.Dri
 	of, ok := d.(*store.Drive)
 	if token == "" || !ok {
 		return d, nil
+	}
+	if drive := of.DraftOf(); drive != "" {
+		l.mu.Lock()
+		l.drafts[of.ID()] = drive
+		l.mu.Unlock()
 	}
 	return watched{of, func(files ...WorkingFile) { l.did(of.ID(), token, actor, files...) }}, nil
 }
@@ -248,22 +273,19 @@ func (s *Server) getLive(w http.ResponseWriter, r *http.Request, a api.Account) 
 	if err := add(d, info.ID, ""); err != nil {
 		return err
 	}
-	if drafts, ok := a.(api.Drafts); ok && info.Draft == "" {
-		list, err := drafts.Drafts(ctx, info.ID)
-		if err != nil {
+	for _, id := range s.live.busy(info.ID) {
+		inside, err := a.Open(ctx, id)
+		var draft api.DriveInfo
+		if err == nil {
+			draft, err = inside.Info(ctx)
+		}
+		if err != nil && api.CodeOf(err) == api.CodeNotFound {
+			continue // dropped, or not for this caller
+		} else if err != nil {
 			return err
 		}
-		for _, draft := range list {
-			if draft.Dropped != nil || len(s.live.of(draft.ID)) == 0 {
-				continue
-			}
-			inside, err := a.Open(ctx, draft.ID)
-			if err != nil {
-				continue // dropped a moment ago
-			}
-			if err := add(inside, draft.ID, draft.Name); err != nil {
-				return err
-			}
+		if err := add(inside, id, draft.Name); err != nil {
+			return err
 		}
 	}
 	slices.SortFunc(all, func(x, y Working) int { return y.Last.Compare(x.Last) })
