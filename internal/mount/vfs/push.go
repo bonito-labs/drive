@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"iter"
+	"math/bits"
 	"path"
 	"slices"
 	"strings"
@@ -34,6 +35,14 @@ const (
 	maxCommitOps   = 500
 	maxCommitBytes = 2 << 20
 	groupBlocks    = 8
+	putsAtOnce     = 4 // of one file
+
+	// How much of a lane is on its way at once, in bytes.
+	startRoom  = 16 << 20
+	minRoom    = 4 << 20
+	maxRoom    = 128 << 20
+	minShare   = 512 << 10 // a smaller file counts as this much
+	minUploads = 3         // whatever their size
 )
 
 func (f *FS) isAppendLog(n *node) bool {
@@ -209,7 +218,7 @@ func (f *FS) send(ctx context.Context) (sent bool, next time.Duration, err error
 		next = min(next, h.next.Sub(now))
 	}
 	tied := len(f.withdrawals) > 0
-	var ready []*node
+	var ready, large []*node
 	for _, n := range f.dirty {
 		tied = tied || f.tied(n)
 		if n.MoveFrom != nil && f.changedSource(n, now) {
@@ -260,11 +269,10 @@ func (f *FS) send(ctx context.Context) (sent bool, next time.Duration, err error
 			next = min(next, wait)
 			continue
 		}
-		if n.Dirty && !n.Gone && !torn && n.prep == nil && (n.size() > api.MaxInline || n.data == nil && n.size() > 0) {
+		if n.large() {
 			if !n.uploads {
-				n.uploads = true
-				f.wg.Add(1)
-				go f.upload(n)
+				n.queued = true
+				large = append(large, n)
 			}
 			// Its place may still have to change.
 			if n.ID == "" || n.Lost || f.placed(n) || !n.shown() {
@@ -273,6 +281,7 @@ func (f *FS) send(ctx context.Context) (sent bool, next time.Duration, err error
 		}
 		ready = append(ready, n)
 	}
+	f.queue(large, now)
 	if len(ready) == 0 {
 		if !tied {
 			f.look = now.Add(min(next, maxRest))
@@ -310,6 +319,82 @@ func (f *FS) untilLook(now time.Time) time.Duration {
 // tied says that a change to another node can decide what happens to n.
 func (f *FS) tied(n *node) bool {
 	return n.MoveFrom != nil || n.WithdrawPath != "" || f.keeps(n) != nil
+}
+
+// large says whether the content has to be on the server before its commit.
+func (n *node) large() bool {
+	return n.Dirty && !n.Gone && len(n.Torn) == 0 && n.prep == nil && (n.size() > api.MaxInline || n.data == nil && n.size() > 0)
+}
+
+// lane holds the uploads that have about the same number of bytes left to send.
+// They share the line, so with all of them on their way at once none arrives
+// for a long time. A file never waits for one that is much larger or smaller.
+type lane struct {
+	uploads    int
+	busy, room int64 // bytes
+	waiting    []waiter
+}
+
+type waiter struct {
+	n    *node
+	size int64
+}
+
+// queue lines up all uploads that are due, the smallest first, so that none
+// arrives later than if they all shared the line.
+func (f *FS) queue(large []*node, now time.Time) {
+	for i := range f.lanes {
+		f.lanes[i].waiting = nil
+	}
+	for _, n := range large {
+		size := n.toSend()
+		l := &f.lanes[bits.Len64(uint64(size))/2]
+		l.waiting = append(l.waiting, waiter{n, size})
+	}
+	for i := range f.lanes {
+		l := &f.lanes[i]
+		slices.SortFunc(l.waiting, func(a, b waiter) int {
+			return cmp.Or(cmp.Compare(a.size, b.size), a.n.since.Compare(b.n.since), cmp.Compare(a.n.Ino, b.n.Ino))
+		})
+		f.startUploads(l, now)
+	}
+}
+
+// startUploads starts what the lane has room for. The caller holds f.mu.
+func (f *FS) startUploads(l *lane, now time.Time) {
+	for len(l.waiting) > 0 {
+		n, size := l.waiting[0].n, min(l.waiting[0].size, putsAtOnce*api.BlockSize)
+		// It may have changed since the pusher looked.
+		if f.dirty[n.Ino] == n && n.large() && !n.uploads && n.Hold == "" && f.keeps(n) == nil && !f.due(n).After(now) {
+			if size > 0 {
+				size = max(size, minShare)
+			}
+			if l.uploads >= minUploads && l.busy+size > cmp.Or(l.room, startRoom) {
+				return
+			}
+			l.uploads++
+			l.busy += size
+			n.uploads, n.queued = true, false
+			f.wg.Add(1)
+			go f.upload(n, l, size)
+		}
+		l.waiting = l.waiting[1:]
+	}
+}
+
+// fit adapts the room to the line after a group of blocks. If the group took
+// little longer than its round trips alone, more uploads fit beside it. The
+// server cuts off a request that brings nothing for 10 s or less than 16 KB/s,
+// so on a slow line there must be few.
+func (l *lane) fit(sent int64, trip, took time.Duration) {
+	rounds := (sent + putsAtOnce*api.BlockSize - 1) / (putsAtOnce * api.BlockSize)
+	limit := min(max(40*trip, time.Second), 8*time.Second) * time.Duration(rounds)
+	change := min(limit.Seconds()/took.Seconds()-1, 2) // of what was sent
+	if change > 0 && len(l.waiting) == 0 {
+		return
+	}
+	room := cmp.Or(l.room, startRoom) + int64(change*float64(max(sent, minShare)))
+	l.room = min(max(room, minRoom), maxRoom)
 }
 
 type slot struct{ parent, name string }
@@ -734,13 +819,18 @@ func (f *FS) inline(ctx context.Context, it item) (*prepared, error) {
 // upload brings the content of a large file to the server, block by block,
 // while programs may go on writing it. It ends with a list of blocks that is
 // the file as it was at one moment.
-func (f *FS) upload(n *node) {
+func (f *FS) upload(n *node, l *lane, size int64) {
 	defer f.wg.Done()
-	p, err := f.uploadBlocks(f.ctx, n)
+	p, err := f.uploadBlocks(f.ctx, n, l)
 	f.mu.Lock()
 	n.uploads = false
+	l.uploads--
+	l.busy -= size
 	if err == nil && p != nil && n.usable(p, time.Now()) {
 		n.prep = p
+	}
+	if err == nil && f.current.Load() {
+		f.startUploads(l, time.Now()) // the pusher may be waiting for a commit
 	}
 	f.mu.Unlock()
 	if err != nil && f.ctx.Err() == nil {
@@ -750,13 +840,16 @@ func (f *FS) upload(n *node) {
 			n.retry = time.Now().Add(f.line.wait() + 100*time.Millisecond)
 			f.mu.Unlock()
 		} else {
+			f.mu.Lock()
+			l.room = minRoom
+			f.mu.Unlock()
 			f.blame(n, err, time.Minute)
 		}
 	}
 	nudge(f.wake)
 }
 
-func (f *FS) uploadBlocks(ctx context.Context, n *node) (*prepared, error) {
+func (f *FS) uploadBlocks(ctx context.Context, n *node, l *lane) (*prepared, error) {
 	f.mu.Lock()
 	v, gen := f.viewOf(n), n.gen
 	f.mu.Unlock()
@@ -800,7 +893,7 @@ func (f *FS) uploadBlocks(ctx context.Context, n *node) (*prepared, error) {
 			pieces, err := f.readBlocks(d, todo[:groupBlocks])
 			n.io.RUnlock()
 			if err == nil {
-				err = f.sendBlocks(ctx, n, d, pieces)
+				err = f.sendBlocks(ctx, n, d, pieces, l)
 			}
 			if err != nil {
 				return nil, err
@@ -821,7 +914,7 @@ func (f *FS) uploadBlocks(ctx context.Context, n *node) (*prepared, error) {
 		}
 		n.io.RUnlock()
 		if err == nil {
-			err = f.sendBlocks(ctx, n, d, pieces)
+			err = f.sendBlocks(ctx, n, d, pieces, l)
 		}
 		if err != nil {
 			return nil, err
@@ -969,7 +1062,7 @@ func (f *FS) readBlocks(d *data, which []int) ([]piece, error) {
 }
 
 // sendBlocks uploads pieces, and notes which blocks did not change since.
-func (f *FS) sendBlocks(ctx context.Context, n *node, d *data, pieces []piece) error {
+func (f *FS) sendBlocks(ctx context.Context, n *node, d *data, pieces []piece, l *lane) error {
 	if len(pieces) == 0 {
 		return nil
 	}
@@ -989,16 +1082,20 @@ func (f *FS) sendBlocks(ctx context.Context, n *node, d *data, pieces []piece) e
 			unique = append(unique, p)
 		}
 	}
+	asked := time.Now()
 	missing, err := f.drive.MissingBlocks(ctx, hashes)
 	if err != nil {
 		return err
 	}
+	trip := time.Since(asked)
 	errs := make([]error, len(unique))
-	slots := make(chan struct{}, 4)
+	slots := make(chan struct{}, putsAtOnce)
+	var bytes int64
 	for k, p := range unique {
 		if !slices.Contains(missing, p.hash) {
 			continue
 		}
+		bytes += int64(len(p.buf))
 		wg.Go(func() {
 			slots <- struct{}{}
 			errs[k] = f.drive.PutBlock(ctx, p.hash, p.buf)
@@ -1017,6 +1114,9 @@ func (f *FS) sendBlocks(ctx context.Context, n *node, d *data, pieces []piece) e
 		if p.i < len(d.blocks) && d.blocks[p.i].gen == p.gen {
 			d.blocks[p.i].hash, d.blocks[p.i].sent = p.hash, true
 		}
+	}
+	if bytes > 0 {
+		l.fit(bytes, trip, time.Since(asked))
 	}
 	return nil
 }

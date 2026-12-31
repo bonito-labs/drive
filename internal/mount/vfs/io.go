@@ -261,7 +261,7 @@ func (f *FS) tryEdit(ctx context.Context, ino fsys.Ino, fresh bool, at int64) (*
 			n.Base = n.Rev
 		}
 		n.Dirty, n.news = true, true
-	} else if time.Since(n.wrote) > quietOpen && (fresh || !n.uploads || !f.onlineSince(n.wrote)) {
+	} else if time.Since(n.wrote) > quietOpen && (fresh || !n.uploads && !n.queued || !f.onlineSince(n.wrote)) {
 		// A draft can sit offline longer than maxOpen. Give the next
 		// save its own time to finish when the drive reconnects.
 		n.since = time.Now()

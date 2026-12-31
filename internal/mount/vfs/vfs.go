@@ -108,6 +108,7 @@ type FS struct {
 	pause    time.Duration // how long it rests
 	alone    time.Time     // until then changes go out one by one, see refused
 	flight   *unanswered   // the last commit, until its answer is applied
+	lanes    [32]lane      // of uploads, by the size of what is left to send
 	current  atomic.Bool   // no news was missed: it caught up after the last time that a call failed
 	host     string        // names conflict copies made here
 	changed  chan struct{} // closed when the state moves
