@@ -450,7 +450,9 @@ func (b *sharedBlocks) download(ctx context.Context, name, hash string, l *loadi
 			if err != nil {
 				return nil, err
 			}
+			had, began := len(data), time.Now()
 			data, err = b.rest(request, name, data)
+			b.ended(len(data)-had, time.Since(began), err == nil)
 			gaveWay := context.Cause(request) == errGaveWay
 			l.stop(nil)
 			if err == nil {

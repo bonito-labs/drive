@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/bonito-labs/drive/internal/api"
 )
 
 // givesWay marks the context of a read for the index. While others download, all
@@ -17,11 +19,21 @@ var errGaveWay = errors.New("this download gave way to another")
 // itself again. A long file comes as one block after another.
 const quietFor = 500 * time.Millisecond
 
+// On a line that carries less than narrowRate bytes a second, several downloads gain
+// the index little, and what is on its way delays others. It is asked again
+// after narrowFor.
+const (
+	narrowRate = 500 << 10
+	narrowFor  = 30 * time.Second
+)
+
 // lane is who downloads now. The mutex of sharedBlocks guards it.
 type lane struct {
 	others  int       // downloads that somebody waits for
 	last    time.Time // when others became 0
 	going   *loading  // the one for the index that never stops
+	active  int       // requests under way
+	narrow  time.Time // until then the line is taken to be narrow
 	changed chan struct{}
 }
 
@@ -74,8 +86,9 @@ func (b *sharedBlocks) allowed(ctx context.Context, l *loading) (context.Context
 		if l.later && v.going == nil {
 			v.going = l
 		}
-		left := quietFor - time.Since(v.last)
+		left := max(quietFor-time.Since(v.last), time.Until(v.narrow))
 		if !l.later || v.going == l || v.others == 0 && left <= 0 {
+			v.active++
 			ctx, l.stop = context.WithCancelCause(ctx)
 			b.mu.Unlock()
 			return ctx, nil
@@ -92,4 +105,16 @@ func (b *sharedBlocks) allowed(ctx context.Context, l *loading) (context.Context
 			return nil, ctx.Err()
 		}
 	}
+}
+
+// ended notes that a request which allowed let begin has ended. If all of a block
+// came and others were under way, that tells how much the line carries.
+func (b *sharedBlocks) ended(size int, took time.Duration, whole bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	v := &b.lane
+	if whole && v.active > 1 && size > api.MaxInline && float64(v.active*size) < narrowRate*took.Seconds() {
+		v.narrow = time.Now().Add(narrowFor)
+	}
+	v.active--
 }
