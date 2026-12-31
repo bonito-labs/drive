@@ -909,6 +909,7 @@ func (s *Store) pullFor(ctx context.Context, have *sharedlog.Round, most time.Du
 	}
 	var sizes map[int64]int64
 	far, narrow, answered := false, false, false
+	var few, many pace
 	for width := 1; ; {
 		if n > 0 && time.Since(start) > most {
 			return n, nil
@@ -926,8 +927,16 @@ func (s *Store) pullFor(ctx context.Context, have *sharedlog.Round, most time.Du
 			}
 			asked := time.Now()
 			next = s.fetch(ctx, sh.at.seq+1, width)
+			took := time.Since(asked)
+			if width > readAhead {
+				many.add(width, took)
+			} else if width == readAhead {
+				few.add(width, took)
+			}
+			// Storage that refuses some of the requests makes many at once slower.
+			narrow = narrow || many.slower(few)
 			// More at once is no help on a slow line, and would delay opening.
-			far = !narrow && width >= readAhead && time.Since(asked) < farTime
+			far = !narrow && width >= readAhead && took < farTime
 			answered = width > readAhead && slices.ContainsFunc(next, func(f fetched) bool { return f.err == nil })
 			width = min(2*width, readAhead)
 		}
@@ -963,6 +972,18 @@ func (s *Store) pullFor(ctx context.Context, have *sharedlog.Round, most time.Du
 		}
 		n++
 	}
+}
+
+// pace is how long rounds took to come.
+type pace struct {
+	rounds int
+	took   time.Duration
+}
+
+func (p *pace) add(rounds int, took time.Duration) { p.rounds, p.took = p.rounds+rounds, p.took+took }
+
+func (p pace) slower(than pace) bool {
+	return p.took*time.Duration(than.rounds) > than.took*time.Duration(p.rounds)
 }
 
 // fitting is how many of the rounds from one on may be read at once.

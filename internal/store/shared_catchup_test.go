@@ -20,6 +20,7 @@ type trip struct {
 	remote.Objects
 	takes time.Duration
 	most  int // requests at once, or 0. The storage refuses the others
+	tries int // how often a refused one is sent again
 
 	mu     sync.Mutex
 	now    int
@@ -32,18 +33,27 @@ type trip struct {
 }
 
 func (w *trip) begin(name string) (end func(), err error) {
-	w.mu.Lock()
-	w.now++
-	busy, before := w.most > 0 && w.now > w.most, w.before
-	w.mu.Unlock()
-	time.Sleep(w.takes)
-	if before != nil {
-		err = before(name)
+	for try := 0; ; try++ {
+		w.mu.Lock()
+		w.now++
+		busy, before := w.most > 0 && w.now > w.most, w.before
+		w.mu.Unlock()
+		time.Sleep(w.takes)
+		if busy && try < w.tries {
+			w.mu.Lock()
+			w.now--
+			w.mu.Unlock()
+			time.Sleep(200 * time.Millisecond << try)
+			continue
+		}
+		if before != nil {
+			err = before(name)
+		}
+		if busy {
+			err = remote.ErrUnavailable
+		}
+		return func() { w.mu.Lock(); w.now--; w.mu.Unlock() }, err
 	}
-	if busy {
-		err = remote.ErrUnavailable
-	}
-	return func() { w.mu.Lock(); w.now--; w.mu.Unlock() }, err
 }
 
 func (w *trip) Get(ctx context.Context, name string, offset, length int64) (io.ReadCloser, error) {
@@ -185,18 +195,25 @@ func TestSharedCatchesUpWithLittle(t *testing.T) {
 	}
 }
 
-// Storage that takes few requests at once makes it slower and no more.
+// Storage that takes few requests at once costs a little time once and no more.
 func TestSharedCatchesUpWhereRequestsAreLimited(t *testing.T) {
-	bubble(t, func(t *testing.T, dirs [2]string) {
-		a := goAway(t, dirs)
-		a.saves(t, 100, 300)
-		a.way.most = readAhead
-		s, _ := a.back(t)
-		if at := s.Shared(); at.Offline || at.Seq != a.here.Shared().Seq {
-			t.Errorf("%+v", at)
-		}
-		equalAll(t, a.here, s)
-	})
+	for _, tries := range []int{0, 3} {
+		t.Run(fmt.Sprint("tries again ", tries), func(t *testing.T) {
+			bubble(t, func(t *testing.T, dirs [2]string) {
+				a := goAway(t, dirs)
+				a.saves(t, 300, 300)
+				a.way.most, a.way.tries = readAhead, tries
+				s, took := a.back(t)
+				if at := s.Shared(); at.Offline || at.Seq != a.here.Shared().Seq {
+					t.Errorf("%+v", at)
+				}
+				if took > 6*time.Second { // 4 without reading more than 8 at once
+					t.Errorf("it took %v", took)
+				}
+				equalAll(t, a.here, s)
+			})
+		})
+	}
 }
 
 // Large rounds after many small ones are neither all in memory at once nor
