@@ -82,10 +82,10 @@ type listing struct {
 type FS struct {
 	dir  string
 	root *os.Root
-	stop chan struct{}
 
 	mu      sync.Mutex
 	closed  bool
+	stop    chan struct{} // nil when no sweep is running
 	next    uint64
 	nodes   map[fsys.Ino]*node
 	dents   map[dname]dent
@@ -110,14 +110,13 @@ func New(dir string) (*FS, error) {
 		return nil, errno(err)
 	}
 	f := &FS{
-		dir: dir, root: root, stop: make(chan struct{}), next: fsys.FirstCookie,
+		dir: dir, root: root, next: fsys.FirstCookie,
 		nodes:   map[fsys.Ino]*node{fsys.Root: {at: dname{dir: fsys.Root}, typ: fsys.Folder}},
 		dents:   map[dname]dent{},
 		byKey:   newAliasIndex(),
 		handles: map[fsys.Ino]*handle{},
 		lists:   map[fsys.Ino]*listing{},
 	}
-	go f.sweep()
 	return f, nil
 }
 
@@ -129,7 +128,10 @@ func (f *FS) Close() error {
 		return nil
 	}
 	f.closed = true
-	close(f.stop)
+	if f.stop != nil {
+		close(f.stop)
+		f.stop = nil
+	}
 	for _, h := range f.handles {
 		h.close()
 	}
@@ -137,12 +139,21 @@ func (f *FS) Close() error {
 	return errno(f.root.Close())
 }
 
-func (f *FS) sweep() {
+// startSweep runs a single sweeper while either cache has entries.
+// The caller holds mu, as does the sweeper when it decides to stop.
+func (f *FS) startSweep() {
+	if f.stop == nil && !f.closed {
+		f.stop = make(chan struct{})
+		go f.sweep(f.stop)
+	}
+}
+
+func (f *FS) sweep(stop <-chan struct{}) {
 	tick := time.NewTicker(listAge)
 	defer tick.Stop()
 	for {
 		select {
-		case <-f.stop:
+		case <-stop:
 			return
 		case now := <-tick.C:
 			f.mu.Lock()
@@ -156,6 +167,11 @@ func (f *FS) sweep() {
 				if now.Sub(l.built) > listAge {
 					delete(f.lists, ino)
 				}
+			}
+			if len(f.handles) == 0 && len(f.lists) == 0 {
+				f.stop = nil
+				f.mu.Unlock()
+				return
 			}
 			f.mu.Unlock()
 		}
@@ -517,6 +533,7 @@ func (f *FS) Readdir(ctx context.Context, dir fsys.Ino, after uint64, limit int)
 			clear(f.lists)
 		}
 		f.lists[dir] = l
+		f.startSweep()
 	}
 	i, found := slices.BinarySearchFunc(l.ents, after, func(e listed, c uint64) int {
 		if e.cookie < c {
@@ -873,6 +890,7 @@ func (f *FS) acquire(ino fsys.Ino, write bool) (*handle, error) {
 			f.evict()
 			h = &handle{}
 			f.handles[ino] = h
+			f.startSweep()
 		}
 		if write {
 			h.w = file
