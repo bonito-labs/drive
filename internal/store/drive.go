@@ -28,6 +28,7 @@ type Drive struct {
 	by *Account
 	n  int64
 	id string
+	of string // for a draft, the id of its drive
 }
 
 var _ api.Drive = (*Drive)(nil)

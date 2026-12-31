@@ -95,6 +95,11 @@ func (d *Drive) Changes(ctx context.Context, after int64, limit int) (api.Change
 
 func (d *Drive) History(ctx context.Context, opt api.HistoryOptions) (api.ChangePage, error) {
 	d.s.touch()
+	if opt.ForWriters {
+		if page, ok, err := d.writers(ctx, opt, maxWriterScan); ok || err != nil {
+			return page, err
+		}
+	}
 	return d.history(ctx, opt, opt.ID == "" && opt.Session == "" && opt.User == "")
 }
 
@@ -120,13 +125,17 @@ func (d *Drive) history(ctx context.Context, opt api.HistoryOptions, byEntry boo
 	where, path := "", ""
 	var args []any
 	from := ` FROM changes c` + nodeJoin
+	// Order by the table that is read first, or SQLite sorts every match for each page.
+	order := ` ORDER BY c.seq DESC, c.n DESC`
 	switch {
 	case opt.ID != "":
 		from = ` FROM changes c INDEXED BY changes_id` + nodeJoin
 	case opt.Session != "":
 		from = ` FROM commits k INDEXED BY commits_session CROSS JOIN changes c ON c.drive = k.drive AND c.seq = k.seq `
+		order = ` ORDER BY k.seq DESC, c.n DESC`
 	case opt.User != "":
 		from = ` FROM commits k INDEXED BY commits_user CROSS JOIN changes c ON c.drive = k.drive AND c.seq = k.seq `
+		order = ` ORDER BY k.seq DESC, c.n DESC`
 	}
 	if opt.ID != "" {
 		args = append(args, opt.ID)
@@ -217,7 +226,7 @@ func (d *Drive) history(ctx context.Context, opt api.HistoryOptions, byEntry boo
 		for rest := slices.Clone(spans); len(rest) > 0 && !page.More; {
 			span := rest[len(rest)-1]
 			rest = rest[:len(rest)-1]
-			from, where, args, order, floor := from, where, args, ` ORDER BY c.seq DESC, c.n DESC`, span.after
+			from, where, args, order, floor := from, where, args, order, span.after
 			if about != nil {
 				only, more, to := a.aboutFolder(span, about)
 				from, order = ` FROM commits k CROSS JOIN changes c ON c.drive = k.drive AND c.seq = k.seq `, ` ORDER BY k.seq DESC, c.n DESC`

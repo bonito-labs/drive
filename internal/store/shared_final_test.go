@@ -281,6 +281,8 @@ func TestSharedUpgradeOffline(t *testing.T) {
 				save(t, g.on(t, up, 0), "b.txt", 0, send(t, g.on(t, up, 0), []byte("there")))
 			}
 			rounds := g.b.len()
+			_, release := holdReaders(t, s, readerCount) // each of them reads the copy
+			release()
 			// Someone reads during the switch, and nobody reads later.
 			reading, enough, read := make(chan bool), make(chan bool), make(chan error, 1)
 			go func() {

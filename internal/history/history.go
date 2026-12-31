@@ -58,7 +58,7 @@ func visibleHistory(ctx context.Context, d api.Drive, opt api.HistoryOptions) (a
 		if err := checkCursor(page, opt.Before); err != nil {
 			return api.ChangePage{}, err
 		}
-		if len(page.Changes) > 0 || !page.More {
+		if len(page.Changes) > 0 || len(page.Writers) > 0 || !page.More {
 			return page, nil
 		}
 		opt.Before = page.Next
