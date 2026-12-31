@@ -82,9 +82,10 @@ func TestSaveWithManyWaiting(t *testing.T) {
 		const files = 500
 		m := apitest.NewMem("team")
 		seedBig(t, m, files)
-		a := newRig(t, m, "ada")
-		times := &commitTimes{Drive: a.drive.Drive, sent: map[string]time.Time{}}
-		a.drive.Drive = times
+		times := &commitTimes{Drive: m.Open(apitest.Grant{Actor: actor("ada")}), sent: map[string]time.Time{}}
+		a := &rig{t: t, name: "ada", dir: t.TempDir(), drive: &flaky{name: "ada", Drive: times}}
+		a.open()
+		t.Cleanup(func() { a.fs.Close() })
 		dir, err := a.walk("big")
 		a.do(err)
 		saved := map[string]time.Time{}
