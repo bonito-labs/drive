@@ -751,6 +751,9 @@ func postUndo(w http.ResponseWriter, r *http.Request, d api.Drive) error {
 		opt.Deletes = api.GuardMeant // the console asks first
 	}
 	done, err := history.Undo(r.Context(), d, body.Selection, opt)
+	if err != nil && body.DryRun && r.Context().Err() != nil {
+		return api.Errorf(api.CodeUnavailable, "The server is stopping. Try again in a moment.")
+	}
 	if err != nil && len(done.Commits) != 0 {
 		// A later batch failed. Report confirmed progress without repeating paths.
 		refusal := *requestError(r, err)
@@ -766,7 +769,10 @@ func postUndo(w http.ResponseWriter, r *http.Request, d api.Drive) error {
 		}{refusal, len(done.Done), done.Commits})
 		return nil
 	}
-	return reply(w, done, err)
+	return reply(w, struct {
+		history.Result
+		Version int `json:"plan_version,omitempty"`
+	}{done, history.PlanVersion}, err)
 }
 
 func getCommit(w http.ResponseWriter, r *http.Request, d api.Drive) error {
