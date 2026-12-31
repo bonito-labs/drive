@@ -27,7 +27,7 @@ import (
 type Config struct {
 	URL, Token, Session string
 	HTTP                *http.Client
-	Patience            time.Duration // how long to retry when the server is unreachable; 0 means 10 s, negative means no retry
+	Patience            time.Duration // how long to retry when the server is unreachable; 0 means 10 s, negative means no retry except for the rest of a block
 	Fingerprint         string        // the only key the server may have, instead of one an authority vouches for
 	// Moved is called once the server that the old one moved to has answered,
 	// so that its address can be saved.
