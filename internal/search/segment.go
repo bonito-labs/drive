@@ -24,6 +24,7 @@ import (
 	"math/bits"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -119,7 +120,8 @@ func loadSegmentUntil(ctx context.Context, path string) (*segment, []byte, error
 	return s, table, nil
 }
 
-// untilDone ends a long read when its context does.
+// untilDone ends a long read when its context does. On one core it also lets
+// waiting requests go first, which could otherwise take 10 ms each time.
 type untilDone struct {
 	ctx context.Context
 	io.Reader
@@ -129,6 +131,7 @@ func (r untilDone) Read(p []byte) (int, error) {
 	if err := r.ctx.Err(); err != nil {
 		return 0, err
 	}
+	runtime.Gosched()
 	return r.Reader.Read(p)
 }
 
