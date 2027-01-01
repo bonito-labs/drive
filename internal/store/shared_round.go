@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -141,17 +142,22 @@ func (s *Store) sharedWriter() {
 
 // alone runs fn while no other process on this computer writes the shared data.
 func (s *Store) alone(ctx context.Context, fn func() error) error {
+	lock, err := s.waitLock(ctx, sharedLock)
+	if err != nil {
+		return err
+	}
+	defer unlock(lock)
+	return fn()
+}
+
+func (s *Store) waitLock(ctx context.Context, name string) (*os.File, error) {
 	for end := time.Now().Add(contendFor); ; time.Sleep(2 * time.Millisecond) {
-		lock, err := lockFile(filepath.Join(s.dir, sharedLock))
-		if err == nil {
-			defer unlock(lock)
-			return fn()
-		}
+		lock, err := lockFile(filepath.Join(s.dir, name))
 		if !lockBusy(err) {
-			return err
+			return lock, err
 		}
 		if ctx.Err() != nil || time.Now().After(end) {
-			return api.Errorf(api.CodeUnavailable, "Another Bonito program on this computer is saving something. Try again in a moment.")
+			return nil, api.Errorf(api.CodeUnavailable, "Another Bonito program on this computer is saving something. Try again in a moment.")
 		}
 	}
 }

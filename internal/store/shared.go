@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -34,6 +35,7 @@ const (
 	placeKey   = "round"
 	turnKey    = "turn"
 	localFile  = "local.json"
+	localLock  = "local.lock"
 	sharedLock = "shared.lock"
 )
 
@@ -646,6 +648,19 @@ func (s *Store) rename() {
 
 // readLocal returns the settings of this computer.
 func (s *Store) readLocal() (map[string]string, error) {
+	// Windows cannot replace local.json while a reader has it open.
+	// On Unix a reader can finish reading the old file after the rename.
+	if runtime.GOOS == "windows" {
+		lock, err := s.waitLock(bg, localLock)
+		if err != nil {
+			return nil, err
+		}
+		defer unlock(lock)
+	}
+	return s.readLocalFile()
+}
+
+func (s *Store) readLocalFile() (map[string]string, error) {
 	all := map[string]string{}
 	data, err := os.ReadFile(filepath.Join(s.dir, localFile))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -657,9 +672,14 @@ func (s *Store) readLocal() (map[string]string, error) {
 }
 
 func (s *Store) changeLocal(fn func(all map[string]string)) error {
-	s.sh.mu.Lock()
-	defer s.sh.mu.Unlock()
-	all, err := s.readLocal()
+	// The server and attached commands can both change settings. Keep this
+	// lock separate from sharedLock, which a round may already hold.
+	lock, err := s.waitLock(bg, localLock)
+	if err != nil {
+		return err
+	}
+	defer unlock(lock)
+	all, err := s.readLocalFile()
 	if err != nil {
 		return err
 	}

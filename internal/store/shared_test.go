@@ -557,6 +557,53 @@ func cmpErr(a, b error) error {
 	return b
 }
 
+// A server and an attached command must see complete settings and preserve
+// each other's updates, even when the server already holds the round lock.
+func TestSharedLocalSettingsWhileSaving(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	server := &Store{dir: dir, sh: &shared{}}
+	attached := &Store{dir: dir, sh: &shared{}, attached: true}
+	round, err := lockFile(filepath.Join(dir, sharedLock))
+	check(t, err)
+	defer unlock(round)
+	check(t, server.changeLocal(func(all map[string]string) { all[computerKey] = "here" }))
+
+	const updates = 24
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, s := range []*Store{server, attached} {
+		wg.Go(func() {
+			<-start
+			for range updates {
+				if err := s.changeLocal(func(all map[string]string) { all["changes"] += "x" }); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		})
+		for range 2 {
+			wg.Go(func() {
+				<-start
+				for range 128 {
+					all, err := s.readLocal()
+					if err != nil || all[computerKey] != "here" {
+						t.Errorf("reading computer ID: %q, %v", all[computerKey], err)
+						return
+					}
+				}
+			})
+		}
+	}
+	close(start)
+	wg.Wait()
+	all, err := attached.readLocal()
+	check(t, err)
+	if got := len(all["changes"]); got != 2*updates {
+		t.Fatalf("saved %d of %d updates", got, 2*updates)
+	}
+}
+
 // copyOf is what a power cut or a kill leaves of a data folder.
 func copyOf(t testing.TB, s *Store) string {
 	t.Helper()
@@ -564,7 +611,7 @@ func copyOf(t testing.TB, s *Store) string {
 	names, err := os.ReadDir(s.dir)
 	check(t, err)
 	for _, f := range names {
-		if !f.IsDir() && f.Name() != "lock" && f.Name() != sharedLock && !strings.HasSuffix(f.Name(), "-shm") {
+		if !f.IsDir() && f.Name() != "lock" && f.Name() != sharedLock && f.Name() != localLock && !strings.HasSuffix(f.Name(), "-shm") {
 			if err := quickCopy(filepath.Join(s.dir, f.Name()), filepath.Join(dir, f.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				t.Fatal(err)
 			}
