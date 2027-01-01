@@ -93,9 +93,11 @@ func newComputers(t *testing.T) *computers {
 	c := &computers{clock: &clock{at: time.Now()}, b: newHooked()}
 	log := newBucket()
 	log.objects = c.b.Memory
+	// Internal errors hide their cause from clients. Keep it in the test output.
+	logger := slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelError}))
 	var id string
 	for i := range c.s {
-		s, err := Open(t.TempDir(), Options{Shared: log.line(), Log: quiet(), Now: c.now, trustClock: true})
+		s, err := Open(t.TempDir(), Options{Shared: log.line(), Log: logger.With("computer", i), Now: c.now, trustClock: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -503,8 +505,9 @@ func TestSharedBlocksSideBySide(t *testing.T) {
 	for w := range 6 {
 		wg.Go(func() {
 			for i := range 15 {
-				if _, err := resend(c.d[w%2], fmt.Sprintf("%d/%d", w, i), 0, pool[(w+i)%len(pool)]); err != nil && api.CodeOf(err) != api.CodeMissing && api.CodeOf(err) != api.CodeUnavailable {
-					t.Error(err)
+				path := fmt.Sprintf("%d/%d", w, i)
+				if _, err := resend(c.d[w%2], path, 0, pool[(w+i)%len(pool)]); err != nil && api.CodeOf(err) != api.CodeMissing && api.CodeOf(err) != api.CodeUnavailable {
+					t.Errorf("computer %d saving %s: %v", w%2, path, err)
 				}
 			}
 		})
