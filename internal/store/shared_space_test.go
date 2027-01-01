@@ -60,7 +60,9 @@ func TestSharedKeepsTheOnlyGoodCopy(t *testing.T) {
 	t.Parallel()
 	for name, hurt := range map[string]func(t *testing.T, s *Store, h *hooked, object string, data []byte){
 		"damaged": func(t *testing.T, _ *Store, h *hooked, object string, data []byte) {
-			check(t, h.Put(bg, object, append([]byte("?"), data[1:]...)))
+			damaged := bytes.Clone(data)
+			damaged[0] ^= 1
+			check(t, h.Put(bg, object, damaged))
 		},
 		"cut off": func(t *testing.T, _ *Store, h *hooked, object string, data []byte) {
 			check(t, h.Put(bg, object, data[1:]))

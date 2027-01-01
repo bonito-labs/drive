@@ -18,11 +18,11 @@ import (
 // trip is a way to the storage on which each request takes a while.
 type trip struct {
 	remote.Objects
-	takes time.Duration
 	most  int // requests at once, or 0. The storage refuses the others
 	tries int // how often a refused one is sent again
 
 	mu     sync.Mutex
+	takes  time.Duration
 	now    int
 	asked  map[string]bool // which rounds
 	lists  int             // of rounds
@@ -36,9 +36,10 @@ func (w *trip) begin(name string) (end func(), err error) {
 	for try := 0; ; try++ {
 		w.mu.Lock()
 		w.now++
-		busy, before := w.most > 0 && w.now > w.most, w.before
+		busy := w.most > 0 && w.now > w.most
+		takes, before := w.takes, w.before
 		w.mu.Unlock()
-		time.Sleep(w.takes)
+		time.Sleep(takes)
 		if busy && try < w.tries {
 			w.mu.Lock()
 			w.now--
@@ -139,8 +140,14 @@ func (a *absent) saves(t *testing.T, n, size int) {
 	}
 }
 
+type catchUpStats struct {
+	took         time.Duration
+	asked, lists int
+	bytes, peak  int64
+}
+
 // back opens the computer without letting it catch up, and then sees what that takes.
-func (a *absent) back(t *testing.T) (*Store, time.Duration) {
+func (a *absent) back(t *testing.T) (*Store, catchUpStats) {
 	t.Helper()
 	w := a.way
 	w.mu.Lock()
@@ -158,7 +165,15 @@ func (a *absent) back(t *testing.T) (*Store, time.Duration) {
 	w.mu.Unlock()
 	start := time.Now()
 	check(t, s.call(bg, func() error { return s.catchUp(nil) }))
-	return s, time.Since(start)
+	took := time.Since(start)
+	// The poller can keep reading after catchUp returns. Capture all counters
+	// under the same lock that Get and List use to update them.
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return s, catchUpStats{
+		took: took, asked: len(w.asked), lists: w.lists,
+		bytes: w.bytes, peak: w.peak,
+	}
 }
 
 func bubble(t *testing.T, fn func(t *testing.T, dirs [2]string)) {
@@ -170,9 +185,9 @@ func TestSharedCatchesUpInFewTrips(t *testing.T) {
 	bubble(t, func(t *testing.T, dirs [2]string) {
 		a := goAway(t, dirs)
 		a.saves(t, 200, 300)
-		s, took := a.back(t)
-		if took > 1300*time.Millisecond || a.way.lists != 1 || len(a.way.asked) > 210 {
-			t.Errorf("200 rounds took %v, %d listings and asked for %d rounds", took, a.way.lists, len(a.way.asked))
+		s, stats := a.back(t)
+		if stats.took > 1300*time.Millisecond || stats.lists != 1 || stats.asked > 210 {
+			t.Errorf("200 rounds took %v, %d listings and asked for %d rounds", stats.took, stats.lists, stats.asked)
 		}
 		equalAll(t, a.here, s)
 	})
@@ -185,9 +200,9 @@ func TestSharedCatchesUpWithLittle(t *testing.T) {
 			bubble(t, func(t *testing.T, dirs [2]string) {
 				a := goAway(t, dirs)
 				a.saves(t, missed, 300)
-				s, _ := a.back(t)
-				if len(a.way.asked) != asks || a.way.lists != 0 {
-					t.Errorf("it asked for %d rounds instead of %d, with %d listings", len(a.way.asked), asks, a.way.lists)
+				s, stats := a.back(t)
+				if stats.asked != asks || stats.lists != 0 {
+					t.Errorf("it asked for %d rounds instead of %d, with %d listings", stats.asked, asks, stats.lists)
 				}
 				equalAll(t, a.here, s)
 			})
@@ -203,12 +218,12 @@ func TestSharedCatchesUpWhereRequestsAreLimited(t *testing.T) {
 				a := goAway(t, dirs)
 				a.saves(t, 300, 300)
 				a.way.most, a.way.tries = readAhead, tries
-				s, took := a.back(t)
+				s, stats := a.back(t)
 				if at := s.Shared(); at.Offline || at.Seq != a.here.Shared().Seq {
 					t.Errorf("%+v", at)
 				}
-				if took > 6*time.Second { // 4 without reading more than 8 at once
-					t.Errorf("it took %v", took)
+				if stats.took > 6*time.Second { // 4 without reading more than 8 at once
+					t.Errorf("it took %v", stats.took)
 				}
 				equalAll(t, a.here, s)
 			})
@@ -280,12 +295,12 @@ func TestSharedCatchesUpWithLargeRounds(t *testing.T) {
 						return x.exec(`INSERT INTO meta (key, value) VALUES (?, randomblob(?))`, fmt.Sprint("large ", i), size)
 					}))
 				}
-				s, _ := a.back(t)
-				if most := int64(2*large) * int64(size); a.way.bytes > most {
-					t.Errorf("%d MB were loaded for %d MB", a.way.bytes>>20, large*size>>20)
+				s, stats := a.back(t)
+				if most := int64(2*large) * int64(size); stats.bytes > most {
+					t.Errorf("%d MB were loaded for %d MB", stats.bytes>>20, large*size>>20)
 				}
-				if a.way.peak > int64(readAhead)*int64(size)*5/4 {
-					t.Errorf("%d MB came at once", a.way.peak>>20)
+				if stats.peak > int64(readAhead)*int64(size)*5/4 {
+					t.Errorf("%d MB came at once", stats.peak>>20)
 				}
 				equalAll(t, a.here, s)
 			})

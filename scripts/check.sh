@@ -21,6 +21,10 @@ part() {
 	{ go test -short -timeout "${CHECK_TIMEOUT:-90s}" "$@" >"$out/$name" 2>&1 || echo "$name" >>"$out/failed"; } &
 }
 vfs=$(go list ./internal/mount/vfs)
+# TestHostile and FuzzSlow measure wall time. Keep the parallel CLI and VFS
+# tests off the runner's cores while the merge package checks its time limits.
+part merge ./internal/merge
+wait
 part cli-1 -run '^TestExportGit' ./internal/cli
 part cli-2 -run '^Test[L-P]' ./internal/cli
 part cli-3 -run '^Test[Q-T]' ./internal/cli
@@ -30,7 +34,7 @@ part cli-4 -skip '^Test(ExportGit|[L-T])' ./internal/cli
 vfs_first='^Test[A-M]'
 part vfs-1 -parallel 4 -run "$vfs_first" "$vfs"
 part vfs-2 -parallel 4 -skip "$vfs_first" "$vfs"
-part others $(go list ./... | grep -v '/internal/cli$' | grep -Fvx "$vfs")
+part others $(go list ./... | grep -Ev '/internal/(cli|merge)$' | grep -Fvx "$vfs")
 wait
-cat "$out"/others "$out"/cli-* "$out"/vfs-*
+cat "$out"/merge "$out"/others "$out"/cli-* "$out"/vfs-*
 [ ! -e "$out/failed" ]
