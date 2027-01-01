@@ -69,7 +69,9 @@ jobs:
         with:
           go-version: "1.26.x"
       - run: go build ./cmd/bonito
-      - run: go test -short -timeout 20m ./...
+      # The CLI starts real servers. Keep concurrent disk-heavy suites from
+      # crowding out startup on the Windows runner, with disk sync enabled.
+      - run: go test -p 2 -short -timeout 20m ./...
 
   packaging:
     runs-on: ubuntu-latest
