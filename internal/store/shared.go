@@ -121,12 +121,13 @@ type shared struct {
 	old  atomic.Bool // the tables are of an older version
 	view atomic.Pointer[view]
 
-	latest atomic.Int64 // the time of the newest round
-	active atomic.Int64
-	asleep atomic.Bool
-	nudge  chan struct{}
-	due    chan struct{}
-	saving sync.Mutex // held while a snapshot is made
+	latest  atomic.Int64 // the time of the newest round
+	active  atomic.Int64
+	asleep  atomic.Bool
+	reading chan struct{} // the poller or writer is fetching rounds
+	nudge   chan struct{}
+	due     chan struct{}
+	saving  sync.Mutex // held while a snapshot is made
 
 	// step is called at each point where a crash leaves something else behind,
 	// and where several goroutines take turns.
@@ -213,6 +214,7 @@ func tooLargeUpdate() error {
 
 func newShared(s *Store, log sharedlog.Shared) *shared {
 	sh := &shared{log: log, calls: make(chan call), nudge: make(chan struct{}, 1), due: make(chan struct{}, 1), step: s.opt.step}
+	sh.reading = make(chan struct{}, 1)
 	if sh.step == nil {
 		sh.step = func(string) error { return nil }
 	}

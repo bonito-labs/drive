@@ -216,6 +216,56 @@ func TestSharedCatchesUpWhereRequestsAreLimited(t *testing.T) {
 	}
 }
 
+// A request limit applies to the whole bucket. Another computer can be
+// reading while this one tries to catch up, even on an ordinary batch.
+func TestSharedCatchesUpAlongsideOtherReaders(t *testing.T) {
+	for _, free := range []int{readAhead - 1, 3, 1} {
+		t.Run(fmt.Sprint("free ", free), func(t *testing.T) {
+			bubble(t, func(t *testing.T, dirs [2]string) {
+				a := goAway(t, dirs)
+				a.saves(t, 24, 300)
+				a.way.most = readAhead
+				for range readAhead - free {
+					end, err := a.way.begin("other reader")
+					check(t, err)
+					defer end()
+				}
+				s, _ := a.back(t)
+				if at := s.Shared(); at.Offline || at.Seq != a.here.Shared().Seq {
+					t.Errorf("%+v", at)
+				}
+				equalAll(t, a.here, s)
+			})
+		})
+	}
+}
+
+// Later rounds may be readable even when one stays unavailable. Never
+// skip the gap or keep trying it in a large batch forever.
+func TestSharedCatchUpStopsAtUnavailableRound(t *testing.T) {
+	bubble(t, func(t *testing.T, dirs [2]string) {
+		a := goAway(t, dirs)
+		missing := a.here.Shared().Seq + 5
+		name := fmt.Sprintf("log/%019d", missing)
+		a.saves(t, 12, 300)
+		s := a.open(t, a.dir, &trip{
+			Objects: a.way.Objects, asked: map[string]bool{}, takes: 100 * time.Millisecond,
+			before: func(key string) error {
+				if key == name {
+					return remote.ErrUnavailable
+				}
+				return nil
+			},
+		})
+		if at := s.Shared(); !at.Offline || at.Seq != missing-1 {
+			t.Fatalf("could not read round %d, stopped at %+v", missing, at)
+		}
+		check(t, s.Close())
+		s, _ = a.back(t)
+		equalAll(t, a.here, s)
+	})
+}
+
 // Large rounds after many small ones are neither all in memory at once nor
 // loaded again and again.
 func TestSharedCatchesUpWithLargeRounds(t *testing.T) {

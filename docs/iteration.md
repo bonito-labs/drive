@@ -12,9 +12,13 @@ python3 scripts/drivecheck.py --rounds 2 --report drive-check.json
 
 The command builds the CLI once. Each round uses fresh data for three checks.
 
-1. Run selected Go tests in shuffled order. This step includes the console unit tests, first-owner setup, agent permissions, handoff benchmarks, relay outages, restart and registration expiry. It also checks concurrent changes to shared drives and local settings. A simulated mount process exercises unmounting and immediately mounting again without touching your actual drives. The quickstart test connects separate Claude Code and Codex credentials to a temporary drive. It closes the first session, reads its ideas in the second, saves a plan and verifies both authors in history. Changing the ideas must flag the plan as potentially out of date. It uses Bonito’s MCP server and test clients without calling a model or changing your agent settings.
+1. Run selected Go tests in shuffled order. This step includes console unit tests, first-owner setup, agent permissions, handoff benchmarks, relay outages, restart and registration expiry.
 2. Pass an order between independent workers in the [Python example](../sdk/python/examples/order_handoff/README.md).
 3. Back up, restore and verify a temporary drive.
+
+The first step uses Bonito’s MCP server and separate test clients for Claude Code and Codex. The first session writes ideas and exits. The second reads the ideas and saves a plan. History must show both authors, and editing the ideas must flag the plan as potentially out of date. This uses temporary credentials without calling a model or changing your agent settings.
+
+The Go tests also check concurrent edits and local settings. When storage limits requests, the drive must still catch up. If one edit is unavailable, the drive must wait for it before applying later edits. A simulated mount process checks that a drive can be mounted again immediately after unmounting.
 
 The command exits after the requested rounds or the first failing round. It creates no scheduled jobs and requires no model accounts or deployment.
 

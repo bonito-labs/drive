@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -923,7 +922,15 @@ func (s *Store) pull(ctx context.Context, have *sharedlog.Round) (n int, err err
 // pullFor is pull that begins nothing more after a while.
 func (s *Store) pullFor(ctx context.Context, have *sharedlog.Round, most time.Duration) (n int, err error) {
 	sh, start := s.sh, time.Now()
+	// Let an in-flight poll finish, then keep the request budget for
+	// catch-up. The poller releases the slot before calling the writer.
+	select {
+	case sh.reading <- struct{}{}:
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
 	defer func() {
+		<-sh.reading
 		if n > 0 {
 			s.wakeUp()
 		}
@@ -933,9 +940,10 @@ func (s *Store) pullFor(ctx context.Context, have *sharedlog.Round, most time.Du
 		next = append(next, fetched{r: *have})
 	}
 	var sizes map[int64]int64
-	far, narrow, answered := false, false, false
+	far, narrow := false, false
+	var answered int
 	var few, many pace
-	for width := 1; ; {
+	for width, limit := 1, readAhead; ; {
 		if n > 0 && time.Since(start) > most {
 			return n, nil
 		}
@@ -962,8 +970,13 @@ func (s *Store) pullFor(ctx context.Context, have *sharedlog.Round, most time.Du
 			narrow = narrow || many.slower(few)
 			// More at once is no help on a slow line, and would delay opening.
 			far = !narrow && width >= readAhead && took < farTime
-			answered = width > readAhead && slices.ContainsFunc(next, func(f fetched) bool { return f.err == nil })
-			width = min(2*width, readAhead)
+			answered = 0
+			for _, f := range next {
+				if f.err == nil || errors.Is(f.err, fs.ErrNotExist) {
+					answered++
+				}
+			}
+			width = min(2*width, limit)
 		}
 		one := next[0]
 		if errors.Is(one.err, errLater) {
@@ -985,9 +998,13 @@ func (s *Store) pullFor(ctx context.Context, have *sharedlog.Round, most time.Du
 			}
 			next, n = nil, n+1
 			continue
-		case answered && errors.Is(one.err, remote.ErrUnavailable):
-			// The storage is there, but may not take so many requests at once.
-			next, far, narrow, answered = nil, false, true, false
+		case answered > 0 && errors.Is(one.err, remote.ErrUnavailable):
+			// Even a small batch can hit a request limit when others are
+			// reading. Retry the first missing round with at most as many
+			// requests as got answers. Each refusal shrinks the batch, so
+			// a round that stays unavailable still takes us offline.
+			limit = min(limit, answered)
+			next, far, narrow, width = nil, false, true, limit
 			continue
 		case one.err != nil:
 			return n, s.offline(one.err)

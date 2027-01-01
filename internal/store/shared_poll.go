@@ -132,7 +132,15 @@ func (s *Store) poller() {
 		asked := wall()
 		var have *sharedlog.Round
 		if !now.Unknown {
+			// A second read of the same round can take the last request
+			// the storage allows while the writer is already catching up.
+			select {
+			case sh.reading <- struct{}{}:
+			default:
+				continue
+			}
 			r, err := sh.log.Read(ctx, now.Seq+1)
+			<-sh.reading
 			switch {
 			case ctx.Err() != nil:
 				continue

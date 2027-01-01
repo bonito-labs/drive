@@ -34,6 +34,7 @@ CASES = {
     "internal/store": [
         "TestBrowserSetupStaysLocal", "TestBucketReportsPendingScan", "TestLinkABucketWhileServing",
         "TestSharedLocalSettingsWhileSaving", "TestSharedBlocksSideBySide",
+        "TestSharedCatchesUpAlongsideOtherReaders", "TestSharedCatchUpStopsAtUnavailableRound",
     ],
     "internal/relay": ["TestServe", "TestPairReleasesClientOnConcurrentDisconnect"],
     "internal/relayhost": ["TestRelayHandoff", "TestRetryInitialUntilCanceled"],
