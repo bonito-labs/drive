@@ -53,9 +53,9 @@ export function useNeedsElsewhere(drives, here, user) {
   const [counts, setCounts] = useState(() => new Map());
   const [retry, setRetry] = useState(0);
   const copies = useRef(new Map()).current;
-  const many = manyDrives(drives);
+  const poll = drives.length > 1 && !manyDrives(drives);
   useEffect(() => {
-    if (many) return;
+    if (!poll) return;
     let busy = false;
     const controller = new AbortController();
     const { signal } = controller;
@@ -94,7 +94,7 @@ export function useNeedsElsewhere(drives, here, user) {
       clearInterval(timer);
       removeEventListener("focus", check);
     };
-  }, [many, here, user, retry]);
+  }, [poll, here, user, retry]);
   return counts;
 }
 
