@@ -2,10 +2,14 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"strconv"
 
+	"github.com/bonito-labs/drive/internal/privatefile"
 	"github.com/bonito-labs/drive/internal/server"
 )
 
@@ -27,8 +31,25 @@ func runRelay(ctx context.Context, env Env, args []string) error {
 	if *host == "" || *dir == "" || *port == 0 || *control == 0 || *port > 65535 || *control > 65535 || *port == *control {
 		return Usagef("give --host, a private directory and two different ports from 1 to 65535")
 	}
+	if err := checkRelayDir(*dir, true); err != nil {
+		return err
+	}
+	lock, err := tryLock(filepath.Join(*dir, "service.lock"))
+	if err != nil {
+		return fmt.Errorf("cannot lock relay state: %w", err)
+	}
+	defer lock.Close()
 	address := func(n uint) string { return net.JoinHostPort(*host, strconv.Itoa(int(n))) }
 	return server.RunRelay(ctx, *dir, address(*port), address(*control), func(path string) {
 		fmt.Fprintf(env.Stderr, "Relay listening on TCP ports %d and %d. Transfer only %s privately to your drive computer. There, run bonito up --relay /path/to/relay.json\n", *port, *control, clean(path))
 	})
+}
+
+func checkRelayDir(dir string, create bool) error {
+	if _, err := os.Lstat(dir); create && errors.Is(err, os.ErrNotExist) {
+		if err := privatefile.Mkdir(dir); err != nil {
+			return err
+		}
+	}
+	return privatefile.CheckCache(dir)
 }

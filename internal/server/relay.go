@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/bonito-labs/drive/internal/client"
 	"github.com/bonito-labs/drive/internal/privatefile"
@@ -44,7 +45,12 @@ func (r RelayConfig) validate() error {
 			return errors.New("use a relay DNS name or IP address")
 		}
 	}
-	if r.Public == r.Control || len(r.Pin) != 52 || len(r.Token) < 26 || !relay.ValidSecret(r.Token) {
+	// Fingerprint encodes 256 bits in lowercase base32. Only one bit
+	// remains for the last character, so it must be a or q.
+	if len(r.Pin) != 52 || strings.Trim(r.Pin, "abcdefghijklmnopqrstuvwxyz234567") != "" || !strings.ContainsAny(r.Pin[51:], "aq") {
+		return errors.New("invalid relay certificate fingerprint")
+	}
+	if r.Public == r.Control || len(r.Token) < 26 || !relay.ValidSecret(r.Token) {
 		return errors.New("invalid relay configuration")
 	}
 	return nil
@@ -87,19 +93,14 @@ func RunRelay(ctx context.Context, dir, public, control string, ready func(strin
 	if err := cfg.validate(); err != nil {
 		return err
 	}
+	create := false
 	if old, err := ReadRelay(path); err == nil {
 		if old.Public != public || old.Control != control || old.Pin != cfg.Pin {
 			return errors.New("relay address or identity changed; use a new relay directory")
 		}
 		cfg = *old
 	} else if errors.Is(err, os.ErrNotExist) {
-		data, err := json.Marshal(cfg)
-		if err != nil {
-			return err
-		}
-		if err := writeSecret(path, data); err != nil {
-			return err
-		}
+		create = true
 	} else {
 		return err
 	}
@@ -120,6 +121,16 @@ func RunRelay(ctx context.Context, dir, public, control string, ready func(strin
 		return err
 	}
 	defer hosts.Close()
+	// A failed first bind must leave the operator free to choose other ports.
+	if create {
+		data, err := json.Marshal(cfg)
+		if err != nil {
+			return err
+		}
+		if err := writeSecret(path, data); err != nil {
+			return err
+		}
+	}
 	ready(path)
 	return relay.Serve(ctx, clients, hosts, cfg.Token)
 }

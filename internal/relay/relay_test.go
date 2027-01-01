@@ -180,3 +180,36 @@ func TestSecret(t *testing.T) {
 		}
 	}
 }
+
+// Simulate EOF reaching the idle reader just as the relay interrupts it.
+type disconnectAtPair struct{ net.Conn }
+
+func (c disconnectAtPair) Read(p []byte) (int, error) {
+	c.Conn.Read(p)
+	return 0, io.EOF
+}
+
+func TestPairReleasesClientOnConcurrentDisconnect(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		host, peer := net.Pipe()
+		defer host.Close()
+		defer peer.Close()
+		clients := make(chan *clientConn)
+		result := make(chan *clientConn, 1)
+		go func() { result <- pair(t.Context(), disconnectAtPair{host}, clients) }()
+		expect(t, peer, "READY\n")
+		client := &clientConn{done: make(chan bool, 1)}
+		clients <- client
+		if <-result != nil {
+			t.Fatal("paired a disconnected host")
+		}
+		select {
+		case used := <-client.done:
+			if used {
+				t.Fatal("client marked used before START")
+			}
+		default:
+			t.Fatal("client was not released for another host")
+		}
+	})
+}

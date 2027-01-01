@@ -20,6 +20,7 @@ import (
 	"sync"
 
 	"github.com/bonito-labs/drive/internal/privatefile"
+	"github.com/bonito-labs/drive/internal/relay"
 	"github.com/bonito-labs/drive/internal/relaypool"
 )
 
@@ -46,6 +47,7 @@ func (r record) tenant() relaypool.Tenant {
 func validate(records []record) error {
 	ports := make(map[int]bool)
 	tokens := make(map[string]bool)
+	pending := make(map[[sha256.Size]byte]bool)
 	for _, r := range records {
 		if ip, err := netip.ParseAddr(r.Host); err == nil {
 			if ip.IsUnspecified() || ip.Zone() != "" {
@@ -60,10 +62,16 @@ func validate(records []record) error {
 			}
 			ports[p] = true
 		}
-		if len(r.Token) < 26 || tokens[r.Token] {
+		if len(r.Token) < 26 || !relay.ValidSecret(r.Token) || tokens[r.Token] {
 			return errors.New("invalid relay token in registry")
 		}
 		tokens[r.Token] = true
+		if r.Activation != [sha256.Size]byte{} {
+			if pending[r.Activation] {
+				return errors.New("repeated activation code in registry")
+			}
+			pending[r.Activation] = true
+		}
 	}
 	return nil
 }

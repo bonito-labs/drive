@@ -464,9 +464,15 @@ func startWithPID(ctx context.Context, env Env, dir string, childPID *int, optio
 	}
 
 	args := []string{"serve", "--data", dir}
+	wait := startWait
 	for i := 0; i < len(options); i += 2 {
 		if options[i+1] != "" {
 			args = append(args, options[i], options[i+1])
+			if options[i] == "--relay" {
+				// relayhost registration has its own ten-second deadline
+				// after the local store opens. Let serve report its error.
+				wait += 10 * time.Second
+			}
 		}
 	}
 	cmd := exec.Command(exe, args...)
@@ -486,7 +492,7 @@ func startWithPID(ctx context.Context, env Env, dir string, childPID *int, optio
 		close(exited)
 	}()
 
-	deadline := time.After(startWait)
+	deadline := time.After(wait)
 	for {
 		if run, ok := running(ctx, dir); ok {
 			return run, nil

@@ -2,7 +2,12 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +16,30 @@ import (
 	"github.com/bonito-labs/drive/internal/client"
 	"github.com/bonito-labs/drive/internal/server"
 )
+
+func TestRelayFailedFirstBind(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	dir := filepath.Join(t.TempDir(), "relay")
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	control := "127.0.0.1:7422"
+	if busy.Addr().String() == control {
+		control = "127.0.0.1:7423"
+	}
+	err = server.RunRelay(ctx, dir, busy.Addr().String(), control, func(string) {
+		t.Fatal("started with a busy port")
+	})
+	if _, ok := err.(*net.OpError); !ok {
+		t.Fatalf("expected bind error, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "relay.json")); !os.IsNotExist(err) {
+		t.Fatalf("failed startup committed relay addresses: %v", err)
+	}
+}
 
 func TestRelayJoin(t *testing.T) {
 	reserve := func() net.Listener {
@@ -79,6 +108,23 @@ func TestRelayJoin(t *testing.T) {
 	host.up(t)
 	if host.status(t).Sharing.Share {
 		t.Fatal("restart exposed the drive")
+	}
+	host.ok(t, "down")
+	cfg, err := server.ReadRelay(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(cfg)
+	}))
+	defer service.Close()
+	env := Env{Getenv: func(k string) string { return host[k] }, Stdout: io.Discard, Stderr: io.Discard}
+	if err := connectHostedRelay(t.Context(), env, []string{"--service", service.URL, "--signup"}, service.Client().Transport); err != nil {
+		t.Fatal(err)
+	}
+	host.up(t, "--hosted")
+	if got := peer.ok(t, "cat", "handoff.md").out; strings.TrimSpace(got) != "from remote" {
+		t.Fatal(got)
 	}
 }
 

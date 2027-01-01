@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -140,6 +141,22 @@ func TestSignupRate(t *testing.T) {
 	}
 }
 
+func TestSignupSlidingWindow(t *testing.T) {
+	var l signupLimiter
+	now := time.Now()
+	for i := range 3 {
+		if !l.allow("192.0.2.1:123", now.Add(time.Duration(i)*time.Second)) {
+			t.Fatal("premature peer limit")
+		}
+	}
+	if l.allow("[::ffff:192.0.2.1]:456", now.Add(time.Minute-time.Nanosecond)) {
+		t.Fatal("mapped IPv4 peer received a separate limit")
+	}
+	if !l.allow("192.0.2.1:789", now.Add(time.Minute)) || l.allow("192.0.2.1:123", now.Add(time.Minute)) {
+		t.Fatal("expected exactly one attempt to expire")
+	}
+}
+
 func TestSignupSkipsBusyPort(t *testing.T) {
 	dir := directory(t)
 	tenant, err := allocate(dir, "relay.example.com", 17000, 2, func(t relaypool.Tenant) error {
@@ -150,5 +167,42 @@ func TestSignupSkipsBusyPort(t *testing.T) {
 	}, func(string) error { return nil })
 	if err != nil || tenant.Public != "relay.example.com:17002" {
 		t.Fatal("expected next available port pair", err)
+	}
+}
+
+func TestSignupSkipsListenConflict(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	tenant, err := allocate(directory(t), "relay.example.com", 65532, 2, func(tenant relaypool.Tenant) error {
+		if tenant.Public == "relay.example.com:65532" {
+			second, err := net.Listen("tcp4", ln.Addr().String())
+			if err == nil {
+				second.Close()
+				t.Fatal("duplicate bind succeeded")
+			}
+			return err
+		}
+		return nil
+	}, func(string) error { return nil })
+	if err != nil || tenant.Control != "relay.example.com:65535" {
+		t.Fatal("did not skip busy pair", err)
+	}
+}
+
+func TestSignupStopsOnRollbackFailure(t *testing.T) {
+	dir := directory(t)
+	path := filepath.Join(dir, filename)
+	calls := 0
+	_, err := allocate(dir, "relay.example.com", 17000, 2, func(relaypool.Tenant) error {
+		calls++
+		return os.Mkdir(path, 0700)
+	}, func(string) error {
+		return syscall.EADDRINUSE
+	})
+	if calls != 1 || !errors.Is(err, syscall.EADDRINUSE) || !errors.As(err, new(*os.LinkError)) {
+		t.Fatalf("activation calls = %d, error = %v", calls, err)
 	}
 }

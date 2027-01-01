@@ -8,4 +8,6 @@
 bonito-relay/
 relay.json
 hosted-relay.json
+hosted-relay.json.*
+hosted-relay.lock
 bonito-relay-service/

@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"context"
-
 	"crypto/subtle"
 	"encoding/json"
 	"errors"

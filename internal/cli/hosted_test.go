@@ -101,3 +101,83 @@ func TestHostedRelayRefusals(t *testing.T) {
 		}
 	}
 }
+
+func TestHostedRelaySignupPreservesConfiguration(t *testing.T) {
+	home := newComputer(t)
+	var out bytes.Buffer
+	env := Env{Getenv: func(k string) string { return home[k] }, Stdout: &out, Stderr: &out}
+	path, err := hostedRelayPath(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := server.RelayConfig{Public: "relay.example.com:7421", Control: "relay.example.com:7422", Pin: strings.Repeat("a", 52), Token: rand.Text()}
+	var hits atomic.Int32
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/signup" || r.Header.Get("Authorization") != "" {
+			t.Error("unexpected signup request")
+		}
+		if hits.Add(1) == 1 {
+			lock, err := tryLock(filepath.Join(filepath.Dir(path), "hosted-relay.lock"))
+			if err == nil {
+				lock.Close()
+				t.Error("concurrent enrollment possible during signup")
+			}
+		}
+		reply := cfg
+		if hits.Load() > 1 {
+			reply.Pin = strings.Repeat("b", 52)
+		}
+		json.NewEncoder(w).Encode(reply)
+	}))
+	defer ts.Close()
+	signup := func() error {
+		return connectHostedRelay(t.Context(), env, []string{"--service", ts.URL, "--signup", "--replace"}, ts.Client().Transport)
+	}
+	if err := os.MkdirAll(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := signup(); err == nil || hits.Load() != 0 {
+		t.Fatal("redeemed signup with unusable destination")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := signup(); err != nil {
+		t.Fatal(err)
+	}
+	if err := signup(); err == nil || hits.Load() != 2 {
+		t.Fatal("accepted invalid pin")
+	}
+	if saved, err := server.ReadRelay(path); err != nil || *saved != cfg {
+		t.Fatalf("lost working configuration: %v", err)
+	}
+}
+
+func TestHostedRelayPublicationFailure(t *testing.T) {
+	home := newComputer(t)
+	var out bytes.Buffer
+	env := Env{Getenv: func(k string) string { return home[k] }, Stdout: &out, Stderr: &out}
+	path, err := hostedRelayPath(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := server.RelayConfig{Public: "relay.example.com:7421", Control: "relay.example.com:7422", Pin: strings.Repeat("a", 52), Token: rand.Text()}
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := replaceFile(path, []byte("other")); err != nil {
+			t.Error(err)
+		}
+		json.NewEncoder(w).Encode(cfg)
+	}))
+	defer ts.Close()
+	err = connectHostedRelay(t.Context(), env, []string{"--service", ts.URL, "--signup"}, ts.Client().Transport)
+	files, _ := filepath.Glob(path + ".*")
+	if err == nil || len(files) != 1 || !strings.Contains(err.Error(), filepath.Base(files[0])) || strings.Contains(err.Error(), cfg.Token) {
+		t.Fatal("missing private recovery file or unsafe error")
+	}
+	if saved, err := server.ReadRelay(files[0]); err != nil || *saved != cfg {
+		t.Fatalf("cannot recover enrollment: %v", err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "other" {
+		t.Fatal("overwrote existing file")
+	}
+}

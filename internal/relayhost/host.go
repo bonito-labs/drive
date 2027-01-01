@@ -45,6 +45,10 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return fmt.Errorf("connect to relay: %w", err)
 	}
+	if err := ctx.Err(); err != nil {
+		first.Close()
+		return err
+	}
 	if cfg.Ready != nil {
 		cfg.Ready()
 	}
@@ -70,7 +74,10 @@ func (cfg Config) wait(ctx context.Context, c net.Conn) {
 			c, _ = cfg.register(ctx)
 		}
 		if c != nil {
-			if expect(ctx, c, "START\n") == nil && cfg.Accept(ctx, c) == nil {
+			standby := c
+			stop := context.AfterFunc(ctx, func() { standby.Close() })
+			err := expect(c, "START\n")
+			if stop() && err == nil && ctx.Err() == nil && cfg.Accept(ctx, c) == nil {
 				c = nil
 				delay = initial
 				continue
@@ -97,26 +104,27 @@ func (cfg Config) register(ctx context.Context) (net.Conn, error) {
 	}
 	deadline, _ := ctx.Deadline()
 	c.SetDeadline(deadline)
-	if _, err := io.WriteString(c, "BONITO/1 "+cfg.Token+"\n"); err != nil {
+	stop := context.AfterFunc(ctx, func() { c.SetDeadline(time.Now()) })
+	_, err = io.WriteString(c, "BONITO/1 "+cfg.Token+"\n")
+	if err == nil && expect(c, "READY\n") != nil {
+		err = errors.New("relay did not accept registration")
+	}
+	stop()
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	if err != nil {
 		c.Close()
 		return nil, err
-	}
-	if err := expect(ctx, c, "READY\n"); err != nil {
-		c.Close()
-		return nil, errors.New("relay did not accept registration")
 	}
 	c.SetDeadline(time.Time{})
 	return c, nil
 }
 
 // Read exactly one control frame, leaving any coalesced TLS bytes untouched.
-func expect(ctx context.Context, c net.Conn, frame string) error {
-	stop := context.AfterFunc(ctx, func() { c.Close() })
+func expect(c net.Conn, frame string) error {
 	b := make([]byte, len(frame))
 	_, err := io.ReadFull(c, b)
-	if !stop() {
-		return ctx.Err()
-	}
 	if err != nil {
 		return err
 	}

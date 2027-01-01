@@ -3,11 +3,13 @@ package relayregistry
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -115,5 +117,27 @@ func TestReserveAndRevoke(t *testing.T) {
 	}
 	if request(dir, code).Code != http.StatusUnauthorized || request(dir, replacement).Code != http.StatusOK {
 		t.Fatal("stale activation or replacement failed")
+	}
+}
+
+func TestRejectInvalidStoredRegistration(t *testing.T) {
+	dir := directory(t)
+	code := rand.Text()
+	first := record{"relay.example.com", 7421, 7422, rand.Text(), sha256.Sum256([]byte(code))}
+	second := record{"relay.example.com", 7423, 7424, rand.Text(), first.Activation}
+	if err := save(dir, []record{first, second}); err != nil {
+		t.Fatal(err)
+	}
+	if request(dir, code).Code != http.StatusServiceUnavailable {
+		t.Fatal("duplicate activation code could be redeemed twice")
+	}
+	for _, token := range []string{rand.Text() + "\n", strings.Repeat("x", 1025)} {
+		first.Token = token
+		if err := save(dir, []record{first}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(dir); err == nil {
+			t.Fatal("loaded a token the live relay rejects")
+		}
 	}
 }

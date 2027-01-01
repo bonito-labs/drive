@@ -85,6 +85,9 @@ type pair struct {
 // NewLive binds all ports before any relay starts. A fresh service may start
 // with no tenants and call Add after enrollment.
 func NewLive(ctx context.Context, bind string, cert tls.Certificate, tenants []Tenant, options relay.Options) (*Live, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if options.BytesPerSecond < 0 {
 		return nil, errors.New("relay bandwidth cannot be negative")
 	}
@@ -142,6 +145,9 @@ func NewLive(ctx context.Context, bind string, cert tls.Certificate, tenants []T
 }
 
 func (l *Live) listen(t Tenant) (*pair, error) {
+	if err := l.ctx.Err(); err != nil {
+		return nil, err
+	}
 	var lc net.ListenConfig
 	bind := func(addr string) (net.Listener, error) {
 		_, port, _ := net.SplitHostPort(addr)
@@ -154,6 +160,11 @@ func (l *Live) listen(t Tenant) (*pair, error) {
 	control, err := bind(t.Control)
 	if err != nil {
 		public.Close()
+		return nil, err
+	}
+	if err := l.ctx.Err(); err != nil {
+		public.Close()
+		control.Close()
 		return nil, err
 	}
 	return &pair{tenant: t, public: public, control: tls.NewListener(control, l.tls), stopped: make(chan struct{})}, nil

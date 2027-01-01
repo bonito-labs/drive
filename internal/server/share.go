@@ -46,12 +46,13 @@ func (s *Server) answerShare(w http.ResponseWriter, r *http.Request, b Backend, 
 			return err
 		}
 	}
-	s.refreshPlace()
-	p := s.Place()
+	// Keep the advertised address, pin and sharing mode from the same update.
 	s.net.mu.Lock()
-	relay := s.net.opt.Relay != nil
+	s.refreshPlaceLocked()
+	p := s.Place()
+	state := shareState{Relay: s.net.opt.Relay != nil, Share: s.net.lan != nil, URL: p.URL, Fingerprint: p.Fingerprint}
 	s.net.mu.Unlock()
-	return reply(w, shareState{relay, s.Shared(), p.URL, p.Fingerprint}, nil)
+	return reply(w, state, nil)
 }
 
 // adminOnly refuses anyone but the server's admin, and what the admin gave less access.

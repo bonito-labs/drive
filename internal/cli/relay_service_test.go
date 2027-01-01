@@ -5,6 +5,8 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"io"
+	"os"
+
 	"net"
 	"net/http"
 	"path/filepath"
@@ -150,9 +152,63 @@ func TestHostedFlags(t *testing.T) {
 }
 
 func TestHostedOperatorCommandsForPeople(t *testing.T) {
-	for _, command := range []string{"relay-service add", "relay-service remove", "relay-service serve", "relay-connect"} {
+	for _, command := range []string{"relay-service add", "relay-service remove", "relay-service serve", "relay-service list", "relay-service metrics", "relay", "relay-connect"} {
 		if !forPeople(command, nil) || forPeople(command, []string{"--help"}) {
 			t.Errorf("unexpected connected agent access for %s", command)
 		}
+	}
+}
+
+type relayReady chan string
+
+func (ch relayReady) Write(b []byte) (int, error) { ch <- string(b); return len(b), nil }
+
+// Exercise actual CLI parsing, certificate loading, and the operator lock,
+// including startup with the empty signup host used by the packaged unit.
+func TestHostedServiceEmpty(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "relay")
+	public := t.TempDir()
+	if _, _, err := server.RelayIdentity(public); err != nil {
+		t.Fatal(err)
+	}
+	c := newComputer(t)
+	ready := make(relayReady, 1)
+	env := Env{Getenv: func(k string) string { return c[k] }, Stdout: io.Discard, Stderr: ready}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- operateRelay(ctx, env, "serve", []string{"--data", dir, "--listen", "127.0.0.1:0", "--signup-host=", "--cert", filepath.Join(public, "identity", "tls.crt"), "--key", filepath.Join(public, "identity", "tls.key")})
+	}()
+	select {
+	case msg := <-ready:
+		if !strings.Contains(msg, "Serving relay enrollment") {
+			t.Fatal(msg)
+		}
+	case err := <-done:
+		t.Fatal(err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("startup timeout")
+	}
+	if got := c.ok(t, "relay-service", "metrics", "--data", dir).out; !strings.Contains(got, "bonito_relay_drives 0") {
+		t.Fatal("empty service not ready")
+	}
+	if result := c.run("relay-service", "serve", "--data", dir); result.status == 0 || !strings.Contains(result.errOut, "cannot lock") {
+		t.Fatal("second instance did not respect operator lock")
+	}
+	if result := c.run("relay", "--data", dir, "--host", "127.0.0.1"); result.status == 0 || !strings.Contains(result.errOut, "cannot lock") {
+		t.Fatal("single-host relay used the running service's identity")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("shutdown timeout")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "operator.json")); !os.IsNotExist(err) {
+		t.Fatal("operator endpoint left behind")
 	}
 }

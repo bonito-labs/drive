@@ -48,22 +48,37 @@ func connectHostedRelay(ctx context.Context, env Env, args []string, transport h
 	if err != nil {
 		return err
 	}
-	if _, err := os.Lstat(path); err == nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	// Serialize redemption as well as publication. A second signup or
+	// activation can consume a slot even if its file is never published.
+	lock, err := tryLock(filepath.Join(filepath.Dir(path), "hosted-relay.lock"))
+	if err != nil {
+		return fmt.Errorf("cannot lock hosted relay enrollment: %w", err)
+	}
+	defer lock.Close()
+	if info, err := os.Lstat(path); err == nil {
 		if !*replace {
 			return errors.New("A hosted relay is already saved. Use bonito up --hosted or add --replace to change it.")
+		}
+		if !info.Mode().IsRegular() {
+			return errors.New("cannot replace hosted relay configuration: expected a regular file")
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	// Check that private storage is available before redeeming a code.
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
 	f, err := privatefile.CreateTemp(path)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
+	keep := false
+	defer func() {
+		if !keep {
+			os.Remove(f.Name())
+		}
+	}()
 	defer f.Close()
 
 	var code string
@@ -136,17 +151,24 @@ func connectHostedRelay(ctx context.Context, env Env, args []string, transport h
 	if *replace {
 		err = os.Rename(f.Name(), path)
 	} else {
-		// Publish without clobbering a simultaneous enrollment.
+		// Never overwrite a file added outside relay-connect.
 		err = os.Link(f.Name(), path)
 	}
 	if err != nil {
-		return err
+		keep = true
+		return fmt.Errorf("enrollment succeeded but saving failed: %w. Keep the private configuration at %s and use it with bonito up --relay", err, clean(f.Name()))
 	}
 	fmt.Fprintln(env.Stdout, "Hosted relay saved. Start your drive with bonito up --hosted.")
 	return nil
 }
 
 func selectRelay(env Env, hosted bool, file *string) error {
+	// A relay exposes the drive just like an explicit share on.
+	if hosted || *file != "" {
+		if err := noAgent(env); err != nil {
+			return err
+		}
+	}
 	if !hosted {
 		return nil
 	}

@@ -401,7 +401,7 @@ func asService(command string, env Env) (Env, func() error, error) {
 	nothing := func() error { return nil }
 	first, _, _ := strings.Cut(command, " ")
 	switch first {
-	case "up", "down", "serve", "join", "login", "logout", "connect", "disconnect", "mcp", "mount", "unmount", "open", "health", "version":
+	case "relay", "relay-service", "relay-connect", "up", "down", "serve", "join", "login", "logout", "connect", "disconnect", "mcp", "mount", "unmount", "open", "health", "version":
 		return env, nothing, nil
 	}
 	if os.Geteuid() != 0 || env.Getenv("BONITO_HOME") != "" || env.Getenv("BONITO_URL") != "" || !managed() {

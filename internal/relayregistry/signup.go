@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
+	"runtime"
 	"sync"
 	"syscall"
 	"time"
@@ -94,14 +95,26 @@ func allocate(dir, host string, firstPort, maxDrives int, activate func(relaypoo
 	for _, r := range records {
 		used[r.PublicPort], used[r.ControlPort] = true, true
 	}
+	// Only a bind conflict can be retried. A failed save may also return
+	// a socket error from rollback, in which case the listener may still exist.
+	busy := errors.New("signup port pair in use")
+	bind := func(t relaypool.Tenant) error {
+		err := activate(t)
+		const wsaAddrInUse = syscall.Errno(10048)
+		if errors.Is(err, syscall.EADDRINUSE) ||
+			(runtime.GOOS == "windows" && errors.Is(err, wsaAddrInUse)) {
+			return busy
+		}
+		return err
+	}
 	for i := range maxDrives {
 		p := firstPort + 2*i
 		if used[p] || used[p+1] {
 			continue
 		}
 		next := record{Host: host, PublicPort: p, ControlPort: p + 1, Token: rand.Text()}
-		if err := commit(dir, records, next, activate, rollback); err != nil {
-			if errors.Is(err, syscall.EADDRINUSE) {
+		if err := commit(dir, records, next, bind, rollback); err != nil {
+			if err == busy {
 				continue
 			}
 			return relaypool.Tenant{}, err

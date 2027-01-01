@@ -105,7 +105,7 @@ func forPeople(command string, args []string) bool {
 	}
 	group, _, _ := strings.Cut(command, " ")
 	switch group {
-	case "relay-connect", "relay-service", "admin", "disconnect", "down", "follow", "invite", "join", "login", "logout", "member", "move", "open", "person", "share", "token", "use":
+	case "relay", "relay-connect", "relay-service", "admin", "disconnect", "down", "follow", "invite", "join", "login", "logout", "member", "move", "open", "person", "share", "token", "use":
 		return true
 	case "connect":
 		return command != "connect" || len(args) > 0

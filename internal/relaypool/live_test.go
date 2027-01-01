@@ -140,3 +140,18 @@ func TestLiveListenerFailure(t *testing.T) {
 	}
 	l.Close()
 }
+
+func TestNewLiveCanceled(t *testing.T) {
+	s := httptest.NewTLSServer(nil)
+	defer s.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	pool, err := NewLive(ctx, "127.0.0.1", s.TLS.Certificates[0], nil, relay.Options{})
+	if pool != nil {
+		pool.Close()
+		t.Fatal("created a pool after cancellation")
+	}
+	if err != context.Canceled {
+		t.Fatalf("got %v, want context.Canceled", err)
+	}
+}

@@ -79,6 +79,7 @@ func TestAnAgentsShellHasTheAgentsAccess(t *testing.T) {
 	for _, line := range []string{
 		"connect claude --yes", "connect sandbox", "disconnect claude --yes", "token create --label x", "token list", "open --print",
 		"drive create x", "drive delete team --yes", "member list", "invite", "person list", "logout", "admin drives", "down",
+		"relay-service metrics", "relay-connect --signup", "relay --host relay.example.com", "up --hosted", "serve -hosted=true", "up --relay=drive.json", "serve -relay drive.json",
 	} {
 		if r := d.run(strings.Fields(line)...); r.status != ExitDenied || !strings.Contains(r.errOut, "A person has to do this") {
 			t.Errorf("%s: %+v", line, r)

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -76,17 +77,28 @@ func ServeWithOptions(ctx context.Context, public, control net.Listener, secret 
 	}
 	wg.Go(func() {
 		accept(public, maxPublic, func(c net.Conn) {
-			client := &clientConn{c, make(chan struct{})}
+			client := &clientConn{Conn: c, done: make(chan bool), deadline: time.Now().Add(handshakeTimeout)}
 			// The host registers another connection as soon as one is used.
 			// Give it a moment to catch up with simultaneous clients.
-			select {
-			case clients <- client:
-				// The host handler now owns this stream. Reserve this slot
-				// until it finishes and closes both ends.
-				<-client.done
-			case <-time.After(handshakeTimeout):
-				stats.timeouts.Add(1)
-			case <-ctx.Done():
+			timeout := time.After(time.Until(client.deadline))
+			for {
+				select {
+				case clients <- client:
+					// A stale registration can disappear during START. Retry
+					// only if the handler never touched the public stream.
+					if <-client.done {
+						return
+					}
+					if !time.Now().Before(client.deadline) {
+						stats.timeouts.Add(1)
+						return
+					}
+				case <-timeout:
+					stats.timeouts.Add(1)
+					return
+				case <-ctx.Done():
+					return
+				}
 			}
 		})
 	})
@@ -115,12 +127,14 @@ func ServeWithOptions(ctx context.Context, public, control net.Listener, secret 
 			stats.waiting.Add(-1)
 			<-waiting
 			if client != nil {
-				defer close(client.done)
-				host.SetWriteDeadline(time.Now().Add(handshakeTimeout))
-				if _, err := io.WriteString(host, "START\n"); err == nil {
-					host.SetDeadline(time.Time{})
-					traffic.splice(ctx, host, client)
+				host.SetWriteDeadline(client.deadline)
+				if _, err := io.WriteString(host, "START\n"); err != nil {
+					client.done <- false
+					return
 				}
+				host.SetDeadline(time.Time{})
+				traffic.splice(ctx, host, client)
+				client.done <- true
 			}
 		})
 	})
@@ -138,7 +152,8 @@ func ServeWithOptions(ctx context.Context, public, control net.Listener, secret 
 
 type clientConn struct {
 	net.Conn
-	done chan struct{}
+	done     chan bool // true once used, false if safe to retry
+	deadline time.Time
 }
 
 // The idle read releases the slot if a waiting host goes away. No host
@@ -148,11 +163,11 @@ func pair(ctx context.Context, host net.Conn, clients <-chan *clientConn) *clien
 		return nil
 	}
 	host.SetDeadline(time.Time{})
-	disconnected := make(chan struct{})
+	disconnected := make(chan error, 1)
 	go func() {
 		var one [1]byte
-		host.Read(one[:])
-		close(disconnected)
+		_, err := host.Read(one[:])
+		disconnected <- err
 	}()
 	select {
 	case <-ctx.Done():
@@ -161,8 +176,12 @@ func pair(ctx context.Context, host net.Conn, clients <-chan *clientConn) *clien
 	case <-disconnected:
 	case c := <-clients:
 		host.SetReadDeadline(time.Now())
-		<-disconnected
-		return c
+		// Only our deadline should interrupt the idle read. EOF or
+		// unsolicited data means this registration is unusable.
+		if err := <-disconnected; errors.Is(err, os.ErrDeadlineExceeded) {
+			return c
+		}
+		c.done <- false
 	}
 	return nil
 }

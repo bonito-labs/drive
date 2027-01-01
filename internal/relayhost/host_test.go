@@ -107,3 +107,42 @@ func TestRelayHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCancelDuringRegistration(t *testing.T) {
+	s := httptest.NewTLSServer(nil)
+	defer s.Close()
+	l, err := tls.Listen("tcp", "127.0.0.1:0", s.TLS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, Config{
+			Relay: l.Addr().String(), Token: "test-token",
+			TLSConfig: s.Client().Transport.(*http.Transport).TLSClientConfig.Clone(),
+			Ready:     func() { t.Error("ready without registration") },
+			Accept:    func(context.Context, net.Conn) error { return nil },
+		})
+	}()
+	c, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.ReadFull(c, make([]byte, len("BONITO/1 test-token\n"))); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("registration cancellation returned %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("registration still waiting for READY")
+	}
+}

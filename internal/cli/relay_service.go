@@ -13,12 +13,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/bonito-labs/drive/internal/privatefile"
+	"golang.org/x/crypto/acme/autocert"
+
 	"github.com/bonito-labs/drive/internal/relay"
 	"github.com/bonito-labs/drive/internal/relaypool"
 	"github.com/bonito-labs/drive/internal/relayregistry"
 	"github.com/bonito-labs/drive/internal/server"
-	"golang.org/x/crypto/acme/autocert"
 )
 
 func init() {
@@ -93,14 +93,7 @@ func operateRelay(ctx context.Context, env Env, action string, args []string) er
 			cfg.host = host
 		}
 	}
-	if action == "serve" || action == "add" {
-		if _, err := os.Lstat(*dir); errors.Is(err, os.ErrNotExist) {
-			if err := privatefile.Mkdir(*dir); err != nil {
-				return err
-			}
-		}
-	}
-	if err := privatefile.CheckCache(*dir); err != nil {
+	if err := checkRelayDir(*dir, action == "serve" || action == "add"); err != nil {
 		return err
 	}
 	lock, err := tryLock(filepath.Join(*dir, "service.lock"))
