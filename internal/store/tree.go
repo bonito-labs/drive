@@ -55,6 +55,8 @@ func (q *conn) node(text string, args ...any) (node, bool, error) {
 	return n, found, err
 }
 
+type slotKey struct{ parent, fold string }
+
 // tree is a drive after one seq, or now when seq is forever. Changes that a
 // commit has made so far are in fresh.
 type tree struct {
@@ -68,6 +70,7 @@ type tree struct {
 	fresh map[string]node
 	names map[string]string // "parent/fold" to the id of a fresh entry
 	meter *meter            // of the story that walks it, if one does
+	miss  *slotKey          // last vacant slot, checked twice when creating a file by path
 }
 
 func (t *tree) metered(m *meter) *tree {
@@ -190,9 +193,16 @@ func (t *tree) child(parent, name string) (node, bool, error) {
 	}
 	n, ok := t.at[parent+"/"+fold]
 	if !ok {
+		if t.miss != nil && t.miss.parent == parent && t.miss.fold == fold {
+			return node{}, false, nil
+		}
 		var err error
-		if n, ok, err = t.slot(parent, fold); err != nil || !ok {
+		if n, ok, err = t.slot(parent, fold); err != nil {
 			return n, false, err
+		}
+		if !ok {
+			t.miss = &slotKey{parent, fold}
+			return node{}, false, nil
 		}
 		if n.Kind == api.Folder {
 			t.at[parent+"/"+fold] = n
@@ -269,6 +279,7 @@ func (t *tree) find(p string) (node, bool, error) {
 
 // put makes n part of the running commit.
 func (t *tree) put(n node) {
+	t.miss = nil
 	if t.fresh == nil {
 		t.fresh, t.names = map[string]node{}, map[string]string{}
 	}
