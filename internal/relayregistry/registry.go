@@ -1,5 +1,6 @@
 // Package relayregistry provisions hosted Bonito relays. Callers hold the
 // service directory's process lock for both offline edits and online serving.
+// Live callbacks run under the registry mutex and must not call back into it.
 package relayregistry
 
 import (
@@ -22,7 +23,7 @@ import (
 	"github.com/bonito-labs/drive/internal/relaypool"
 )
 
-// Serialize redemption across all HTTP requests, including separate handlers.
+// Serialize updates across all HTTP requests, including separate handlers.
 var mu sync.Mutex
 
 const filename = "tenants.json"
@@ -111,6 +112,12 @@ func save(dir string, records []record) error {
 
 // Add reserves one port pair and returns its one-time enrollment code.
 func Add(dir, host string, publicPort, controlPort int) (string, error) {
+	return Provision(dir, host, publicPort, controlPort, nil, nil)
+}
+
+// Provision reserves and activates one drive, then returns its enrollment code.
+// The callbacks must either both be set or both be nil for offline edits.
+func Provision(dir, host string, publicPort, controlPort int, activate func(relaypool.Tenant) error, rollback func(string) error) (string, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	records, err := read(dir)
@@ -118,18 +125,44 @@ func Add(dir, host string, publicPort, controlPort int) (string, error) {
 		return "", err
 	}
 	code := rand.Text()
-	records = append(records, record{host, publicPort, controlPort, rand.Text(), sha256.Sum256([]byte(code))})
-	if err := validate(records); err != nil {
-		return "", err
-	}
-	if err := save(dir, records); err != nil {
+	next := record{host, publicPort, controlPort, rand.Text(), sha256.Sum256([]byte(code))}
+	if err := commit(dir, records, next, activate, rollback); err != nil {
 		return "", err
 	}
 	return code, nil
 }
 
+// Bind before writing so an unavailable port cannot strand a registration.
+// Until the write succeeds, no client has received a token or activation code.
+func commit(dir string, records []record, next record, activate func(relaypool.Tenant) error, rollback func(string) error) error {
+	if (activate == nil) != (rollback == nil) {
+		return errors.New("both activation and rollback callbacks are required")
+	}
+	records = append(records, next)
+	if err := validate(records); err != nil {
+		return err
+	}
+	if activate == nil {
+		return save(dir, records)
+	}
+	t := next.tenant()
+	if err := activate(t); err != nil {
+		return err
+	}
+	if err := save(dir, records); err != nil {
+		return errors.Join(err, rollback(t.Public))
+	}
+	return nil
+}
+
 // Remove revokes both pending enrollment and future host registrations.
 func Remove(dir string, publicPort int) error {
+	return Revoke(dir, publicPort, nil)
+}
+
+// Revoke removes an assignment and disconnects its active relay. Use a nil
+// callback for offline edits. A failed disconnect restores the registration.
+func Revoke(dir string, publicPort int, deactivate func(string) error) error {
 	mu.Lock()
 	defer mu.Unlock()
 	records, err := read(dir)
@@ -138,7 +171,15 @@ func Remove(dir string, publicPort int) error {
 	}
 	for i, r := range records {
 		if r.PublicPort == publicPort {
-			return save(dir, slices.Delete(records, i, i+1))
+			if err := save(dir, slices.Delete(slices.Clone(records), i, i+1)); err != nil {
+				return err
+			}
+			if deactivate != nil {
+				if err := deactivate(r.tenant().Public); err != nil {
+					return errors.Join(err, save(dir, records))
+				}
+			}
+			return nil
 		}
 	}
 	return fmt.Errorf("no relay on public port %d", publicPort)
@@ -203,8 +244,12 @@ func Handler(dir, pin string) http.Handler {
 			http.Error(w, "invalid activation code", http.StatusUnauthorized)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"public": tenant.Public, "control": tenant.Control, "token": tenant.Token, "pin": pin})
+		writeConfig(w, tenant, pin)
 	})
 	return mux
+}
+
+func writeConfig(w http.ResponseWriter, tenant relaypool.Tenant, pin string) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"public": tenant.Public, "control": tenant.Control, "token": tenant.Token, "pin": pin})
 }

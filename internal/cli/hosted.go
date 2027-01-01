@@ -18,7 +18,7 @@ import (
 )
 
 func init() {
-	register(Command{Name: "relay-connect", Summary: "Save a hosted Bonito relay using an activation code from standard input", Run: func(ctx context.Context, env Env, args []string) error {
+	register(Command{Name: "relay-connect", Summary: "Save a hosted Bonito relay using --signup or a private activation code", Run: func(ctx context.Context, env Env, args []string) error {
 		return connectHostedRelay(ctx, env, args, nil)
 	}})
 }
@@ -34,8 +34,9 @@ func hostedRelayPath(env Env) (string, error) {
 func connectHostedRelay(ctx context.Context, env Env, args []string, transport http.RoundTripper) error {
 	fs := flags("relay-connect")
 	service := fs.String("service", "", "HTTPS origin of the hosted relay enrollment service")
+	signup := fs.Bool("signup", false, "request a new drive without an activation code on a service with open registration")
 	replace := fs.Bool("replace", false, "replace the saved hosted relay on this computer")
-	if _, ok, err := parse(env, fs, args, "relay-connect --service https://HOST [--replace]", 0); !ok {
+	if _, ok, err := parse(env, fs, args, "relay-connect --service https://HOST [--signup] [--replace]", 0); !ok {
 		return err
 	}
 	u, err := url.Parse(*service)
@@ -66,22 +67,28 @@ func connectHostedRelay(ctx context.Context, env Env, args []string, transport h
 	defer f.Close()
 
 	var code string
-	if isTerminal(env.Stdin) {
-		code, err = hiddenAnswer(ctx, env, "Relay activation code (hidden): ")
+	if *signup {
+		u.Path = "/v1/signup"
 	} else {
-		code, err = answer(ctx, env.Stdin)
-	}
-	if err != nil {
-		return errors.New("Could not read the activation code. Pipe it to standard input or use a terminal with hidden input.")
-	}
-	if len(code) < 26 || len(code) > 128 || strings.Trim(code, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
-		return Usagef("provide the relay activation code on standard input")
+		if isTerminal(env.Stdin) {
+			code, err = hiddenAnswer(ctx, env, "Relay activation code (hidden): ")
+		} else {
+			code, err = answer(ctx, env.Stdin)
+		}
+		if err != nil {
+			return errors.New("Could not read the activation code. Pipe it to standard input or use a terminal with hidden input.")
+		}
+		if len(code) < 26 || len(code) > 128 || strings.Trim(code, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
+			return Usagef("provide the relay activation code on standard input")
+		}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), nil)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+code)
+	if !*signup {
+		req.Header.Set("Authorization", "Bearer "+code)
+	}
 	client := http.Client{
 		Transport:     transport,
 		Timeout:       15 * time.Second,
@@ -94,6 +101,17 @@ func connectHostedRelay(ctx context.Context, env Env, args []string, transport h
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		if *signup {
+			switch resp.StatusCode {
+			case 404:
+				return errors.New("This relay requires an activation code. Omit --signup.")
+			case 429:
+				return errors.New("Too many registration attempts. Try again later.")
+			case 503:
+				return errors.New("Relay signup is unavailable or at capacity.")
+			}
+			return fmt.Errorf("relay signup failed (HTTP %d)", resp.StatusCode)
+		}
 		return fmt.Errorf("relay enrollment failed (HTTP %d). Check the service address and activation code.", resp.StatusCode)
 	}
 	const maxSize = 16 << 10

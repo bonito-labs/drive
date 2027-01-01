@@ -48,13 +48,47 @@ func TestHostedServiceJoin(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	ready := make(chan struct{})
-	go func() { done <- serveHosted(ctx, dir, "127.0.0.1", l, pub, func() { close(ready) }) }()
+	lock, err := tryLock(filepath.Join(dir, "service.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	var first int
+	for i := 0; i < 30; i++ {
+		n := 19000 + i*2
+		left, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(n))
+		if err != nil {
+			continue
+		}
+		right, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(n+1))
+		left.Close()
+		if err == nil {
+			first = n
+			right.Close()
+			break
+		}
+	}
+	if first == 0 {
+		t.Fatal("no adjacent free ports")
+	}
+	cfg := hostedOptions{bind: "127.0.0.1", host: "127.0.0.1", first: first, capacity: 1, rate: 1048576, tls: &tls.Config{Certificates: []tls.Certificate{pub}}}
+	go func() { done <- serveHosted(ctx, dir, l, cfg, func() { close(ready) }) }()
 	select {
 	case <-ready:
 	case err := <-done:
 		t.Fatal(err)
 	case <-time.After(10 * time.Second):
 		t.Fatal("startup timeout")
+	}
+	for _, path := range []string{"/operator", "/metrics"} {
+		resp, err := (&http.Client{Transport: tr, Timeout: 5 * time.Second}).Post("https://"+l.Addr().String()+path, "application/json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 404 {
+			t.Fatalf("public %s: %d", path, resp.StatusCode)
+		}
 	}
 	host := newComputer(t)
 	env := Env{Stdin: strings.NewReader(code), Stdout: io.Discard, Stderr: io.Discard, Getenv: func(k string) string { return host[k] }}
@@ -70,6 +104,25 @@ func TestHostedServiceJoin(t *testing.T) {
 	if strings.TrimSpace(host.ok(t, "cat", "pilot.md").out) != "delivered" {
 		t.Fatal("missing upload")
 	}
+	second := newComputer(t)
+	env.Getenv = func(k string) string { return second[k] }
+	env.Stdin = strings.NewReader("")
+	if err := connectHostedRelay(ctx, env, []string{"--service", "https://" + l.Addr().String(), "--signup"}, tr); err != nil {
+		t.Fatal(err)
+	}
+	second.up(t, "--hosted")
+	if r := op.ok(t, "relay-service", "list", "--data", dir); !strings.Contains(r.out, "127.0.0.1:"+strconv.Itoa(first)) {
+		t.Fatal("missing new tenant")
+	}
+	if r := op.ok(t, "relay-service", "metrics", "--data", dir); !strings.Contains(r.out, "bonito_relay_drives 2") || !strings.Contains(r.out, "bonito_relay_bytes_total ") {
+		t.Fatal("missing metrics")
+	}
+	op.ok(t, "relay-service", "remove", "--data", dir, "--port", strconv.Itoa(first))
+	second.ok(t, "down")
+	op.ok(t, "relay-service", "add", "--data", dir, "--host", "127.0.0.1", "--port", strconv.Itoa(first), "--control-port", strconv.Itoa(first+1))
+	if strings.TrimSpace(peer.ok(t, "cat", "pilot.md").out) != "delivered" {
+		t.Fatal("first tenant interrupted")
+	}
 	host.ok(t, "down")
 	cancel()
 	select {
@@ -80,6 +133,7 @@ func TestHostedServiceJoin(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("shutdown timeout")
 	}
+	lock.Close()
 	op.ok(t, "relay-service", "remove", "--data", dir, "--port", port(a))
 }
 

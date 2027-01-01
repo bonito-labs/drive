@@ -30,8 +30,18 @@ func ValidSecret(secret string) bool {
 // HTTPS stream. Control must be a TLS listener. Each host connection carries
 // exactly one client. Only the host sends the registration secret.
 func Serve(ctx context.Context, public, control net.Listener, secret string) error {
+	return ServeWithOptions(ctx, public, control, secret, Options{})
+}
+
+// ServeWithOptions runs a single drive with its own bandwidth budget.
+func ServeWithOptions(ctx context.Context, public, control net.Listener, secret string, options Options) error {
 	defer public.Close()
 	defer control.Close()
+	if options.BytesPerSecond < 0 {
+		return errors.New("negative relay bandwidth limit")
+	}
+	traffic := newTraffic(options)
+	stats := traffic.stats
 	if !ValidSecret(secret) {
 		return errors.New("invalid relay secret")
 	}
@@ -59,6 +69,7 @@ func Serve(ctx context.Context, public, control net.Listener, secret string) err
 					handle(c)
 				})
 			default:
+				stats.rejected.Add(1)
 				c.Close()
 			}
 		}
@@ -74,6 +85,7 @@ func Serve(ctx context.Context, public, control net.Listener, secret string) err
 				// until it finishes and closes both ends.
 				<-client.done
 			case <-time.After(handshakeTimeout):
+				stats.timeouts.Add(1)
 			case <-ctx.Done():
 			}
 		})
@@ -81,27 +93,33 @@ func Serve(ctx context.Context, public, control net.Listener, secret string) err
 	wg.Go(func() {
 		accept(control, maxWaiting+maxPublic, func(host net.Conn) {
 			if _, ok := host.(*tls.Conn); !ok {
+				stats.rejected.Add(1)
 				return
 			}
 			host.SetDeadline(time.Now().Add(handshakeTimeout))
 			r := bufio.NewReaderSize(host, 2048)
 			line, err := r.ReadSlice('\n')
 			if err != nil || r.Buffered() != 0 || subtle.ConstantTimeCompare(line, []byte("BONITO/1 "+secret+"\n")) != 1 {
+				stats.rejected.Add(1)
 				return
 			}
 			select {
 			case waiting <- struct{}{}:
+				stats.registrations.Add(1)
+				stats.waiting.Add(1)
 			default:
+				stats.rejected.Add(1)
 				return
 			}
 			client := pair(ctx, host, clients)
+			stats.waiting.Add(-1)
 			<-waiting
 			if client != nil {
 				defer close(client.done)
 				host.SetWriteDeadline(time.Now().Add(handshakeTimeout))
 				if _, err := io.WriteString(host, "START\n"); err == nil {
 					host.SetDeadline(time.Time{})
-					Splice(ctx, host, client)
+					traffic.splice(ctx, host, client)
 				}
 			}
 		})
@@ -152,6 +170,15 @@ func pair(ctx context.Context, host net.Conn, clients <-chan *clientConn) *clien
 // Splice forwards a full-duplex stream until either side closes or ctx ends.
 // Both connections are closed before it returns.
 func Splice(ctx context.Context, a, b net.Conn) {
+	newTraffic(Options{}).splice(ctx, a, b)
+}
+
+func (t traffic) splice(ctx context.Context, a, b net.Conn) {
+	t.stats.streams.Add(1)
+	t.stats.active.Add(1)
+	defer t.stats.active.Add(-1)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	done := make(chan struct{})
 	closeBoth := func() {
 		a.Close()
@@ -160,11 +187,12 @@ func Splice(ctx context.Context, a, b net.Conn) {
 	stop := context.AfterFunc(ctx, closeBoth)
 	defer stop()
 	go func() {
-		io.Copy(a, b)
-		closeBoth()
+		io.Copy(meteredWriter{ctx, a, t}, b)
+		cancel()
 		close(done)
 	}()
-	io.Copy(b, a)
+	io.Copy(meteredWriter{ctx, b, t}, a)
+	cancel()
 	closeBoth()
 	<-done
 }

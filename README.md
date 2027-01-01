@@ -489,7 +489,13 @@ Scripts can set `BONITO_CLOUD_KEY`, or pass the key on the input with `--key-std
 
 ### Hosted relay pilot
 
-This build includes the hosted relay software. There is no public endpoint bundled with it. If an operator gave you a service URL and one-time code, run the following on the **drive computer**. Replace the example URL and enter the code at the hidden prompt.
+Use the HTTPS address of a running service. No public Bonito endpoint is bundled. If the operator enabled self-service registration, run this once on the **drive computer** with the actual service URL.
+
+```sh
+bonito relay-connect --service https://relay.example.com --signup
+```
+
+For an invite-only service, use this command instead and enter your one-time code at the hidden prompt.
 
 ```sh
 bonito relay-connect --service https://relay.example.com

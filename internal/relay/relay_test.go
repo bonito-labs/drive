@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -42,7 +43,10 @@ func TestServe(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	stopped := make(chan error, 1)
-	go func() { stopped <- Serve(ctx, public, control, "test-secret") }()
+	var metrics Metrics
+	go func() {
+		stopped <- ServeWithOptions(ctx, public, control, "test-secret", Options{BytesPerSecond: 1024, Metrics: &metrics})
+	}()
 	register := func(secret string) net.Conn {
 		t.Helper()
 		c, err := tls.Dial("tcp", control.Addr().String(), &tls.Config{RootCAs: roots})
@@ -75,6 +79,13 @@ func TestServe(t *testing.T) {
 	// Shutdown must unblock an established stream, a waiting control, and
 	// a pending handshake before Serve returns.
 	expect(t, register("test-secret"), "READY\n")
+	w := httptest.NewRecorder()
+	metrics.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	for _, want := range []string{"active_streams 1", "waiting_hosts 1", "streams_total 1", "registrations_total 2", "bytes_total 14", "rejections_total 1"} {
+		if !strings.Contains(w.Body.String(), "\nbonito_relay_"+want+"\n") {
+			t.Fatalf("missing %s in %s", want, w.Body)
+		}
+	}
 	stalled, err := net.Dial("tcp", control.Addr().String())
 	if err != nil {
 		t.Fatal(err)
@@ -89,6 +100,58 @@ func TestServe(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("relay shutdown stalled")
 	}
+	if metrics.active.Load() != 0 || metrics.waiting.Load() != 0 {
+		t.Fatal("gauges not cleared on shutdown")
+	}
+}
+
+func TestSharedBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var metrics Metrics
+		opts := Options{BytesPerSecond: 100, Metrics: &metrics}
+		drive := newTraffic(opts)
+		now := time.Now()
+		write := func(drive traffic, n int) {
+			w := meteredWriter{t.Context(), io.Discard, drive}
+			if _, err := w.Write(make([]byte, n)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(drive, 10)
+		write(newTraffic(opts), 10) // another drive has a full burst
+		if time.Since(now) != 0 {
+			t.Fatal("drive budgets not independent")
+		}
+		write(drive, 50) // another stream on the first drive shares its budget
+		if time.Since(now) != 500*time.Millisecond || metrics.bytes.Load() != 70 {
+			t.Fatalf("elapsed %v, bytes %d", time.Since(now), metrics.bytes.Load())
+		}
+	})
+}
+
+func TestBandwidthCancel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		d := newTraffic(Options{BytesPerSecond: 1})
+		a, b := net.Pipe()
+		c, e := net.Pipe()
+		defer a.Close()
+		defer e.Close()
+		done := make(chan struct{})
+		go func() { d.splice(ctx, b, c); close(done) }()
+		now := time.Now()
+		if _, err := a.Write([]byte("abc")); err != nil {
+			t.Fatal(err)
+		}
+		expect(t, e, "a")
+		synctest.Wait()
+		cancel()
+		<-done
+		if time.Since(now) != 0 || d.stats.bytes.Load() != 1 {
+			t.Fatal("cancel did not interrupt the bandwidth wait")
+		}
+	})
 }
 
 func TestWaitingHostDisconnect(t *testing.T) {

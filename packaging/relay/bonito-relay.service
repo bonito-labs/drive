@@ -9,7 +9,8 @@ Group=bonito-relay
 StateDirectory=bonito-relay
 StateDirectoryMode=0700
 UMask=0077
-ExecStart=/usr/local/bin/bonito relay-service serve --data /var/lib/bonito-relay --listen :443 --cert /etc/bonito-relay/fullchain.pem --key /etc/bonito-relay/privkey.pem
+EnvironmentFile=/etc/bonito-relay/relay.env
+ExecStart=/usr/local/bin/bonito relay-service serve --data /var/lib/bonito-relay --listen :443 --domain ${RELAY_DOMAIN} --signup-host=${SIGNUP_HOST} --first-port ${FIRST_PORT} --max-drives ${MAX_DRIVES} --bytes-per-second ${BYTES_PER_SECOND}
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes

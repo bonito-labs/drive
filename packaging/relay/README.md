@@ -1,44 +1,56 @@
-# Operate a Bonito hosted relay pilot
+# Operate a Bonito hosted relay
 
-One process serves several independent drive computers. Each gets its own pair of TCP ports and registration token. Enrollment uses a publicly trusted HTTPS certificate. Registration uses a separate persistent TLS identity. The joining CLI checks the drive key from its invite. The relay sees traffic timing, network addresses and byte counts and forwards encrypted drive traffic.
+One Linux process can serve several independent drives. Each drive has a port pair and registration token. The joining CLI pins the drive key from its invite. The relay sees connection metadata and forwards encrypted drive traffic.
 
-This is an invite-only pilot. Adding or revoking a drive briefly disconnects every drive on this instance. There is no self-service signup, billing, automatic certificate renewal or per-drive bandwidth quota. Plan capacity and monitor traffic before expanding access.
+## Deploy with systemd
 
-## Prepare a Linux host
+Use a dedicated host with a stable address. Point a DNS name directly at it. Install the matching Linux Bonito binary at `/usr/local/bin/bonito` and create a system user and group named `bonito-relay`. The [unit](bonito-relay.service) creates a private state directory on first start. It can start with zero drives.
 
-Use a dedicated host with a stable address and DNS. Replace `relay.example.com` below. Install the matching Bonito binary at `/usr/local/bin/bonito`. Create a system user and group named `bonito-relay`. Install a trusted full chain and private key for the DNS name in `/etc/bonito-relay/` as shown in the [systemd unit](bonito-relay.service). Allow the service account to read them. Keep the key private and restart the unit after renewing it.
+Allow TCP 443 for enrollment and automatic HTTPS. The unit uses `--domain`, which accepts the ACME subscriber terms and obtains and renews a certificate through autocert. Keep 443 directly reachable for TLS challenges. To supply an existing certificate instead, replace `--domain ${RELAY_DOMAIN}` in the unit with `--cert /path/to/fullchain.pem --key /path/to/privkey.pem`, grant the service account read access, and restart after renewing it.
 
-Open TCP 443 for enrollment. For each drive, allow its public port from joining clients and its control port from the drive computer. These two ports require raw TCP passthrough. Choose unused ports above 1024. The service binds all interfaces unless configured with `--bind IP` for drive traffic and `--listen IP:PORT` for enrollment.
-
-## Issue access
-
-Run the following from this directory. The last command prints a secret once. Share it privately with the drive owner along with the enrollment URL. Keep it out of logs and command arguments.
+From this directory, copy the example once and replace the example domain before starting the service.
 
 ```sh
+sudo install -d -m 755 /etc/bonito-relay
+sudo install -m 600 relay.env.example /etc/bonito-relay/relay.env
+sudoedit /etc/bonito-relay/relay.env
 sudo install -m 644 bonito-relay.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo install -d -m 700 -o bonito-relay -g bonito-relay /var/lib/bonito-relay
-sudo -u bonito-relay /usr/local/bin/bonito relay-service add --data /var/lib/bonito-relay --host relay.example.com --port 7421 --control-port 7422
-```
-
-Repeat the last command with a new port pair for each additional drive. Keep a private record of which owner has each public port. Start the service with at least one registration.
-
-```sh
 sudo systemctl enable --now bonito-relay
 sudo systemctl status bonito-relay
 ```
 
-Have the owner follow the [hosted relay setup](../../README.md#hosted-relay-pilot) with `https://relay.example.com`. Confirm that a second computer on another network can join, write a file and read it back. Verify that the owner sees the same contents.
+The [example configuration](relay.env.example) defaults to invite-only. Configuration edits require a restart. Adding or revoking individual drives takes effect immediately while other drives stay online.
 
-## Revoke or recover access
+## Choose how people register
 
-Stop the service before changing registrations. Remove the drive by its public port. This revokes pending codes and the drive registration token. It does not revoke accounts on the drive itself.
+**Self-service.** Set `SIGNUP_HOST` to the same DNS name as `RELAY_DOMAIN`. Open TCP ports 17000 through 17063 with the example settings. Each slot uses two consecutive ports starting at `FIRST_PORT`. Allow raw TCP traffic from clients to the first port and from drive computers to the second. Keep this range outside the host's ephemeral port range. With the default 32 slots, registrations beyond capacity receive HTTP 503.
+
+Anyone who can reach the service can claim a slot without an account when signup is enabled. Attempts are limited to three per minute per IPv4 address or IPv6 /64 and 30 per minute overall. These counters reset on restart. Slots persist until revoked, including when a signup response is lost. Monitor usage and keep signup disabled if you need verified owners. Clearing `SIGNUP_HOST` disables new public registrations and preserves existing drives.
+
+**Operator invitations.** Reserve two unused ports outside the signup range and allow the same raw TCP traffic. Run the following on the server, replacing the example host. The command prints a one-time code. Deliver it privately with the HTTPS service URL. Codes remain valid until used or revoked.
 
 ```sh
-sudo systemctl stop bonito-relay
+sudo -u bonito-relay /usr/local/bin/bonito relay-service add --data /var/lib/bonito-relay --host relay.example.com --port 7421 --control-port 7422
+```
+
+Have owners follow the [hosted relay setup](../../README.md#hosted-relay-pilot). Verify that a second computer on another network can join and write a file that the drive owner can read.
+
+## Monitor and revoke
+
+Run these on the relay host. The first command prints public and control addresses. The second prints aggregate Prometheus metrics for allocated drives, active streams, waiting hosts, registrations, encrypted bytes, rejections and pairing timeouts. Counters reset on restart. The commands use an authenticated loopback listener. No public monitoring or management endpoint is enabled.
+
+```sh
+sudo -u bonito-relay /usr/local/bin/bonito relay-service list --data /var/lib/bonito-relay
+sudo -u bonito-relay /usr/local/bin/bonito relay-service metrics --data /var/lib/bonito-relay
+```
+
+The default bandwidth cap is 10 MiB/s per drive across all streams and both directions. Set `BYTES_PER_SECOND=0` for unlimited throughput. This limits transfer rate. There is no monthly data allowance or billing system.
+
+To disconnect and revoke one drive, use its public port. This also invalidates pending enrollment codes for that registration. It leaves accounts on the drive intact.
+
+```sh
 sudo -u bonito-relay /usr/local/bin/bonito relay-service remove --data /var/lib/bonito-relay --port 7421
 ```
 
-If an activation response was lost or credentials were exposed, add the drive again with the same ports to generate a fresh code. Start the service with `sudo systemctl start bonito-relay` if any registrations remain. The owner can enroll again with `--replace` and restart the drive with `--hosted`. Codes remain valid until used or revoked.
-
-Keep the state directory private and persistent. It contains the registration tokens and TLS key. Restoring an older registry can reactivate revoked credentials or consumed codes. Reissue affected registrations before reopening access.
+For lost credentials, revoke and reissue the registration. The owner can run `relay-connect --replace` and restart with `--hosted`. Keep the state directory private and persistent. It contains registration tokens, TLS keys and temporary operator credentials. Restoring an older registry may reactivate revoked registrations or consumed codes. Reissue affected registrations before reopening access.
