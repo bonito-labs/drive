@@ -18,7 +18,7 @@ If the connection drops during setup, reload the HTTPS page. If it still asks fo
 
 ## Keep access
 
-Before signing out, use **Agents and devices** → **Sign in another browser**. You can also [install Bonito](../../README.md#1-install) on your computer and run the following with your own service address.
+Before signing out, use **Agents and devices** → **Sign in another browser**. You can also [install Bonito](../../README.md#download) on your computer and run the following with your own service address.
 
 ```sh
 bonito login https://your-service.onrender.com
@@ -32,5 +32,5 @@ Follow the printed link in your signed-in browser and approve the matching code.
 
 - Keep the disk mounted at `/var/data` and `BONITO_HOME` at `/var/data/bonito`. Changing either can start an empty drive. Keep the generated `onrender.com` address enabled for sign-in links.
 - The public endpoint uses Render's HTTPS proxy. Keep untrusted services off the same private network. Only deploy code you trust with the persistent disk.
-- Automatic deploys are off. Before a manual update, [back up the server](../../README.md#backups) and keep an independent copy outside the service. Expect a short outage on redeploy because [a persistent disk attaches to one instance](https://render.com/docs/disks).
+- Automatic deploys are off. Before a manual update, [back up the server](../../docs/hosting.md#backups) and keep an independent copy outside the service. Expect a short outage on redeploy because [a persistent disk attaches to one instance](https://render.com/docs/disks).
 - To stop charges, export or back up your data and delete the service and disk in Render. Deleting the disk removes the drive and its history.

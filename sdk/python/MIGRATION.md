@@ -438,7 +438,7 @@ Drive.restore(file, *, rev=None, to='', id='', message='') -> Written
 A path is enough for an unambiguous deletion. If another file occupied
 that name, use the reviewed ID and revision. Choose `to` for a deleted
 file when restoring it elsewhere. A live file stays where it is.
-The [CLI's folder rollback](../../README.md) accepts `--at` and `--exact`.
+The [CLI's folder rollback](../../docs/guide.md#everyday-use) accepts `--at` and `--exact`.
 This SDK's `restore` has neither option. `list(as_of=...)` only reads history.
 
 ```python

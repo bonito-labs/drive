@@ -36,7 +36,7 @@ Unused self-service signups expire after `SIGNUP_TTL` (CLI `--signup-ttl`, defau
 sudo -u bonito-relay /usr/local/bin/bonito relay-service add --data /var/lib/bonito-relay --host relay.example.com --port 7421 --control-port 7422
 ```
 
-Have owners follow the [hosted relay setup](../../README.md#hosted-relay-pilot). Verify that a second computer on another network can join and write a file that the drive owner can read.
+Have owners follow the [hosted relay setup](../../docs/hosting.md#hosted-relay-pilot). Verify that a second computer on another network can join and write a file that the drive owner can read.
 
 ## Monitor and revoke
 

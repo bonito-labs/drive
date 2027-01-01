@@ -47,3 +47,25 @@ To use an installed Chrome browser for the Chromium project, set `BONITO_CHROME_
 5. **Check the boundary.** Local tests verify the software and workflow. Public availability, hosting costs and performance across regions need separate evidence from a real deployment. Keep those claims out of release notes until measured.
 
 The broader [release checks](../scripts/gate.sh) include mount behavior and separate opt-in tasks that call real agent accounts. Gate 13 checks the local walkthrough with sample writes. Gate 14 measures actual agent tasks when explicitly enabled.
+
+## Benchmark agent handoffs
+
+From a checkout with Go 1.26 or newer, start a temporary server and measure concurrent writes and verified reads.
+
+```sh
+go run ./bench/agents -agents 16 -rounds 10 -bytes 1024
+```
+
+The [remote benchmark](../bench/agents/README.md) can also run against an existing server from multiple machines. Each client writes its own file, then reads a peer's file and checks the revision and contents. The [benchmark guide](../bench/agents/README.md) explains the JSON output and workload limits. The [Agent benchmarks workflow](../.github/workflows/agent-benchmarks.yml) runs 2 through 1,000 clients on one runner and saves the raw reports. These measurements cover local HTTP traffic. They do not establish capacity across remote machines.
+
+## More checks
+
+Run these from the repository root.
+
+```sh
+sh scripts/check.sh     # formatting, vet, builds for every platform and the short tests
+scripts/gate.sh         # the claims Bonito has to prove, one by one
+go run ./bench -target serve -quick   # speed on your machine
+```
+
+`test/chaos` kills servers and mounts, cuts the network and then looks for every line that was saved.

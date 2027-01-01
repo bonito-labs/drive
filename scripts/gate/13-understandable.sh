@@ -45,7 +45,7 @@ measured="$steps local quickstart steps including fixture writes passed in ${too
 # 13-newcomers.txt holds a line for everyone who did the quickstart with nothing but
 # the README: the sum of the text they had, the date, who, and "ok" or what the
 # text led them into. A changed text has to be read again.
-text=$(awk '/^## /{on = $0 == "## Quickstart" || $0 == "## Try locally"} on' README.md | cksum | tr ' ' -)
+text=$(awk '/^## /{on = $0 == "## Download" || $0 == "## Try locally"} on' README.md | cksum | tr ' ' -)
 people=$(grep -c "^$text [0-9-]* person ok\$" scripts/gate/13-newcomers.txt)
 agents=$(grep -c "^$text [0-9-]* agent ok\$" scripts/gate/13-newcomers.txt)
 lost=$(grep "^$text " scripts/gate/13-newcomers.txt | grep -vc " ok\$")
