@@ -32,7 +32,7 @@ cd ..
 python3 scripts/drivecheck.py --rounds 2 --browser
 ```
 
-To use an installed Chrome browser for the Chromium project, set `BONITO_CHROME_CHANNEL=chrome`. The browser checks start their own loopback servers. They cover owner setup, agent credentials, editing through two independent credentials, sign-out and invitations. They also check storage migration and simulate losing relay access while sharing a file or inviting someone. Every selected test must pass in both browsers. A skipped test or empty spec file fails the round. The browser uses a local TLS fixture. The CLI tests cover the HTTPS proxy path separately.
+To use an installed Chrome browser for the Chromium project, set `BONITO_CHROME_CHANNEL=chrome`. The browser checks start their own loopback servers. They cover owner setup, agent credentials, editing through two independent credentials, sign-out and invitations. They interrupt startup, reload the original sign-in link and check that it still works. They also check storage migration and simulate losing relay access while sharing a file or inviting someone. Every selected test must pass in both browsers. A skipped test or empty spec file fails the round. The browser uses a local TLS fixture. The CLI tests cover the HTTPS proxy path separately.
 
 ## Improve one outcome per pass
 

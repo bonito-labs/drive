@@ -97,6 +97,10 @@
 html, body, #app { height: 100%; }
 body { margin: 0; overflow-x: auto; overflow-y: hidden; }
 #app { min-width: 640px; }
+/* The HTML can still offer help if the connection drops during startup. */
+#opening { position: fixed; inset: 0; animation: waiting-for-drive 1ms 2500ms backwards; }
+@keyframes waiting-for-drive { from { visibility: hidden; } }
+@media (scripting: none) { #opening { display: none; } }
 h1, h2, h3, p, ul, ol, dl, dd, figure, fieldset { margin: 0; padding: 0; border: 0; }
 h1, h2, h3 { font-size: inherit; font-weight: 600; }
 ul, ol { list-style: none; }

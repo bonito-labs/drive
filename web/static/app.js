@@ -324,3 +324,4 @@ keepFocus();
 followAccent();
 followWindow();
 render(html`<${App} /><${WindowStrip} />`, document.getElementById("app"));
+document.getElementById("opening")?.remove();

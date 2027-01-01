@@ -9,6 +9,29 @@ test.beforeEach(({ browserName, problems }) => {
   if (browserName === "webkit") problems.allow(/web-inspector:\/\/bootstrap\.js$/, /^Refused to apply a stylesheet because its hash/);
 });
 
+test("a missing module can be retried without losing the one-use sign-in link", async ({ page, client, problems }) => {
+  problems.allow(/status of 503 .*\/views\/files\.js/);
+  const files = "**/views/files.js";
+  await page.route(files, (route) => route.fulfill({ status: 503, contentType: "application/javascript", body: "" }));
+  await page.goto(await signInLink(client));
+  const opening = page.getByRole("region", { name: "Bonito Drive is taking a while to open" });
+  await expect(opening).toBeVisible();
+  expect(await page.evaluate(() => Boolean(location.hash))).toBe(true);
+  await page.unroute(files);
+  await opening.getByRole("button", { name: "Reload page" }).press("Enter");
+  await expect(drivesNav(page)).toBeVisible();
+  await expect(page.locator("#opening")).toHaveCount(0);
+  expect(await page.evaluate(() => Boolean(location.hash))).toBe(false);
+});
+
+test("the page explains how to recover even when both startup scripts fail", async ({ page, client, problems }) => {
+  problems.allow(/status of 503 .*\/(app|opening)\.js/);
+  await page.route("**/{app,opening}.js", (route) => route.fulfill({ status: 503, contentType: "application/javascript", body: "" }));
+  await page.goto(client.url);
+  await expect(page.getByText("Check your connection to the drive, then reload this page.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reload page" })).toHaveCount(0);
+});
+
 test("a dropped sign-in waits for a click and checks who is here again", async ({ page, client, problems }) => {
   problems.allow(/ERR_CONNECTION_FAILED .*\/v1\/session$/, /access control checks|Blocked by Web Inspector|Could not connect/);
   const drive = await client.drive({ "Plans/budget.txt": "one" });
