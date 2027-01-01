@@ -193,7 +193,7 @@ function Destination({ batch, store }) {
     }
     navigate(urlFor("trash", store.info.id));
   };
-  return html`<${Link} href=${href} onClick=${open}>${place}<//>`;
+  return html`<${Link} href=${href} title=${visibleName(folder || store.info.name)} onClick=${open}>${place}<//>`;
 }
 
 const nameOf = ({ files }) => !files.length ? "Folders" : files.length === 1 ? files[0].path.split("/").at(-1) : plural(files.length, "file");

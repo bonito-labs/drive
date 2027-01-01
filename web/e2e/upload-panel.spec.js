@@ -212,12 +212,12 @@ test("stop from the keyboard, continue from the strip and start the next transfe
   expect(await drive.read("second.txt")).toBe("second");
 });
 
-for (const [width, height] of [[640, 400], [1280, 720]]) {
+for (const [width, height, folder] of [[640, 400, "Approved deliverables for the January launch"], [1280, 720, ""]]) {
   test(`compact strip fits cleanly at ${width}x${height} without horizontal overflow`, async ({ page, client, signIn }) => {
     await page.setViewportSize({ width, height });
-    const drive = await client.drive({ "keep.txt": "ok" });
+    const drive = await client.drive({ [folder ? `${folder}/keep.txt` : "keep.txt"]: "ok" });
     await signIn();
-    await page.goto(drive.url());
+    await page.goto(drive.url(folder));
     await expect(link(page, "keep.txt")).toBeVisible();
 
     const release = Promise.withResolvers();
@@ -230,7 +230,15 @@ for (const [width, height] of [[640, 400], [1280, 720]]) {
     try {
       await Promise.all([page.waitForRequest(missing), choose(page, [["a-very-long-upload-filename-for-layout-check.txt", "x".repeat(80_000)]])]);
       await expect(panel(page).getByRole("progressbar")).toBeVisible();
-      expect(await panel(page).getByRole("link", { name: drive.name }).evaluate((el) => el.getBoundingClientRect().right <= el.closest(".batch-name").getBoundingClientRect().right + 1)).toBe(true);
+      const destination = panel(page).getByRole("link", { name: folder || drive.name, exact: true });
+      await expect(destination).toBeVisible();
+      await expect(destination).toHaveAttribute("title", folder || drive.name);
+      const fits = await destination.evaluate((el) => {
+        const row = el.closest(".batch-name").getBoundingClientRect();
+        const link = el.getBoundingClientRect();
+        return link.left >= row.left - 1 && link.right <= row.right + 1;
+      });
+      expect(fits).toBe(true);
       await toggle(page).click();
       await expect(panel(page)).toHaveClass(/is-collapsed/);
       const box = await panel(page).boundingBox();

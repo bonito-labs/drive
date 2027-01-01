@@ -168,25 +168,42 @@ function useElsewhere(query, here) {
     const count = async (api) => {
       const ranked = /[\p{L}\p{N}]/u.test(query) ? await api.search({ query, limit: 1 }, signal).catch(() => undefined) : undefined;
       if (ranked?.total) return ranked;
+      signal.throwIfAborted();
       const { entries, more } = await api.list({ recursive: true, glob: globForSearch(query), limit: NAMES }, signal);
       return { total: entries.length, more };
     };
     const run = async () => {
       const { drives } = await request("GET", "/v1/drives", { signal });
+      const others = drives.filter((drive) => drive.id !== here);
       const found = [];
-      for (const { id, name } of drives.filter((drive) => drive.id !== here)) {
-        const { total, more } = await count(openDrive(id)).catch(() => ({ total: 0 }));
-        if (signal.aborted) return;
-        if (!total) continue;
-        found.push({ id, name, total, more });
-        setState({ query, found: [...found] });
-        if (found.length === ELSEWHERE) return;
-      }
+      // Reserve a place for each lookup, so a late match never displaces a
+      // link already on screen. An empty drive gives its place back.
+      let slots = ELSEWHERE;
+      let next = 0;
+      const scan = async () => {
+        while (!signal.aborted && slots && next < others.length) {
+          const order = next++;
+          const { id, name } = others[order];
+          slots--;
+          const { total, more } = await count(openDrive(id)).catch(() => ({ total: 0 }));
+          if (signal.aborted) return;
+          if (!total) {
+            slots++;
+            continue;
+          }
+          found.push({ order, id, name, total, more });
+          found.sort((a, b) => a.order - b.order);
+          setState({ query, here, found: [...found] });
+        }
+      };
+      // Leave connections free for the current drive and its preview.
+      await Promise.all([scan(), scan(), scan()]);
     };
+    setState({ query, here, found: [] });
     run().catch(() => {});
     return () => controller.abort();
   }, [query, here]);
-  return state.query === query ? state.found : [];
+  return state.query === query && state.here === here ? state.found : [];
 }
 
 // A preview can open an editor without going through the row. Keep the selection

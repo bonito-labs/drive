@@ -1009,7 +1009,8 @@ body:has(.select-bar) .toasts { bottom: 96px; bottom: calc(anchor(--selection to
 .batch + .batch, .upload-list details { margin-top: 12px; }
 .batch-name { display: flex; gap: .3em; white-space: nowrap; }
 .batch-name > * { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; }
-.batch-name > .muted { flex: 0 1 auto; max-width: 65%; }
+.batch-name > .muted { display: flex; gap: .25em; flex: 0 1 auto; max-width: 65%; }
+.batch-name > .muted > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .batch-state { display: flex; align-items: center; justify-content: space-between; }
 .batch-state .button { height: 20px; margin: -2px -5px -2px 0; padding: 0 4px; border-radius: 4px; font-size: 12px; }
 

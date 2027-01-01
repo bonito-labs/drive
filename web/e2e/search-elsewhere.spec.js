@@ -26,6 +26,32 @@ test("a search says which other drives have the words, and goes there", async ({
   await expect(others).toHaveText([new RegExp(`${there.name}\\s*1 file$`)]);
 });
 
+test("a slow drive keeps its place without delaying other matches or requesting a sixth", async ({ page, client, signIn }) => {
+  const here = await client.drive({ "Here.md": "Nothing much" });
+  const ids = new Set();
+  for (let i = 0; i < 7; i++) ids.add((await client.drive({ "Orbit.md": "Notes" })).id);
+  const { drives } = await client.send("GET", "/v1/drives");
+  const peers = drives.filter(({ id }) => ids.has(id));
+  const { promise: held, resolve: release } = Promise.withResolvers();
+  const searched = [];
+  await page.route("**/v1/drives/*/search", async (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-2);
+    if (ids.has(id)) searched.push(id);
+    if (id === peers[0].id) await held;
+    await route.continue();
+  });
+  await signIn();
+  const links = page.getByRole("region", { name: "Search results" }).getByRole("listitem").getByRole("link");
+  try {
+    await page.goto(here.url("", "search") + "?q=orbit");
+    await expect(links).toHaveText(peers.slice(1, 5).map(({ name }) => name));
+  } finally {
+    release();
+  }
+  await expect(links).toHaveText(peers.slice(0, 5).map(({ name }) => name));
+  expect(searched.sort()).toEqual(peers.slice(0, 5).map(({ id }) => id).sort());
+});
+
 test("the chosen result stays in view when the other drives appear below", async ({ page, client, signIn }) => {
   const here = await client.drive(Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`Buoy ${i}.md`, "a"])));
   const there = await client.drive({ "Buoy.md": "a" });
