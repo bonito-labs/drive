@@ -1,6 +1,6 @@
 # Hosting and sharing Bonito Drive
 
-[Install Bonito](../README.md#download) on each computer you want to connect. These instructions follow [the source on main](../README.md#build-from-source). Build from source for relays, browser setup and persistent drive provisioning.
+[Install Bonito](../README.md#download) on each computer you want to connect. [Version 0.2.0](releases/v0.2.0.md) includes relay connections, browser setup and persistent drive provisioning.
 
 | What you want | Where to start |
 | --- | --- |
