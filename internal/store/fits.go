@@ -33,10 +33,7 @@ func (c *commit) fits(accepting bool) error {
 		if !there {
 			continue
 		}
-		_, known, err := before.node(id)
-		if err != nil {
-			return err
-		}
+		known := r.prev != 0
 		was := ""
 		if !known && !accepting {
 			was = c.log[first[id]].n.Path
