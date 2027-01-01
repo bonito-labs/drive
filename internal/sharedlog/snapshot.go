@@ -193,14 +193,35 @@ func (l *Log) Restore(ctx context.Context, s Snapshot, file string) (err error) 
 			os.Remove(tmp.Name())
 		}
 	}()
-	if err := each(ctx, len(m.chunks), func(ctx context.Context, i int) error {
+	// Fetch each chunk once. A short last chunk needs its own length check
+	// even if the manifest gives it the name of a full one.
+	group := map[chunk]int{}
+	var positions [][]int
+	full := int(m.size() / chunkSize)
+	for i, c := range m.chunks {
+		if j, ok := group[c]; ok && i < full {
+			positions[j] = append(positions[j], i)
+			continue
+		}
+		group[c] = len(positions)
+		positions = append(positions, []int{i})
+	}
+	if err := each(ctx, len(positions), func(ctx context.Context, j int) error {
+		i := positions[j][0]
 		offset := int64(i) * chunkSize
 		raw, err := l.chunk(ctx, m.chunks[i], int(min(chunkSize, m.size()-offset)))
 		if err != nil {
 			return err
 		}
-		_, err = tmp.WriteAt(raw, offset)
-		return err
+		for _, pos := range positions[j] {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if _, err := tmp.WriteAt(raw, int64(pos)*chunkSize); err != nil {
+				return err
+			}
+		}
+		return nil
 	}); err != nil {
 		return err
 	}
