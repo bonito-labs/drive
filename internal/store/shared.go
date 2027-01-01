@@ -121,13 +121,14 @@ type shared struct {
 	old  atomic.Bool // the tables are of an older version
 	view atomic.Pointer[view]
 
-	latest  atomic.Int64 // the time of the newest round
-	active  atomic.Int64
-	asleep  atomic.Bool
-	reading chan struct{} // the poller or writer is fetching rounds
-	nudge   chan struct{}
-	due     chan struct{}
-	saving  sync.Mutex // held while a snapshot is made
+	latest   atomic.Int64 // the time of the newest round
+	active   atomic.Int64
+	asleep   atomic.Bool
+	reading  chan struct{}   // the poller or writer is fetching rounds
+	checking <-chan struct{} // closed when the snapshot lookup ends, accessed with reading held
+	nudge    chan struct{}
+	due      chan struct{}
+	saving   sync.Mutex // held while a snapshot is made
 
 	// step is called at each point where a crash leaves something else behind,
 	// and where several goroutines take turns.

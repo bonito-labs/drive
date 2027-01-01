@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -225,6 +226,80 @@ func TestSharedCatchesUpWhereRequestsAreLimited(t *testing.T) {
 				if stats.took > 6*time.Second { // 4 without reading more than 8 at once
 					t.Errorf("it took %v", stats.took)
 				}
+				equalAll(t, a.here, s)
+			})
+		})
+	}
+}
+
+// A snapshot check at startup can be using the last request the bucket allows.
+func TestSharedCatchesUpDuringSnapshotCheck(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		limit   int
+		offline bool
+	}{
+		{"spare capacity", 0, false},
+		{"one slot", 1, false},
+		{"still unavailable", 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bubble(t, func(t *testing.T, dirs [2]string) {
+				a := goAway(t, dirs)
+				s := a.open(t, a.dir, a.way)
+				synctest.Wait()
+				a.saves(t, 2, 300)
+
+				entered, release := make(chan struct{}), make(chan struct{})
+				var reads atomic.Int32
+				w := a.way
+				w.mu.Lock()
+				w.most = tc.limit
+				w.before = func(name string) error {
+					if name == "snapshots/" {
+						close(entered)
+						<-release
+					}
+					if strings.HasPrefix(name, "log/") {
+						reads.Add(1)
+						if tc.offline {
+							return remote.ErrUnavailable
+						}
+					}
+					return nil
+				}
+				w.mu.Unlock()
+				checked, refreshed := make(chan error, 1), make(chan error, 1)
+				go func() { checked <- s.snapshotIfDue(bg, true) }()
+				select {
+				case <-entered:
+				case err := <-checked:
+					t.Fatalf("snapshot check finished before listing snapshots: %v", err)
+				}
+				if tc.limit > 0 && !tc.offline {
+					// A refused poll during the lookup must not mark the drive offline.
+					time.Sleep(pollEvery)
+					synctest.Wait()
+					if reads.Load() != 1 || s.Shared().Offline {
+						t.Errorf("after %d poll requests: %+v", reads.Load(), s.Shared())
+					}
+				}
+				go func() { refreshed <- s.Refresh(bg) }()
+				synctest.Wait()
+				finished := len(refreshed) != 0
+				close(release)
+				check(t, <-checked)
+				err := <-refreshed
+				if finished != (tc.limit == 0) {
+					t.Errorf("refresh finished before snapshot check: %v", finished)
+				}
+				if tc.offline {
+					if err == nil || !s.Shared().Offline || reads.Load() != 2 {
+						t.Errorf("after %d refusals: %v, %+v", reads.Load(), err, s.Shared())
+					}
+					return
+				}
+				check(t, err)
 				equalAll(t, a.here, s)
 			})
 		})

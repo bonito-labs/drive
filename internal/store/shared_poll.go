@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bonito-labs/drive/internal/api"
+	"github.com/bonito-labs/drive/internal/remote"
 	"github.com/bonito-labs/drive/internal/sharedlog"
 )
 
@@ -139,11 +140,14 @@ func (s *Store) poller() {
 			default:
 				continue
 			}
+			checking := sh.snapshotCheck()
 			r, err := sh.log.Read(ctx, now.Seq+1)
 			<-sh.reading
 			switch {
 			case ctx.Err() != nil:
 				continue
+			case checking != nil && errors.Is(err, remote.ErrUnavailable):
+				continue // the snapshot lookup may have taken the last request
 			case errors.Is(err, fs.ErrNotExist):
 				sh.hears()
 				s.upgradeLate(ctx)
@@ -363,6 +367,17 @@ func (s *Store) snapshotter() {
 	}
 }
 
+// snapshotCheck returns the lookup that can compete with the next read.
+// With reading held, no new lookup can start.
+func (sh *shared) snapshotCheck() <-chan struct{} {
+	select {
+	case <-sh.checking:
+		return nil
+	default:
+		return sh.checking
+	}
+}
+
 // snapshotIfDue with needed only makes sure that there is one that others can use.
 func (s *Store) snapshotIfDue(ctx context.Context, needed bool) error {
 	sh := s.sh
@@ -371,7 +386,18 @@ func (s *Store) snapshotIfDue(ctx context.Context, needed bool) error {
 	if s.Shared().Problem != "" {
 		return nil // what is here may not be what the others have
 	}
+	// Don't start a lookup in the middle of a pull. Let a new pull run
+	// alongside us unless the bucket refuses its requests.
+	select {
+	case sh.reading <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	done := make(chan struct{})
+	sh.checking = done
+	<-sh.reading
 	last, err := sh.log.Latest(ctx)
+	close(done) // before using the database, since the writer may be waiting
 	none := errors.Is(err, fs.ErrNotExist) || errors.Is(err, sharedlog.ErrDamaged)
 	if err != nil && !none {
 		return err
