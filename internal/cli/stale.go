@@ -16,6 +16,7 @@ const staleLooked = 50000
 func init() {
 	registerFiles("stale", "List work whose sources changed", `Usage: bonito stale [--all] [--text | --report] [FOLDER]
        bonito stale [--all] [--report] FILE
+       bonito stale --check [--report] FILE
 
 Lists files with changes to recorded inputs, newest first. A session can
 read files it never uses. A commit can also leave out earlier reads.
@@ -36,8 +37,19 @@ not share reads. This example uses a Unix shell.
   bonito stale --report reports/q3.md
   bonito stale --report --all reports
 
-For scripts, --report prints one JSON object with any warnings inside.
-Exit 0 means the check ran. Check status before using the result.
+  bonito stale --check reports/q3.md && bonito cat reports/q3.md
+
+For one file, --check includes all recorded input changes, even edits
+from the same session. It exits 0 only when the check is complete, at
+least one recorded input was checked and none changed. It cannot detect
+unrecorded reads or tell whether the file is correct.
+
+Changed inputs, no recorded inputs or an incomplete check give exit 1.
+Other errors keep their usual exit codes. Success is silent. Add --report
+or --json for the full JSON report.
+
+--report prints one JSON object with any warnings inside. Without --check,
+exit 0 means the report ran. Check status before using the result.
 The first matching status wins.
 
   stale              at least one output has changed inputs
@@ -56,16 +68,24 @@ With --json alone, each changed output gets its own line instead.
   --text    print that text for every file listed
   --all     show all changes found in the recorded inputs
   --report  print one JSON object with status, coverage and changed outputs
+  --check   exit 1 for changed, missing or uncertain inputs to one file
 `, func(flags *flag.FlagSet) fileRun {
 		keepAll := flags.Bool("all", false, "")
 		text := flags.Bool("text", false, "")
 		report := flags.Bool("report", false, "")
+		check := flags.Bool("check", false, "")
 		return func(ctx context.Context, c *fileCall, args []string) error {
 			if len(args) > 1 {
 				return Usagef("give one path.")
 			}
 			if *report && *text {
 				return Usagef("use --report or --text, not both.")
+			}
+			if *check && *text {
+				return Usagef("use --check or --text, not both.")
+			}
+			if *check && len(args) == 0 {
+				return Usagef("--check needs one file.")
 			}
 			p := ""
 			if len(args) == 1 {
@@ -86,17 +106,24 @@ With --json alone, each changed output gets its own line instead.
 				return err
 			}
 			if e.Kind != api.File {
+				if *check {
+					return Usagef("%s is a folder. Give --check one file.", oneLine(orTop(p)))
+				}
 				return c.listStale(ctx, d, p, staleView{all: *keepAll, text: *text, report: *report, writer: true})
 			}
-			o, hidden, err := history.StaleFile(ctx, d, e, *keepAll)
+			all := *keepAll || *check
+			o, hidden, err := history.StaleFile(ctx, d, e, all)
 			if err != nil {
 				return about(p, err)
 			}
-			r := fileStaleReport(o, hidden)
-			if *report {
-				return c.printJSON(newStaleReport(orTop(p), api.File, *keepAll, r))
+			r := newStaleReport(orTop(p), api.File, all, fileStaleReport(o, hidden))
+			if *check {
+				return c.checkStale(r, *report || c.json)
 			}
-			for _, w := range staleWarnings(orTop(p), api.File, r) {
+			if *report {
+				return c.printJSON(r)
+			}
+			for _, w := range r.Warnings {
 				fmt.Fprintln(c.env.Stderr, w)
 			}
 			switch {
@@ -110,6 +137,25 @@ With --json alone, each changed output gets its own line instead.
 			return nil
 		}
 	})
+}
+
+func (c *fileCall) checkStale(r staleReport, asJSON bool) error {
+	if asJSON {
+		if err := c.printJSON(r); err != nil {
+			return err
+		}
+	} else {
+		for _, w := range r.Warnings {
+			fmt.Fprintln(c.env.Stderr, w)
+		}
+		if r.Stale {
+			fmt.Fprintf(c.env.Stderr, "Recorded inputs changed for %s. Run bonito stale --all on this file for details.\n", oneLine(r.Target))
+		}
+	}
+	if r.Status != staleStatusClean {
+		return Exit(ExitFailed, nil)
+	}
+	return nil
 }
 
 type staleView struct {

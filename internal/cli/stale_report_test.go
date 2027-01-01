@@ -31,6 +31,59 @@ func parseStaleReport(t *testing.T, out string) staleReport {
 	return rep
 }
 
+func TestStaleCheckOrder(t *testing.T) {
+	d := newDesk(t)
+	const source, review = "orders/quantity.txt", "orders/review.md"
+	d.at("team", "notes.txt", "Draft.\n")
+	d.at("team", source, "400\n")
+	d.vars["BONITO_SESSION"] = "review"
+	d.reads("team", source, "400\n")
+	d.at("team", review, "Print 400 copies.\n")
+	d.ok("stale", "--check", review)
+
+	d.at("team", "notes.txt", "Unrelated edit.\n")
+	d.ok("stale", "--check", review)
+
+	// The usual filter hides a correction by the same session.
+	d.at("team", source, "1400\n")
+	if rep := parseStaleReport(t, d.ok("stale", "--report", review).out); rep.Status != staleStatusHiddenOnly {
+		t.Fatalf("expected a filtered change: %+v", rep)
+	}
+	d.exits(ExitFailed, "changed", "stale", "--check", review)
+	want := d.ok("stale", "--report", "--all", review).out
+	for _, flag := range []string{"--report", "--json"} {
+		got := d.run("stale", "--check", flag, review)
+		if got.status != ExitFailed || got.out != want || got.errOut != "" {
+			t.Fatalf("--check %s: %+v, want exit 1 with %s", flag, got, want)
+		}
+	}
+
+	d.vars["BONITO_SESSION"] = "updated-review"
+	d.reads("team", source, "1400\n")
+	d.at("team", review, "Print 1,400 copies.\n")
+	if got := d.ok("stale", "--check", review); got.out != "" || got.errOut != "" {
+		t.Fatalf("expected a quiet check: %+v", got)
+	}
+
+	delete(d.vars, "BONITO_SESSION")
+	d.ok("rm", source)
+	d.exits(ExitFailed, "changed", "stale", "--check", review)
+}
+
+func TestStaleCheckRequiresOneFile(t *testing.T) {
+	r := newRig(t)
+	r.write("orders/plain.md", "No recorded reads.")
+	r.expect(ExitFailed, "", "no recorded inputs", "stale", "--check", "orders/plain.md")
+	r.expect(ExitUsage, "", "one file", "stale", "--check")
+	r.expect(ExitUsage, "", "give one path", "stale", "--check", "a", "b")
+	r.expect(ExitUsage, "", "folder", "stale", "--check", "orders")
+	r.expect(ExitUsage, "", "folder", "stale", "--check", "/")
+	r.expect(ExitUsage, "", "--text", "stale", "--check", "--text", "orders/plain.md")
+	r.expect(ExitNotFound, "", "missing", "stale", "--check", "missing")
+	r.drive = missingWriterCommit{Drive: r.drive, err: api.Errorf(api.CodeForbidden, "Writer unavailable.")}
+	r.expect(ExitDenied, "", "Writer unavailable", "stale", "--check", "orders/plain.md")
+}
+
 func TestStaleReportStatesOnTempDrive(t *testing.T) {
 	d := newDesk(t)
 
@@ -198,6 +251,7 @@ func TestStaleReportStatesOnTempDrive(t *testing.T) {
 	if legacy.out != "" || !strings.Contains(legacy.errOut, "was restored at revision") {
 		t.Fatalf("legacy ambiguous restore: %+v", legacy)
 	}
+	d.exits(ExitFailed, "original writer and inputs are unknown", "stale", "--check", "ambig/out.md")
 
 	// A confirmed change wins the status, while the unresolved restore
 	// keeps the scan incomplete even after a parent folder rename.
@@ -300,6 +354,8 @@ func TestStaleReportPartialAndFlags(t *testing.T) {
 		}
 	}
 
+	r.expect(ExitFailed, "", "Earlier reads may be missing", "stale", "--check", "out/report.md")
+
 	// Usage and not-found errors.
 	r.expect(ExitUsage, "", "not both", "stale", "--report", "--text", "out/report.md")
 	r.expect(ExitNotFound, "", "nope", "stale", "--report", "nope")
@@ -309,6 +365,9 @@ func TestStaleReportPartialAndFlags(t *testing.T) {
 	status, helpOut, errOut := r.cli("", "stale", "--help")
 	if status != 0 || errOut != "" || !strings.Contains(helpOut, "--report") || !strings.Contains(helpOut, "bonito stale --report") {
 		t.Fatalf("help: status %d err %q\n%s", status, errOut, helpOut)
+	}
+	if !strings.Contains(helpOut, "bonito stale --check reports/q3.md") || !strings.Contains(helpOut, "unrecorded reads") {
+		t.Fatalf("missing check example or coverage limit:\n%s", helpOut)
 	}
 }
 
