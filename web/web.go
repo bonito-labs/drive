@@ -36,7 +36,8 @@ var assetTypes = map[string]string{
 	".html":  "text/html; charset=utf-8",
 }
 
-// Handler serves the embedded console, its assets and the standalone demo.
+// Handler serves the embedded console: files under /assets/, the app itself
+// everywhere else.
 func Handler() http.Handler {
 	files, err := fs.Sub(static, "static")
 	if err != nil {
@@ -137,15 +138,6 @@ func (c *console) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if build == c.build {
 				keep = "public, max-age=31536000, immutable"
 			}
-		}
-		candidates = []string{name}
-	} else if r.URL.Path == "/demo" {
-		http.Redirect(w, r, "/demo/", http.StatusTemporaryRedirect)
-		return
-	} else if strings.HasPrefix(r.URL.Path, "/demo/") {
-		name := strings.TrimPrefix(r.URL.Path, "/")
-		if name == "demo/" {
-			name += "index.html"
 		}
 		candidates = []string{name}
 	} else if r.URL.Path == "/favicon.ico" {

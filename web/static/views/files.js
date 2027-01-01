@@ -65,15 +65,10 @@ function EmptyFolder({ path, upload }) {
     return html`<${Empty} icon=${path ? "folder" : "drive"} title=${path ? "This folder is empty" : "This drive is empty"}
       action=${add}>${write && "Drop files or folders here."}<//>`;
   }
-  return html`<div class="empty drive-start">
-    <span class="empty-icon"><${Icon} name="drive" /></span>
-    <h2>Review and undo an agent’s work</h2>
-    <p>Try undoing six price changes while keeping a teammate’s new launch date. The demo uses sample files.</p>
-    <a class="button primary" href=${`/demo/#${encodeURIComponent(store.info.id)}`}>Try the demo</a>
-    <h3>This drive is empty</h3>
-    <p>Drop files or folders here. An agent you connect can add files too.</p>
-    <div class="actions">${add}<${Button} onClick=${() => connectDialog(store)}>Connect an agent<//></div>
-  </div>`;
+  return html`<${Empty} icon="drive" title="This drive is empty"
+    action=${html`<${Button} tone="primary" onClick=${() => connectDialog(store)}>Connect an agent<//>${add}`}>
+    Drop files or folders here. An agent you connect can add files too.
+  <//>`;
 }
 
 /** @param {{path: string, entry?: object, moved?: (error: Error|null, signal: AbortSignal) => Promise<boolean>}} props entry is the folder itself, which the top one has not */

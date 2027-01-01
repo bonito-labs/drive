@@ -92,25 +92,6 @@ func TestAssetsAndFallthrough(t *testing.T) {
 	}
 }
 
-func TestStandaloneDemo(t *testing.T) {
-	h := Handler()
-	if w := get(h, "GET", "/demo"); w.Code != 307 || w.Header().Get("Location") != "/demo/" {
-		t.Fatalf("demo redirect = %d %v", w.Code, w.Header())
-	}
-	for address, kind := range map[string]string{
-		"/demo/": "text/html", "/demo/demo.js": "text/javascript", "/demo/demo.css": "text/css",
-	} {
-		w := get(h, "GET", address)
-		if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), kind) ||
-			w.Header().Get("Content-Security-Policy") != appPolicy || w.Body.Len() == 0 {
-			t.Errorf("%s = %d %v", address, w.Code, w.Header())
-		}
-	}
-	if w := get(h, "GET", "/demo/missing.js"); w.Code != 404 {
-		t.Errorf("missing demo asset = %d", w.Code)
-	}
-}
-
 func TestEtagAndGzip(t *testing.T) {
 	h := HandlerFS(sample)
 	plain := get(h, "GET", "/assets/app.js")
@@ -345,7 +326,6 @@ func TestFileHeadersHostileNames(t *testing.T) {
 // allowedURLs may appear in our own files: XML namespaces and links to follow, not requests.
 var allowedURLs = []string{
 	"http://www.w3.org/",
-	"https://github.com/bonito-labs/drive",
 	"https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html",
 	"https://supabase.com/dashboard/project/_/storage/s3",
 }

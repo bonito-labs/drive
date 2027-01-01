@@ -4,10 +4,6 @@
 
 Bonito Drive is an open-source shared drive for your team and your AI agents. Review an agent's work before it goes live, or undo a whole session while keeping independent edits your teammates made later.
 
-**Try the interactive demo.** Open [web/static/demo/index.html](web/static/demo/index.html) in your browser from a local copy of this repository, or visit `/demo/` on your running Bonito console. Undo a pricing mistake and see what happens to a teammate's later edit.
-
-![An agent changes the prices and five other files, and one undo puts them all back](docs/media/launch.gif)
-
 - **Delegate a folder.** Give Claude Code or Codex its own MCP token scoped to the files it needs.
 - **Review [drafts](#drafts).** Give Claude and Codex the same task. Compare their changes side by side, share a review link and choose which files to accept.
 - **Undo a session.** See who changed what in Activity. Preview what Bonito can put back and which edits it will leave alone.

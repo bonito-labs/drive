@@ -1,31 +1,6 @@
 import { Client, dialog, expect, test, toast } from "./helpers.js";
 
-test("the demo ignores fragments other than a drive ID", async ({ page, server }) => {
-  await page.goto(server.url + "/demo/#drv_test/../other");
-  await expect(page.getByRole("link", { name: "Set up Bonito Drive" })).toHaveAttribute("href", "https://github.com/bonito-labs/drive#quickstart");
-});
-
-test("the public demo previews, cancels and replays a session undo", async ({ page, server }) => {
-  await page.goto(server.url + "/demo/");
-  await expect(page.getByRole("link", { name: "Set up Bonito Drive" })).toBeVisible();
-  const prices = page.locator("tbody tr:not(.date) td:last-child");
-  const date = page.locator("tbody tr.date td");
-  const click = (name) => page.getByRole("button", { name, exact: true }).click();
-  await expect(prices).toHaveText(Array(6).fill("$49"));
-  await click("Preview undo");
-  await expect(date).toHaveText(["May 14", "May 14"]);
-  await click("Cancel");
-  await expect(prices).toHaveText(Array(6).fill("$49"));
-  await click("Preview undo");
-  await click("Undo session");
-  await expect(prices).toHaveText(Array(6).fill("$29"));
-  await expect(date).toHaveText(["May 14", "May 14"]);
-  await click("Try again");
-  await expect(prices).toHaveText(Array(6).fill("$49"));
-  await expect(date).toHaveText(["May 7", "May 14"]);
-});
-
-test("a real session undo restores the six demo prices and keeps the later date", async ({ client, page, signIn }) => {
+test("a real session undo restores six prices and keeps the later date", async ({ client, page, signIn }) => {
   const files = ["Launch plan.md", "Pricing.md", "FAQ.md", "Press kit.md", "Newsletter.md", "Sales brief.md"];
   const text = (path, price, date) => `Price: $${price}\n` + (path === files[0] ? `\nLaunch: ${date}\n` : "");
   const drive = await client.drive(Object.fromEntries(files.map((path) => [path, text(path, 29, "May 7")])));
