@@ -59,19 +59,14 @@ jobs:
           unzip -tq "bonito_${version}_windows_amd64.zip"
           tar -xzf "bonito_${version}_linux_amd64.tar.gz" -C "$RUNNER_TEMP" bonito
           "$RUNNER_TEMP/bonito" version | grep -Fx "bonito $version linux/amd64"
-      - name: Create the release
+      - name: Create a draft release
         run: |
           notes=(--generate-notes)
           if [ -s dist/RELEASE_NOTES.md ]; then
             mv dist/RELEASE_NOTES.md "$RUNNER_TEMP/RELEASE_NOTES.md"
             notes=(--notes-file "$RUNNER_TEMP/RELEASE_NOTES.md")
           fi
-          # Publication was approved for this version only. Other tags stay drafts.
-          visibility=(--draft)
-          if [[ "$GITHUB_REPOSITORY" == bonito-labs/drive && "$GITHUB_REF_NAME" == v0.2.0 ]]; then
-            visibility=(--latest)
-          fi
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --title "$GITHUB_REF_NAME" "${visibility[@]}" "${notes[@]}"
+            --draft --verify-tag --title "$GITHUB_REF_NAME" "${notes[@]}"
         env:
           GH_TOKEN: ${{ github.token }}

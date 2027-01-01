@@ -38,15 +38,15 @@ On macOS and Linux, the installer checks the download against its published SHA-
 curl -fsSL https://github.com/bonito-labs/drive/releases/latest/download/install.sh | sh
 ```
 
-For a manual install, choose a [v0.1.0](https://github.com/bonito-labs/drive/releases/tag/v0.1.0) archive and verify it against [SHA256SUMS](https://github.com/bonito-labs/drive/releases/download/v0.1.0/SHA256SUMS).
+For a manual install, choose a [v0.2.0](https://github.com/bonito-labs/drive/releases/tag/v0.2.0) archive and verify it against [SHA256SUMS](https://github.com/bonito-labs/drive/releases/download/v0.2.0/SHA256SUMS).
 
 | Platform | Download | How to open your drive |
 | --- | --- | --- |
-| macOS | [Apple silicon](https://github.com/bonito-labs/drive/releases/download/v0.1.0/bonito_0.1.0_darwin_arm64.tar.gz) · [Intel](https://github.com/bonito-labs/drive/releases/download/v0.1.0/bonito_0.1.0_darwin_amd64.tar.gz) | Finder, browser or CLI |
-| Linux | [x64](https://github.com/bonito-labs/drive/releases/download/v0.1.0/bonito_0.1.0_linux_amd64.tar.gz) · [ARM64](https://github.com/bonito-labs/drive/releases/download/v0.1.0/bonito_0.1.0_linux_arm64.tar.gz) | Mounted folder with FUSE 3, browser or CLI |
-| Windows | [x64 ZIP](https://github.com/bonito-labs/drive/releases/download/v0.1.0/bonito_0.1.0_windows_amd64.zip) | [Browser or PowerShell](docs/windows.md) |
+| macOS | [Apple silicon](https://github.com/bonito-labs/drive/releases/download/v0.2.0/bonito_0.2.0_darwin_arm64.tar.gz) · [Intel](https://github.com/bonito-labs/drive/releases/download/v0.2.0/bonito_0.2.0_darwin_amd64.tar.gz) | Finder, browser or CLI |
+| Linux | [x64](https://github.com/bonito-labs/drive/releases/download/v0.2.0/bonito_0.2.0_linux_amd64.tar.gz) · [ARM64](https://github.com/bonito-labs/drive/releases/download/v0.2.0/bonito_0.2.0_linux_arm64.tar.gz) | Mounted folder with FUSE 3, browser or CLI |
+| Windows | [x64 ZIP](https://github.com/bonito-labs/drive/releases/download/v0.2.0/bonito_0.2.0_windows_amd64.zip) | [Browser or PowerShell](docs/windows.md) |
 
-The [local handoff](#try-locally) works with v0.1.0. [Build from source](#build-from-source) for automatic drafts, relay connections and browser setup on a new server.
+[What’s new in v0.2.0](docs/releases/v0.2.0.md) · Compare agent drafts, check a report’s inputs from a script, and set up a persistent server in your browser.
 
 Bonito is early software. The storage format may change. Keep a separate copy of important files.
 

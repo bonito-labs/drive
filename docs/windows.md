@@ -6,14 +6,14 @@ You can use the browser, command line and connected agents. Windows does not mou
 
 ## Download and verify
 
-Get the ZIP for Windows and `SHA256SUMS` from the [latest release](https://github.com/bonito-labs/drive/releases/latest) and keep them in one folder. Open PowerShell in the download folder. For a newer release, change `0.1.0` to the version in the ZIP name, without a leading `v`.
+Get the ZIP for Windows and `SHA256SUMS` from the [latest release](https://github.com/bonito-labs/drive/releases/latest) and keep them in one folder. Open PowerShell in the download folder. For a newer release, change `0.2.0` to the version in the ZIP name, without a leading `v`.
 
 Paste the whole block at once. It checks the ZIP and extracts it only if the program folder is new.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $version = '0.1.0'
+    $version = '0.2.0'
     $zip = "bonito_${version}_windows_amd64.zip"
     $archive = Join-Path $PWD.Path $zip
     $sums = Join-Path $PWD.Path 'SHA256SUMS'

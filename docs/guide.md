@@ -1,6 +1,6 @@
 # Using Bonito Drive
 
-Start with the [local quick start](../README.md#try-locally) or the [Windows guide](windows.md). These instructions follow [the source on main](../README.md#build-from-source). Some commands are newer than v0.1.0.
+Start with the [local quick start](../README.md#try-locally) or the [Windows guide](windows.md). [Bonito Drive v0.2.0](releases/v0.2.0.md) includes automatic drafts, input checks and persistent drive provisioning.
 
 - [Find a file, see history or restore a version](#everyday-use)
 - [Share a file](#share-a-file-with-someone-outside-the-drive) or [connect another computer](hosting.md#add-another-computer-or-person)
