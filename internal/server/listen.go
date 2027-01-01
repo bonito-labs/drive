@@ -31,10 +31,11 @@ import (
 
 // Listen says where Serve takes connections.
 type Listen struct {
-	Local      string // plain HTTP, on this computer only unless BehindProxy; "" means 127.0.0.1:7420
-	LAN        string // HTTPS while sharing; "" means port 7421 on all interfaces
-	RequireLAN bool   // an explicit --lan must not open a previously saved public domain
-	URL        string // public address of a proxy or tunnel in front, used in links
+	RequireLAN bool         // an explicit --lan must not open a previously saved public domain
+	Local      string       // plain HTTP, on this computer only unless BehindProxy; "" means 127.0.0.1:7420
+	LAN        string       // HTTPS while sharing; "" means port 7421 on all interfaces
+	Relay      *RelayConfig // only for this process, never saved as LAN sharing
+	URL        string       // public address of a proxy or tunnel in front, used in links
 	// BehindProxy lets Local reach further than this computer. Whatever is in
 	// front, such as a container's published port, has to keep others out.
 	BehindProxy bool
@@ -81,6 +82,9 @@ func newHTTP(h http.Handler) *http.Server {
 
 // Serve listens until ctx ends, then closes the server.
 func (s *Server) Serve(ctx context.Context, opt Listen) error {
+	if opt.Relay != nil && (opt.RequireLAN || opt.URL != "" || opt.BehindProxy || opt.Domain != "") {
+		return errors.New("relay sharing requires a local server without a public domain or proxy")
+	}
 	if opt.Local == "" {
 		opt.Local = defaultLocal
 	}
@@ -134,6 +138,10 @@ func (s *Server) Serve(ctx context.Context, opt Listen) error {
 
 	if on, err := s.setting(ctx, shareSetting); err != nil {
 		return err
+	} else if opt.Relay != nil {
+		if on == "on" {
+			return errors.New("stop existing network sharing with bonito share off before switching to a relay")
+		}
 	} else if on == "on" && !opt.BehindProxy && pub == nil {
 		// The server is still of use on this computer when the network is not.
 		if _, err := s.Share(ctx, true); err != nil {
@@ -213,13 +221,16 @@ func (s *Server) Share(ctx context.Context, on bool) (Place, error) {
 		s.stopLANLocked()
 	}
 	s.refreshPlaceLocked()
+	if n.opt.Relay != nil {
+		return s.Place(), nil
+	}
 	if err := s.setSetting(ctx, shareSetting, value); err != nil {
 		return Place{}, err
 	}
 	return s.Place(), nil
 }
 
-// Shared reports whether the local network can reach the server.
+// Shared reports whether LAN or relay sharing is enabled.
 func (s *Server) Shared() bool {
 	s.net.mu.Lock()
 	defer s.net.mu.Unlock()
@@ -254,6 +265,9 @@ func (s *Server) startLANLocked(ctx context.Context) error {
 		return err
 	}
 
+	if n.opt.Relay != nil {
+		return s.startRelayLocked(ctx, cert, client.Fingerprint(leaf))
+	}
 	// The same port as last time keeps saved addresses working.
 	ports := []string{port, "0"}
 	if _, def, _ := net.SplitHostPort(defaultLAN); port == def || port == "0" {
@@ -335,6 +349,8 @@ func (s *Server) refreshPlaceLocked() {
 		s.SetPlace(Place{URL: n.opt.URL})
 	case n.opt.Domain != "":
 		s.SetPlace(Place{URL: "https://" + n.opt.Domain})
+	case n.lan != nil && n.opt.Relay != nil:
+		s.SetPlace(Place{URL: "https://" + n.opt.Relay.Public, Fingerprint: n.fingerprint})
 	case n.lan != nil:
 		host := n.lanHost
 		if host == "" {

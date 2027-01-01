@@ -209,7 +209,7 @@ func (s *Server) openPublic(ctx context.Context, opt *Listen) (*public, error) {
 		return nil, err
 	}
 	opt.Domain = name
-	if opt.RequireLAN {
+	if opt.RequireLAN || opt.Relay != nil {
 		return nil, fmt.Errorf("This server has a public domain. To switch to private sharing, first start it with --domain %s and stop it again.", NoDomain)
 	}
 	if opt.URL != "" || opt.BehindProxy {

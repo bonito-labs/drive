@@ -43,10 +43,10 @@ func init() {
 
 func serve(ctx context.Context, env Env, args []string) error {
 	fs := flags("serve")
+	relayFile := fs.String("relay", "", relayHelp)
 	data := fs.String("data", "", "`FOLDER` that holds the drives (default: the Bonito folder of this computer)")
 	listen := fs.String("listen", localAddress, "`ADDRESS` to listen on, on this computer only")
 	lan := fs.String("lan", "", "share with the local network on this `ADDRESS`, such as 0.0.0.0:7421")
-	tail := fs.Bool("tailscale", false, tailscaleHelp)
 	public := fs.String("url", "", "public `URL` of a proxy or tunnel in front, used in links")
 	proxied := fs.Bool("behind-proxy", false, "let --listen reach other computers without encryption, for a container or a proxy in front")
 	bucket := fs.String("bucket", "", "keep large files in this S3 `BUCKET`, such as s3://name?region=eu-west-1; the server remembers it")
@@ -56,15 +56,12 @@ func serve(ctx context.Context, env Env, args []string) error {
 	if _, ok, err := parse(env, fs, args, "serve [options]", 0); !ok {
 		return err
 	}
-	if *tail {
-		if *lan != "" || *public != "" || *proxied || *domain != "" {
-			return Usagef("--tailscale cannot be combined with --lan, --url, --behind-proxy or --domain.")
-		}
-		address, err := tailscaleAddress(ctx)
-		if err != nil {
-			return err
-		}
-		*lan = address
+	if *relayFile != "" && (*public != "" || *proxied || *lan != "" || *domain != "") {
+		return Usagef("--relay cannot be combined with --url, --behind-proxy, --lan or --domain.")
+	}
+	relayConfig, err := server.ReadRelay(*relayFile)
+	if err != nil {
+		return err
 	}
 	if *public != "" {
 		if u, err := url.Parse(*public); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -142,13 +139,13 @@ func serve(ctx context.Context, env Env, args []string) error {
 	}()
 	return s.Serve(ctx, server.Listen{
 		Local: *listen, LAN: cmp.Or(*lan, lanAddress), URL: *public, BehindProxy: *proxied, Instance: run.Instance,
-		Domain: *domain, HTTPS: httpsAddress, HTTP: httpAddress, RequireLAN: *lan != "" && *domain == "",
+		Domain: *domain, HTTPS: httpsAddress, HTTP: httpAddress, Relay: relayConfig, RequireLAN: *lan != "" && *domain == "",
 		ACME: server.ACME{URL: env.Getenv("BONITO_ACME_URL"), CA: env.Getenv("BONITO_ACME_CA")},
 		Ready: func(local string) error {
 			if err := signInHere(ctx, env, s, dir, local, *drive); err != nil {
 				return err
 			}
-			if *lan != "" {
+			if *lan != "" || relayConfig != nil {
 				if _, err := s.Share(ctx, true); err != nil {
 					return err
 				}
@@ -173,7 +170,9 @@ func serve(ctx context.Context, env Env, args []string) error {
 			if d := s.Domain(); d != "" {
 				fmt.Fprintf(env.Stderr, "Also at https://%s. To sign in another computer: bonito invite --me\n", d)
 			}
-			if p := s.Place(); s.Shared() {
+			if p := s.Place(); relayConfig != nil {
+				fmt.Fprintf(env.Stderr, "Shared through Bonito relay at %s. Use bonito invite --me to add another computer.\n", p.URL)
+			} else if s.Shared() {
 				fmt.Fprintf(env.Stderr, "Shared with the local network at %s, certificate %s\n", p.URL, p.Fingerprint)
 			}
 			return nil

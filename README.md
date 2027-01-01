@@ -4,7 +4,7 @@
 
 Run one shared filesystem on your own machine or server. Claude Code can save a research brief, Codex can turn it into a report, and you can open both files on your laptop. The files stay on the drive when either agent shuts down.
 
-[Quickstart](#quickstart) · [Private remote access](#connect-over-tailscale) · [Deploy on Render](packaging/render/README.md) · [Docker](#run-it-on-a-server) · [Benchmarks](#benchmark-agent-handoffs) · [Python SDK](sdk/python/README.md) · [Apache 2.0](LICENSE)
+[Quickstart](#quickstart) · [Remote access](#connect-through-a-bonito-relay) · [Deploy on Render](packaging/render/README.md) · [Docker](#run-it-on-a-server) · [Benchmarks](#benchmark-agent-handoffs) · [Python SDK](sdk/python/README.md) · [Apache 2.0](LICENSE)
 
 - **One folder across machines.** Mount it on macOS or Linux. Connect agents over MCP and use the CLI, browser or Python SDK from Windows too.
 - **Hand off work between agents.** Give each agent access to the folder it needs. A worker can pick up another worker's output without a Git commit or a manual upload.
@@ -101,7 +101,7 @@ bonito invite         # someone else
 
 Bonito asks before it lets your local network reach the server, then prints a `bonito join` command. Install Bonito on the other computer as in step 1 and paste that command there. The drive then shows up as a folder on it too. Others see a new person under the name of their account on that computer; `--name` sets another. The link works once.
 
-For computers on different networks, [connect over Tailscale](#connect-over-tailscale) or [run Bonito on a server](#run-it-on-a-server).
+For computers on different networks, [connect through a Bonito relay](#connect-through-a-bonito-relay) or [run Bonito on a server](#run-it-on-a-server).
 
 ### Stop
 
@@ -485,20 +485,30 @@ bonito cloud connect "s3://NAME?region=REGION&endpoint=https://HOST"
 
 Scripts can set `BONITO_CLOUD_KEY`, or pass the key on the input with `--key-stdin`. For S3 they set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
 
-## Connect over Tailscale
+## Connect through a Bonito relay
 
-Use this when your drive lives on one computer and you want to reach it from another without a public domain. Both devices need to be online and signed into the same Tailscale network. The host needs the `tailscale` command on its PATH and a Tailscale IPv4 address on a local network interface.
+Keep your drive on your computer and invite someone on another network. Both computers need Bonito and a route to a relay you run. The drive computer opens outbound connections, so it needs no inbound firewall rule. It must stay online.
 
-If Bonito is already running on the host, finish any writes and run `bonito down` first. Then run these commands on the host.
+On a reachable server, use a stable DNS name or IP address and run one relay per drive server:
 
 ```sh
-bonito up --tailscale
+bonito relay --host relay.example.com
+```
+
+Allow incoming TCP on 7421 from clients and 7422 from the drive computer. The relay listens on all interfaces for a non-loopback address. Keep its `bonito-relay` directory across restarts. Use `--data` to choose a separate private directory outside your drive.
+
+Copy **only** `bonito-relay/relay.json` privately to the drive computer, for example with SCP. It contains the relay registration secret. Restrict the file to your account (on Unix, `chmod 600 relay.json`). Never send it to invitees or copy the relay's private key.
+
+On the drive computer, turn off existing LAN sharing with `bonito share off` if enabled, then stop any running server with `bonito down`. Start it again:
+
+```sh
+bonito up --relay ./relay.json
 bonito invite --me
 ```
 
-Run the printed `bonito join` command on your other computer. For a teammate, use `bonito invite` instead of `--me`. Keep the one-time link private. Your Tailscale policy and host firewall must allow the other device to reach the printed port.
+Run the printed `bonito join` command on your other computer. For a teammate, use `bonito invite`. Keep each invite private. The joining CLI checks the drive's certificate against the invite. The relay forwards encrypted traffic and can see connection metadata.
 
-Bonito keeps local access and binds its shared HTTPS listener to the host's Tailscale address. Run `bonito reach` to check the address. Sharing persists across restarts. Run `bonito share off` to stop sharing. For a foreground server, use `bonito serve --tailscale`.
+Use `bonito reach` to see the address and `bonito share off` to disconnect. Supply `--relay` each time you start the drive, including with `bonito serve` for foreground use.
 
 ## Run it on a server
 

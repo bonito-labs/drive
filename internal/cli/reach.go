@@ -1,18 +1,14 @@
 package cli
 
 import (
-	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"net"
 	"net/netip"
 	"net/url"
 	"os/exec"
-	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/bonito-labs/drive/internal/server"
 )
@@ -22,7 +18,7 @@ func init() {
 }
 
 type way struct {
-	Way      string   `json:"way"` // "address", "lan", "tailscale", "private" or "tunnel"
+	Way      string   `json:"way"` // "address", "lan", "private" or "tunnel"
 	Say      string   `json:"say"`
 	Commands []string `json:"commands,omitempty"`
 }
@@ -57,49 +53,8 @@ var (
 		}
 		return out
 	}
-	lookPath        = exec.LookPath
-	tailscaleStatus = func(ctx context.Context) ([]byte, error) {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		defer cancel()
-		cmd := withoutKeys(exec.CommandContext(ctx, "tailscale", "status", "--json"))
-		cmd.WaitDelay = time.Second
-		return cmd.Output()
-	}
+	lookPath = exec.LookPath
 )
-
-var (
-	sharedAddresses = netip.MustParsePrefix("100.64.0.0/10") // what Tailscale hands out
-	dnsName         = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
-)
-
-const tailscaleHelp = "share over HTTPS on this computer's Tailscale IPv4 only (remembered until bonito share off)"
-
-type tailStatus struct {
-	BackendState string
-	Self         struct {
-		DNSName      string
-		TailscaleIPs []netip.Addr
-	}
-}
-
-// A 100.64/10 interface on its own could belong to an ISP. Require an
-// address reported by the running client and assigned on this host.
-var tailscaleAddress = func(ctx context.Context) (string, error) {
-	if _, err := lookPath("tailscale"); err != nil {
-		return "", fmt.Errorf("Install the Tailscale CLI on this computer and sign in before using --tailscale.")
-	}
-	raw, err := tailscaleStatus(ctx)
-	var status tailStatus
-	if err != nil || json.Unmarshal(raw, &status) != nil || status.BackendState != "Running" {
-		return "", fmt.Errorf("Tailscale is not ready. Check tailscale status and sign in before using --tailscale.")
-	}
-	for _, a := range netAddresses() {
-		if sharedAddresses.Contains(a.ip) && slices.Contains(status.Self.TailscaleIPs, a.ip) {
-			return net.JoinHostPort(a.ip.String(), "7421"), nil
-		}
-	}
-	return "", fmt.Errorf("No local Tailscale IPv4 address. Use --tailscale on a computer with a Tailscale network interface.")
-}
 
 func reach(ctx context.Context, env Env, args []string) error {
 	fs := flags("reach")
@@ -123,7 +78,7 @@ func reach(ctx context.Context, env Env, args []string) error {
 		if err != nil {
 			return err
 		}
-		report.Ways = ways(ctx, run.URL, state, server.CertificateProblem(dir))
+		report.Ways = ways(run.URL, state, server.CertificateProblem(dir))
 		if warning := server.RenewalProblem(dir); warning != "" {
 			report.Ways = append(report.Ways, way{Way: "address", Say: "Warning: " + warning})
 		}
@@ -144,7 +99,13 @@ func reach(ctx context.Context, env Env, args []string) error {
 	return nil
 }
 
-func ways(ctx context.Context, local string, state shareState, problem string) []way {
+func ways(local string, state shareState, problem string) []way {
+	if state.Relay {
+		if !state.Share {
+			return []way{{Way: "relay", Say: "Bonito relay: sharing is off.", Commands: []string{"bonito share on"}}}
+		}
+		return []way{{Way: "relay", Say: "Bonito relay: " + state.URL, Commands: []string{"bonito invite --me"}}}
+	}
 	// An https address with no certificate of its own to pin already works from
 	// elsewhere, and its links carry it.
 	if strings.HasPrefix(state.URL, "https://") && state.Fingerprint == "" && !onThisComputer(state.URL) {
@@ -165,43 +126,10 @@ func ways(ctx context.Context, local string, state shareState, problem string) [
 		out = append(out, way{Way: "lan", Say: "Local network: not shared. To share:", Commands: []string{"bonito share on"}})
 	}
 
-	var status tailStatus
-	_, missing := lookPath("tailscale")
-	if missing == nil {
-		if data, err := tailscaleStatus(ctx); err == nil {
-			json.Unmarshal(data, &status)
-		}
-	}
-	var tailscale netip.Addr
-	if i := slices.IndexFunc(status.Self.TailscaleIPs, netip.Addr.Is4); i >= 0 {
-		tailscale = status.Self.TailscaleIPs[i]
-	}
-	var private []netAddress
 	for _, a := range netAddresses() {
-		switch {
-		case !a.ip.Is4():
-		case sharedAddresses.Contains(a.ip):
-			if status.BackendState == "Running" && slices.Contains(status.Self.TailscaleIPs, a.ip) {
-				if u, err := url.Parse(state.URL); err == nil && state.Share && u.Hostname() == a.ip.String() && state.Fingerprint != "" {
-					return []way{{Way: "tailscale", Say: "Tailscale: shared at " + state.URL + ". Invite with:", Commands: []string{"bonito invite", "bonito invite --me"}}}
-				}
-				if !state.Share {
-					out = append(out, way{Way: "tailscale", Say: "To share only on Tailscale, restart the server after saving your work:", Commands: []string{"bonito down", "bonito up --tailscale"}})
-				}
-			}
-			tailscale = cmp.Or(tailscale, a.ip)
-		case a.ip.IsPrivate() && slices.ContainsFunc([]string{"wg", "zt", "tun", "utun", "nebula", "ppp"}, func(prefix string) bool { return strings.HasPrefix(a.name, prefix) }):
-			private = append(private, a)
+		if !a.ip.Is4() || !a.ip.IsPrivate() || !slices.ContainsFunc([]string{"wg", "zt", "tun", "utun", "nebula", "ppp"}, func(prefix string) bool { return strings.HasPrefix(a.name, prefix) }) {
+			continue
 		}
-	}
-	if tailscale.IsValid() {
-		out = append(out, way{Way: "tailscale", Say: "Tailscale: for your devices on it, make links with:", Commands: []string{"bonito invite --at " + tailscale.String()}})
-		if name := strings.ToLower(strings.TrimSuffix(status.Self.DNSName, ".")); dnsName.MatchString(name) {
-			out = append(out, way{Way: "tailscale", Say: "Or with a certificate browsers accept, over Tailscale Serve:", Commands: []string{
-				"tailscale serve --bg " + port, "bonito down && bonito serve --url https://" + name}})
-		}
-	}
-	for _, a := range private {
 		out = append(out, way{Way: "private", Say: "Private network on " + a.name + ": for computers on it, make links with:", Commands: []string{"bonito invite --at " + a.ip.String()}})
 	}
 	for _, tunnel := range []struct{ program, start, host string }{

@@ -43,7 +43,7 @@ func invite(ctx context.Context, env Env, args []string) error {
 	server := fs.String("server", "", "the saved `server` it is on")
 	me := fs.Bool("me", false, "add a computer of your own, signed in as you")
 	yes := fs.Bool("yes", false, "let the local network reach this server without asking, if it cannot yet")
-	at := fs.String("at", "", "put this `ADDRESS` of this server in the link, such as its Tailscale address")
+	at := fs.String("at", "", "put this `ADDRESS` of this server in the link, such as its private network address")
 	asJSON := fs.Bool("json", false, "print JSON")
 	if _, ok, err := parse(env, fs, args, "invite [options]", 0); !ok {
 		return err
@@ -172,6 +172,9 @@ func shareForLinks(ctx context.Context, env Env, s config.Server, yes bool) erro
 	if err != nil || state.Share || !onThisComputer(state.URL) {
 		return err
 	}
+	if state.Relay {
+		return errors.New("Relay sharing is off. Run bonito share on before inviting another computer.")
+	}
 	if !yes {
 		if !isTerminal(env.Stdin) {
 			return errors.New("Only this computer can reach this server, so a link would lead nowhere. Add --yes to let other computers on this network reach it, or run bonito share on first.")
@@ -218,6 +221,8 @@ func share(ctx context.Context, env Env, args []string) error {
 	switch {
 	case *asJSON:
 		return printJSON(env.Stdout, state)
+	case state.Relay && state.Share:
+		fmt.Fprintf(env.Stdout, "Shared through Bonito relay at %s\n", clean(state.URL))
 	case state.Share:
 		fmt.Fprintf(env.Stdout, "Shared with the local network at %s\n", clean(state.URL))
 		if state.Fingerprint != "" {
@@ -230,6 +235,7 @@ func share(ctx context.Context, env Env, args []string) error {
 }
 
 type shareState struct {
+	Relay       bool   `json:"relay,omitempty"`
 	Share       bool   `json:"share"`
 	URL         string `json:"url"`
 	Fingerprint string `json:"fingerprint,omitempty"`

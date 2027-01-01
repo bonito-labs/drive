@@ -242,6 +242,9 @@ func TestDomainRemembered(t *testing.T) {
 	soon, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if err := s.Serve(soon, Listen{Local: "127.0.0.1:0", LAN: "127.0.0.1:0", RequireLAN: true}); err == nil || !strings.Contains(err.Error(), "--domain none") {
+		t.Errorf("LAN listener beside a domain: %v", err)
+	}
+	if err := s.Serve(soon, Listen{Local: "127.0.0.1:0", Relay: &RelayConfig{}}); err == nil || !strings.Contains(err.Error(), "--domain none") {
 		t.Errorf("private listener beside a domain: %v", err)
 	}
 	if err := s.Serve(soon, Listen{Local: "127.0.0.1:0", URL: "https://proxy.example.test"}); err == nil || !strings.Contains(err.Error(), "--domain none") {

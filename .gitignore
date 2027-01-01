@@ -5,3 +5,5 @@
 *.test
 *.out
 .DS_Store
+bonito-relay/
+relay.json

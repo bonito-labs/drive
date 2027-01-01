@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -120,45 +119,32 @@ func TestReach(t *testing.T) {
 		t.Errorf("with no server: %s", r.out)
 	}
 	c.ok(t, "up")
-	old, oldLook, oldStatus := netAddresses, lookPath, tailscaleStatus
-	t.Cleanup(func() { netAddresses, lookPath, tailscaleStatus = old, oldLook, oldStatus })
+	old, oldLook := netAddresses, lookPath
+	t.Cleanup(func() { netAddresses, lookPath = old, oldLook })
 	netAddresses = func() []netAddress {
 		return []netAddress{
-			{"eth0", netip.MustParseAddr("192.168.1.5")}, {"tailscale0", netip.MustParseAddr("100.64.0.9")},
+			{"eth0", netip.MustParseAddr("192.168.1.5")}, {"wwan0", netip.MustParseAddr("100.64.0.9")},
 			{"wg0", netip.MustParseAddr("10.8.0.1")}, {"utun3", netip.MustParseAddr("fe80::1")},
 		}
 	}
 	lookPath = func(name string) (string, error) { return "/usr/bin/" + name, nil }
-	tailscaleStatus = func(context.Context) ([]byte, error) {
-		return []byte(`{"Self":{"DNSName":"box.tail1.ts.net.","TailscaleIPs":["100.64.0.9"]}}`), nil
-	}
 	r := c.ok(t, "reach")
-	for _, want := range []string{"Local network: not shared", "bonito share on", "bonito invite --at 100.64.0.9", "tailscale serve --bg ",
-		"--url https://box.tail1.ts.net\n", "Private network on wg0", "--at 10.8.0.1", "cloudflared tunnel --url http://127.0.0.1:", "ngrok http http://127.0.0.1:"} {
+	for _, want := range []string{"Local network: not shared", "bonito share on", "Private network on wg0", "--at 10.8.0.1", "cloudflared tunnel --url http://127.0.0.1:", "ngrok http http://127.0.0.1:"} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("reach does not say %q:\n%s", want, r.out)
 		}
 	}
-	if strings.Contains(r.out, "192.168.1.5") || strings.Contains(r.out, "utun3") {
+	if strings.Contains(r.out, "192.168.1.5") || strings.Contains(r.out, "utun3") || strings.Contains(r.out, "100.64.0.9") {
 		t.Errorf("reach says too much:\n%s", r.out)
 	}
 	var report reachReport
-	if err := json.Unmarshal([]byte(c.ok(t, "reach", "--json").out), &report); err != nil || !report.Running || len(report.Ways) != 6 {
+	if err := json.Unmarshal([]byte(c.ok(t, "reach", "--json").out), &report); err != nil || !report.Running || len(report.Ways) != 4 {
 		t.Errorf("json: %+v %v", report, err)
 	}
 
-	// A name that is not one must not reach a line to paste.
-	tailscaleStatus = func(context.Context) ([]byte, error) {
-		return []byte(`{"Self":{"DNSName":"$(boom).ts.net.","TailscaleIPs":[]}}`), nil
-	}
-	lookPath = func(name string) (string, error) {
-		if name == "tailscale" {
-			return "tailscale", nil
-		}
-		return "", os.ErrNotExist
-	}
-	netAddresses = func() []netAddress { return []netAddress{{"utun4", netip.MustParseAddr("100.64.0.9")}} }
-	if r = c.ok(t, "reach"); strings.Contains(r.out, "boom") || strings.Contains(r.out, "cloudflared") || !strings.Contains(r.out, "--at 100.64.0.9") {
+	lookPath = func(string) (string, error) { return "", os.ErrNotExist }
+	netAddresses = func() []netAddress { return nil }
+	if r = c.ok(t, "reach"); strings.Contains(r.out, "cloudflared") || strings.Contains(r.out, "ngrok") || strings.Contains(r.out, "--at ") {
 		t.Errorf("reach:\n%s", r.out)
 	}
 }

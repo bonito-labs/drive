@@ -7,6 +7,7 @@ import (
 )
 
 type shareState struct {
+	Relay       bool   `json:"relay,omitempty"`
 	Share       bool   `json:"share"`
 	URL         string `json:"url"`
 	Fingerprint string `json:"fingerprint,omitempty"`
@@ -47,7 +48,10 @@ func (s *Server) answerShare(w http.ResponseWriter, r *http.Request, b Backend, 
 	}
 	s.refreshPlace()
 	p := s.Place()
-	return reply(w, shareState{s.Shared(), p.URL, p.Fingerprint}, nil)
+	s.net.mu.Lock()
+	relay := s.net.opt.Relay != nil
+	s.net.mu.Unlock()
+	return reply(w, shareState{relay, s.Shared(), p.URL, p.Fingerprint}, nil)
 }
 
 // adminOnly refuses anyone but the server's admin, and what the admin gave less access.

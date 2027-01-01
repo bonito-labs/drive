@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,14 +113,13 @@ func init() {
 }
 
 type upResult struct {
-	Started   bool   `json:"started"`
-	URL       string `json:"url"`
-	Data      string `json:"data"`
-	Server    string `json:"server"`
-	Drive     string `json:"drive"`
-	Folder    string `json:"folder,omitempty"`
-	NoFolder  string `json:"folder_problem,omitempty"`
-	Tailscale string `json:"tailscale,omitempty"`
+	Started  bool   `json:"started"`
+	URL      string `json:"url"`
+	Data     string `json:"data"`
+	Server   string `json:"server"`
+	Drive    string `json:"drive"`
+	Folder   string `json:"folder,omitempty"`
+	NoFolder string `json:"folder_problem,omitempty"`
 
 	ServerInstance string        `json:"server_instance,omitempty"`
 	MountInstance  string        `json:"mount_instance,omitempty"`
@@ -144,13 +141,13 @@ type upOptions struct {
 
 func up(ctx context.Context, env Env, args []string) error {
 	fs := flags("up")
+	relayFile := fs.String("relay", "", relayHelp)
 	data := fs.String("data", "", "`FOLDER` that holds the drives (default: the Bonito folder of this computer)")
 	name := fs.String("name", "", "`NAME` people see for this server (default: this computer's name)")
 	drive := fs.String("drive", "", "`NAME` of the drive to use, made if there is none (default: Drive)")
 	listen := fs.String("listen", "", "`ADDRESS` to listen on, on this computer only (default: the last one, or 127.0.0.1:7420)")
 	asJSON := fs.Bool("json", false, "print JSON")
 	domain := fs.String("domain", "", domainHelp)
-	tail := fs.Bool("tailscale", false, tailscaleHelp)
 	login := addLoginFlags(fs)
 	if _, ok, err := parse(env, fs, args, "up [options]", 0); !ok {
 		return err
@@ -158,8 +155,18 @@ func up(ctx context.Context, env Env, args []string) error {
 	if err := login.check(); err != nil {
 		return err
 	}
-	if *tail && (*domain != "" || *data == "" && managed()) {
-		return Usagef("--tailscale needs a private server without a public domain. Use --data to select a separate server.")
+	if *relayFile != "" {
+		if *domain != "" || *data == "" && managed() {
+			return Usagef("--relay requires a local server without a public domain.")
+		}
+		abs, err := filepath.Abs(*relayFile)
+		if err != nil {
+			return err
+		}
+		*relayFile = abs
+		if _, err := server.ReadRelay(abs); err != nil {
+			return err
+		}
 	}
 	if err := checkDomain(domain); err != nil {
 		return err
@@ -188,14 +195,8 @@ func up(ctx context.Context, env Env, args []string) error {
 	defer lock.Close()
 
 	run, ok := running(ctx, dir)
-	var private string
-	if *tail {
-		if ok {
-			return errors.New("A server is already running. Run bonito down before starting it with --tailscale.")
-		}
-		if private, err = tailscaleAddress(ctx); err != nil {
-			return err
-		}
+	if ok && *relayFile != "" {
+		return errors.New("A server is already running. Run bonito down before starting it with --relay.")
 	}
 	home, err := configDir(env)
 	if err != nil {
@@ -207,13 +208,13 @@ func up(ctx context.Context, env Env, args []string) error {
 	result := upResult{Data: dir}
 	if !ok {
 		var childPID int
-		if run, err = startWithPID(ctx, env, dir, &childPID, "--name", *name, "--drive", *drive, "--listen", *listen, "--domain", *domain, "--lan", private); err != nil {
+		if run, err = startWithPID(ctx, env, dir, &childPID, "--name", *name, "--drive", *drive, "--listen", *listen, "--domain", *domain, "--relay", *relayFile); err != nil {
 			return err
 		}
 		// A separate serve can win the race to answer in this folder.
 		result.Started = run.PID == childPID
-		if *tail && !result.Started {
-			return errors.New("Another server started first. Run bonito down before starting it with --tailscale.")
+		if *relayFile != "" && !result.Started {
+			return errors.New("Another server started first. Run bonito down before starting it with --relay.")
 		}
 		if result.Started {
 			result.ServerInstance = run.Instance
@@ -231,18 +232,6 @@ func up(ctx context.Context, env Env, args []string) error {
 	saved, account, err := accountHere(ctx, env, dir, run.URL)
 	if err != nil {
 		return err
-	}
-	if *tail {
-		state, err := serverShare(ctx, saved, nil)
-		if err != nil {
-			return err
-		}
-		host, _, _ := net.SplitHostPort(private)
-		remote, err := url.Parse(state.URL)
-		if err != nil || !state.Share || state.Fingerprint == "" || remote.Scheme != "https" || remote.Hostname() != host || remote.Port() == "" {
-			return errors.New("Could not confirm the private HTTPS address. Check bonito reach.")
-		}
-		result.Tailscale = state.URL
 	}
 	drives, err := account.Drives(ctx)
 	if err != nil {
@@ -326,8 +315,8 @@ func up(ctx context.Context, env Env, args []string) error {
 	}
 	fmt.Fprintf(env.Stdout, "Bonito is %s at %s\nDrive: %s\nData:  %s\n", state, clean(result.URL), clean(result.Drive), clean(dir))
 	printCloud(env.Stdout, result.Cloud)
-	if result.Tailscale != "" {
-		fmt.Fprintf(env.Stdout, "Tailscale: %s\nUse bonito invite --me for another computer on your tailnet. Sharing stays on until bonito share off.\n", result.Tailscale)
+	if *relayFile != "" {
+		fmt.Fprintln(env.Stdout, "Bonito relay connected for this run. Use bonito invite --me on this computer. To stop sharing, run bonito share off.")
 	}
 	if result.Folder != "" {
 		fmt.Fprintf(env.Stdout, "Folder: %s\n", clean(result.Folder))

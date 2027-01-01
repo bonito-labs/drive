@@ -79,6 +79,9 @@ func Fingerprint(cert *x509.Certificate) string {
 var ErrIdentity error = api.Errorf(api.CodeForbidden,
 	"The server's identity has changed, so someone may be in between. Nothing was sent. Ask for a new link.")
 
+// PinnedTLS applies the join key check to an outbound relay connection.
+func PinnedTLS(fingerprint string) *tls.Config { return pin(fingerprint) }
+
 // pin makes TLS accept one key and nothing else. It takes the place of the
 // certificate authorities, which do not vouch for a server's own certificate.
 func pin(fingerprint string) *tls.Config {
