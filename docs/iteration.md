@@ -1,0 +1,45 @@
+# Check the first handoff
+
+A useful first session ends when a second worker picks up the first worker’s file and the owner can see both changes. A persistent server keeps the working folder available after the laptop closes. A relay is for a drive whose owner prefers to keep the files on their own computer.
+
+## Run locally
+
+From the repository root, use Go 1.26+, Node.js with the built-in test runner and Python 3.10+. On Windows, use `python` where the examples say `python3`.
+
+```sh
+python3 scripts/drivecheck.py --rounds 2 --report drive-check.json
+```
+
+The command builds the CLI once. Each round uses fresh data for three checks.
+
+1. Run selected Go tests in shuffled order. This step includes the console unit tests, first-owner setup, agent permissions, handoff benchmarks, relay outages, restart and registration expiry.
+2. Pass an order between independent workers in the [Python example](../sdk/python/examples/order_handoff/README.md).
+3. Back up, restore and verify a temporary drive.
+
+The command exits after the requested rounds or the first failing round. It creates no scheduled jobs and requires no model accounts or deployment.
+
+The optional report contains the round number, check name, outcome and elapsed seconds. Keep the report outside commits. Run times depend on the machine and the Go build cache.
+
+## Exercise the browser
+
+Install the test dependencies once in `web`. Use the Playwright version pinned in [package.json](../web/package.json).
+
+```sh
+cd web
+npm install --no-package-lock
+npx playwright install chromium webkit
+cd ..
+python3 scripts/drivecheck.py --rounds 2 --browser
+```
+
+To use an installed Chrome browser for the Chromium project, set `BONITO_CHROME_CHANNEL=chrome`. The browser checks start their own loopback servers. They cover owner setup, agent credentials, editing through two independent credentials, sign-out and invitations. They also simulate losing relay access while sharing a file or inviting someone. They exercise a local TLS fixture. The CLI tests cover the HTTPS proxy path separately.
+
+## Improve one outcome per pass
+
+1. **Use the product.** Start with a fresh profile. Try the [persistent drive guide](../packaging/render/README.md) against the setup fixture or a server you already control. Record the first point where you needed a terminal, a guess or an undocumented step. For a local trial, build `web/dev` and run it with `-seed setup`. Treat its printed code as private. The test certificate is for loopback use only.
+2. **Get independent feedback.** Give one reviewer the README and ask where the data lives, who pays for hosting and what happens if the laptop sleeps. Give another the sign-in and handoff flow and ask them to recover from a lost response or an offline relay. A third reviewer can check whether the tests prove each claim. Share only code and redacted results. Keep setup codes, tokens, raw links and user files private.
+3. **Reproduce one issue.** Save a failing test for the observed behavior. Include a normal case, an interruption and a retry. A new reader should be able to predict the result from the UI or the guide.
+4. **Fix and rerun.** Run the smallest relevant test, then two fresh rounds of the command above. Record the change, the result and any remaining uncertainty. A timing improvement only counts when the same work still completes.
+5. **Check the boundary.** Local tests verify the software and workflow. Public availability, hosting costs and performance across regions need separate evidence from a real deployment. Keep those claims out of release notes until measured.
+
+The broader [release checks](../scripts/gate.sh) include mount behavior and separate opt-in tasks that call real agent accounts. Gate 13 checks the local walkthrough with sample writes. Gate 14 measures actual agent tasks when explicitly enabled.

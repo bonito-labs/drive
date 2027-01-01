@@ -163,9 +163,18 @@ func status(ctx context.Context, env Env, args []string) error {
 		fmt.Fprintln(w, "Server: none running on this computer.")
 	}
 	if s := report.Sharing; s != nil {
+		if s.RelayRemembered {
+			fmt.Fprintln(w, "Reconnect on server start: yes. Turn off with bonito share off.")
+		}
 		switch {
+		case s.relayPending():
+			fmt.Fprintln(w, pendingRelay)
 		case s.Share:
-			fmt.Fprintf(w, "Shared: yes, at %s\n", clean(s.URL))
+			if s.Relay {
+				fmt.Fprintf(w, "Bonito relay: connected at %s\n", clean(s.URL))
+			} else {
+				fmt.Fprintf(w, "Shared: yes, at %s\n", clean(s.URL))
+			}
 			if s.Fingerprint != "" {
 				fmt.Fprintf(w, "Certificate: %s\n", clean(s.Fingerprint))
 			}

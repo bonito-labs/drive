@@ -45,6 +45,7 @@ func serve(ctx context.Context, env Env, args []string) error {
 	fs := flags("serve")
 	hosted := fs.Bool("hosted", false, "use the hosted relay saved by bonito relay-connect for this run")
 	relayFile := fs.String("relay", "", relayHelp)
+	rememberRelay := fs.Bool("remember-relay", false, rememberRelayHelp)
 	data := fs.String("data", "", "`FOLDER` that holds the drives (default: the Bonito folder of this computer)")
 	listen := fs.String("listen", localAddress, "`ADDRESS` to listen on, on this computer only")
 	lan := fs.String("lan", "", "share with the local network on this `ADDRESS`, such as 0.0.0.0:7421")
@@ -59,6 +60,9 @@ func serve(ctx context.Context, env Env, args []string) error {
 	}
 	if err := selectRelay(env, *hosted, relayFile); err != nil {
 		return err
+	}
+	if *rememberRelay && *relayFile == "" {
+		return Usagef("--remember-relay requires --hosted or --relay.")
 	}
 	if *relayFile != "" && (*public != "" || *proxied || *lan != "" || *domain != "") {
 		return Usagef("--relay cannot be combined with --url, --behind-proxy, --lan or --domain.")
@@ -120,7 +124,7 @@ func serve(ctx context.Context, env Env, args []string) error {
 	}
 	s, err := server.New(server.Config{
 		Data: dir, Bucket: *bucket, Name: cmp.Or(*name, hostName()), Version: Version, Console: web.Handler(), MCP: mcp.Handler,
-		Log: log, Cloud: link,
+		Log: log, Cloud: link, SetupCode: env.Getenv("BONITO_SETUP_CODE"),
 	})
 	if err != nil {
 		return err
@@ -136,6 +140,14 @@ func serve(ctx context.Context, env Env, args []string) error {
 	}
 
 	run := runInfo{PID: os.Getpid(), Instance: rand.Text(), Started: time.Now().UTC(), Version: Version}
+	explicitNetwork := *relayFile != "" || *public != "" || *proxied || *lan != "" || *domain != ""
+	if !explicitNetwork {
+		relayConfig, err = s.RestoreRelay(ctx)
+		if err != nil {
+			run.RelayProblem = "Bonito could not restore the saved relay. Relay sharing is off. Check the configuration before using --remember-relay again."
+			fmt.Fprintln(env.Stderr, run.RelayProblem, clean(err.Error()))
+		}
+	}
 	defer func() {
 		if now, err := readRun(dir); err == nil && now.Instance == run.Instance {
 			os.Remove(filepath.Join(dir, runFile))
@@ -159,6 +171,19 @@ func serve(ctx context.Context, env Env, args []string) error {
 					return err
 				}
 			}
+			if explicitNetwork {
+				file := ""
+				if *rememberRelay {
+					file = *relayFile
+				}
+				if err := s.SetRelayRestart(file); err != nil {
+					return err
+				}
+			} else if run.RelayProblem != "" {
+				if err := s.SetRelayRestart(""); err != nil {
+					fmt.Fprintln(env.Stderr, clean(err.Error()))
+				}
+			}
 			run.URL = local
 			if err := writeRun(dir, run); err != nil {
 				return err
@@ -174,7 +199,9 @@ func serve(ctx context.Context, env Env, args []string) error {
 			if d := s.Domain(); d != "" {
 				fmt.Fprintf(env.Stderr, "Also at https://%s. To sign in another computer: bonito invite --me\n", d)
 			}
-			if p := s.Place(); relayConfig != nil {
+			if p := s.Place(); relayConfig != nil && p.Fingerprint == "" {
+				fmt.Fprintln(env.Stderr, pendingRelay)
+			} else if relayConfig != nil {
 				fmt.Fprintf(env.Stderr, "Shared through Bonito relay at %s. Use bonito invite --me to add another computer.\n", p.URL)
 			} else if s.Shared() {
 				fmt.Fprintf(env.Stderr, "Shared with the local network at %s, certificate %s\n", p.URL, p.Fingerprint)
@@ -242,7 +269,7 @@ func signInHere(ctx context.Context, env Env, s *server.Server, dir, local, driv
 		})
 	}
 	name := "Owner"
-	if u, err := user.Current(); err == nil && u.Username != serviceUser {
+	if u, err := user.Current(); err == nil && u.Username != serviceUser && env.Getenv("BONITO_SETUP_CODE") == "" {
 		name = cmp.Or(u.Name, u.Username, name)
 	}
 	// If this breaks off before the end, the next bonito up finishes it.
@@ -250,7 +277,7 @@ func signInHere(ctx context.Context, env Env, s *server.Server, dir, local, driv
 	if err := os.WriteFile(marker, nil, 0o600); err != nil {
 		return err
 	}
-	token, err := s.Store.Setup(ctx, name, hostName())
+	token, err := s.SetupOwner(ctx, name, hostName())
 	if err != nil {
 		return err
 	}
@@ -320,11 +347,12 @@ func onThisComputer(address string) bool {
 
 // runInfo is run.json, which says where the running server of a data folder is.
 type runInfo struct {
-	PID      int       `json:"pid"`
-	URL      string    `json:"url"`
-	Started  time.Time `json:"started"`
-	Version  string    `json:"version"`
-	Instance string    `json:"instance"`
+	PID          int       `json:"pid"`
+	URL          string    `json:"url"`
+	Started      time.Time `json:"started"`
+	Version      string    `json:"version"`
+	RelayProblem string    `json:"relay_problem,omitempty"`
+	Instance     string    `json:"instance"`
 }
 
 const runFile = "run.json"

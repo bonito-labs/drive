@@ -4,6 +4,7 @@
 package relayregistry
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
@@ -17,7 +18,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
+	"time"
+
+	"golang.org/x/sync/semaphore"
 
 	"github.com/bonito-labs/drive/internal/privatefile"
 	"github.com/bonito-labs/drive/internal/relay"
@@ -25,7 +28,9 @@ import (
 )
 
 // Serialize updates across all HTTP requests, including separate handlers.
-var mu sync.Mutex
+// A listener callback waiting to mark a signup active must be able to
+// cancel while its removal holds the lock and waits for the listener.
+var mu = semaphore.NewWeighted(1)
 
 const filename = "tenants.json"
 
@@ -34,6 +39,11 @@ type record struct {
 	PublicPort, ControlPort int
 	Token                   string
 	Activation              [sha256.Size]byte // zero once redeemed
+
+	// Only self-service allocations carry these timestamps. Records from
+	// older versions or made by an operator have no automatic expiry.
+	SignedUpAt    time.Time `json:",omitzero"`
+	FirstActiveAt time.Time `json:",omitzero"`
 }
 
 func (r record) tenant() relaypool.Tenant {
@@ -67,6 +77,9 @@ func validate(records []record) error {
 		}
 		tokens[r.Token] = true
 		if r.Activation != [sha256.Size]byte{} {
+			if !r.SignedUpAt.IsZero() {
+				return errors.New("operator invitation cannot be a self-service signup")
+			}
 			if pending[r.Activation] {
 				return errors.New("repeated activation code in registry")
 			}
@@ -126,14 +139,14 @@ func Add(dir, host string, publicPort, controlPort int) (string, error) {
 // Provision reserves and activates one drive, then returns its enrollment code.
 // The callbacks must either both be set or both be nil for offline edits.
 func Provision(dir, host string, publicPort, controlPort int, activate func(relaypool.Tenant) error, rollback func(string) error) (string, error) {
-	mu.Lock()
-	defer mu.Unlock()
+	mu.Acquire(context.Background(), 1)
+	defer mu.Release(1)
 	records, err := read(dir)
 	if err != nil {
 		return "", err
 	}
 	code := rand.Text()
-	next := record{host, publicPort, controlPort, rand.Text(), sha256.Sum256([]byte(code))}
+	next := record{Host: host, PublicPort: publicPort, ControlPort: controlPort, Token: rand.Text(), Activation: sha256.Sum256([]byte(code))}
 	if err := commit(dir, records, next, activate, rollback); err != nil {
 		return "", err
 	}
@@ -171,8 +184,8 @@ func Remove(dir string, publicPort int) error {
 // Revoke removes an assignment and disconnects its active relay. Use a nil
 // callback for offline edits. A failed disconnect restores the registration.
 func Revoke(dir string, publicPort int, deactivate func(string) error) error {
-	mu.Lock()
-	defer mu.Unlock()
+	mu.Acquire(context.Background(), 1)
+	defer mu.Release(1)
 	records, err := read(dir)
 	if err != nil {
 		return err
@@ -195,8 +208,8 @@ func Revoke(dir string, publicPort int, deactivate func(string) error) error {
 
 // Load returns all configured tenants, including those awaiting enrollment.
 func Load(dir string) ([]relaypool.Tenant, error) {
-	mu.Lock()
-	defer mu.Unlock()
+	mu.Acquire(context.Background(), 1)
+	defer mu.Release(1)
 	records, err := read(dir)
 	if err != nil {
 		return nil, err
@@ -209,8 +222,8 @@ func Load(dir string) ([]relaypool.Tenant, error) {
 }
 
 func redeem(dir, code string) (relaypool.Tenant, bool, error) {
-	mu.Lock()
-	defer mu.Unlock()
+	mu.Acquire(context.Background(), 1)
+	defer mu.Release(1)
 	records, err := read(dir)
 	if err != nil {
 		return relaypool.Tenant{}, false, err

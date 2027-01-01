@@ -13,6 +13,8 @@ import (
 	"github.com/bonito-labs/drive/internal/server"
 )
 
+const rememberRelayHelp = "with --hosted or --relay, reconnect whenever this server starts until bonito share off"
+
 const relayHelp = "connect outward to a Bonito relay using a private relay.json FILE for this run"
 
 func init() {

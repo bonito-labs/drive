@@ -1173,7 +1173,7 @@ func (r *Replica) settle(q *conn) error {
 		return err
 	}
 	const set = `INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`
-	if err := q.exec(`DELETE FROM meta WHERE key IN ('bucket', 'bucket_id', 'share', 'freeze', 'moved', 'led')`); err != nil {
+	if err := q.exec(discardBrowserSetup + `DELETE FROM meta WHERE key IN ('bucket', 'bucket_id', 'share', 'freeze', 'moved', 'led')`); err != nil {
 		return err
 	}
 	if r.st.Bucket != "" {

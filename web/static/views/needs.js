@@ -1,6 +1,6 @@
 import { html, useEffect, useMemo, useRef, useState } from "../lib/html.js";
 import { manyDrives } from "../lib/account.js";
-import { openDrive, request } from "../lib/api.js";
+import { onSigningOut, openDrive, request } from "../lib/api.js";
 import { plural, visibleName } from "../lib/format.js";
 import { EntryIcon, LastChange, Time } from "../lib/entry.js";
 import { readHeld } from "../lib/held.js";
@@ -51,6 +51,7 @@ const ELSEWHERE = 60_000;
  */
 export function useNeedsElsewhere(drives, here, user) {
   const [counts, setCounts] = useState(() => new Map());
+  const [retry, setRetry] = useState(0);
   const copies = useRef(new Map()).current;
   const many = manyDrives(drives);
   useEffect(() => {
@@ -66,10 +67,11 @@ export function useNeedsElsewhere(drives, here, user) {
       return (holds ?? []).length + waitingDrafts(drafts ?? []).length + copies.get(id).count;
     };
     const check = async () => {
-      if (busy || document.visibilityState !== "visible") return;
+      if (busy || signal.aborted || document.visibilityState !== "visible") return;
       busy = true;
       // One after the other: the page that was just opened comes first.
       const list = await get("/v1/drives").then((answer) => answer.drives, () => []);
+      if (signal.aborted) return;
       for (const drive of list.filter(({ id }) => id !== here)) {
         const local = reminders(user, drive.id).paths.length;
         const waiting = drive.write ? await count(drive).then((n) => n + local, () => undefined) : local;
@@ -81,13 +83,18 @@ export function useNeedsElsewhere(drives, here, user) {
     const first = setTimeout(check, 500);
     const timer = setInterval(check, ELSEWHERE);
     addEventListener("focus", check);
+    const stop = onSigningOut((pending) => {
+      if (pending) controller.abort();
+      else setRetry((n) => n + 1);
+    });
     return () => {
+      stop();
       controller.abort();
       clearTimeout(first);
       clearInterval(timer);
       removeEventListener("focus", check);
     };
-  }, [many, here, user]);
+  }, [many, here, user, retry]);
   return counts;
 }
 

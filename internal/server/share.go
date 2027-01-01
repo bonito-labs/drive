@@ -7,10 +7,12 @@ import (
 )
 
 type shareState struct {
-	Relay       bool   `json:"relay,omitempty"`
-	Share       bool   `json:"share"`
-	URL         string `json:"url"`
-	Fingerprint string `json:"fingerprint,omitempty"`
+	Relay           bool   `json:"relay,omitempty"`
+	RelayConnected  bool   `json:"relay_connected"`
+	RelayRemembered bool   `json:"relay_remembered,omitempty"`
+	Share           bool   `json:"share"`
+	URL             string `json:"url"`
+	Fingerprint     string `json:"fingerprint,omitempty"`
 }
 
 // routeShare adds the addresses that show and change who can reach the server.
@@ -50,7 +52,11 @@ func (s *Server) answerShare(w http.ResponseWriter, r *http.Request, b Backend, 
 	s.net.mu.Lock()
 	s.refreshPlaceLocked()
 	p := s.Place()
-	state := shareState{Relay: s.net.opt.Relay != nil, Share: s.net.lan != nil, URL: p.URL, Fingerprint: p.Fingerprint}
+	state := shareState{
+		Relay: s.net.opt.Relay != nil, RelayConnected: s.net.relay != nil && s.net.relay.connected,
+		RelayRemembered: s.net.rememberRelay,
+		Share:           s.net.lan != nil, URL: p.URL, Fingerprint: p.Fingerprint,
+	}
 	s.net.mu.Unlock()
 	return reply(w, state, nil)
 }

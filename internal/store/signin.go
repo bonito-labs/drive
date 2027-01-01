@@ -91,7 +91,10 @@ func (s *Store) RedeemLink(ctx context.Context, code, label, user string) (api.N
 			return err
 		}
 		made, err = t.createToken(c, api.TokenRequest{Label: label, Kind: api.DeviceToken}, now.UTC())
-		return err
+		if err != nil {
+			return err
+		}
+		return t.completeSetup(c.user.ID, made.Info.ID)
 	})
 	if err != nil {
 		return api.NewToken{}, err
@@ -104,28 +107,119 @@ func (s *Store) RedeemLink(ctx context.Context, code, label, user string) (api.N
 func (s *Store) NewSession(ctx context.Context, tokenID string) (string, error) {
 	secret, hash := newSecret("")
 	err := s.write(ctx, func(t *txn) error {
-		now := s.now()
-		var over []string
-		if err := t.each(`SELECT token FROM sessions WHERE expires <= ?`, []any{now.UnixNano()}, func(rows *sql.Rows) (bool, error) {
-			var id string
-			err := rows.Scan(&id)
-			over = append(over, id)
-			return true, err
-		}); err != nil {
+		return t.newSession(tokenID, hash, s.now(), false)
+	})
+	if err != nil {
+		return "", err
+	}
+	return secret, nil
+}
+
+func (t *txn) newSession(tokenID string, hash []byte, now time.Time, setup bool) error {
+	var over []string
+	if err := t.each(`SELECT token FROM sessions WHERE expires <= ?`, []any{now.UnixNano()}, func(rows *sql.Rows) (bool, error) {
+		var id string
+		err := rows.Scan(&id)
+		over = append(over, id)
+		return true, err
+	}); err != nil {
+		return err
+	}
+	for _, id := range over {
+		if _, err := t.endToken(id, api.DeviceToken); err != nil {
 			return err
 		}
-		for _, id := range over {
-			if _, err := t.endToken(id, api.DeviceToken); err != nil {
-				return err
-			}
+	}
+	var owner string
+	if ok, err := t.get(`SELECT user FROM tokens WHERE id = ? AND kind = ? AND scoped = 0`, []any{tokenID, api.DeviceToken}, &owner); err != nil {
+		return err
+	} else if !ok {
+		return signedOut()
+	}
+	if setup {
+		if err := t.exec(`INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`, browserSetupSession, tokenID); err != nil {
+			return err
 		}
-		var one int
-		if ok, err := t.get(`SELECT 1 FROM tokens WHERE id = ? AND kind = ? AND scoped = 0`, []any{tokenID, api.DeviceToken}, &one); err != nil {
+	} else if err := t.completeSetup(owner, tokenID); err != nil {
+		return err
+	}
+	return t.exec(`INSERT INTO sessions (hash, token, expires) VALUES (?, ?, ?)`, hash, tokenID, now.Add(sessionTime).UnixNano())
+}
+
+const browserSetupOwner = "browser_setup_owner"
+const browserSetupSession = "browser_setup_session"
+
+// An unconfirmed device belongs only to the original server, even when a
+// backup or replica keeps every established sign-in. It cannot have made
+// anything yet — the first use of its cookie would have completed setup.
+const discardBrowserSetup = `
+	DELETE FROM sessions WHERE token = (SELECT value FROM meta WHERE key = 'browser_setup_session');
+	DELETE FROM tokens WHERE id = (SELECT value FROM meta WHERE key = 'browser_setup_session');
+	DELETE FROM meta WHERE key IN ('browser_setup_owner', 'browser_setup_session');
+`
+
+const setupRetry = 30 * time.Second
+const pendingBrowser = `SELECT users.id FROM users JOIN meta ON users.id = meta.value WHERE meta.key = ? AND users.admin = 1`
+
+func (s *Store) BrowserSetupPending(ctx context.Context) (bool, error) {
+	var pending bool
+	err := s.read(ctx, func(q *conn) error {
+		var owner string
+		var err error
+		pending, err = q.get(pendingBrowser, []any{browserSetupOwner}, &owner)
+		return err
+	})
+	return pending, err
+}
+
+// completeSetup closes the initial owner claim on first cookie use or on
+// another successful owner sign-in. A lost response can never leave a second
+// working owner session behind.
+func (t *txn) completeSetup(owner, confirmed string) error {
+	var initial string
+	if ok, err := t.get(pendingBrowser, []any{browserSetupOwner}, &initial); err != nil || !ok || initial != owner {
+		return err
+	}
+	if err := t.retireUnconfirmed(confirmed, time.Time{}); err != nil {
+		return err
+	}
+	return t.exec(`DELETE FROM meta WHERE key IN (?, ?)`, browserSetupOwner, browserSetupSession)
+}
+
+func (t *txn) retireUnconfirmed(confirmed string, retry time.Time) error {
+	var token string
+	var created int64
+	if ok, err := t.get(`SELECT id, created FROM tokens JOIN meta ON id = value WHERE key = ?`, []any{browserSetupSession}, &token, &created); err != nil || !ok || token == confirmed {
+		return err
+	}
+	if !retry.IsZero() && retry.Before(time.Unix(0, created).Add(setupRetry)) {
+		return api.Errorf(api.CodeExists, "Setup just started. If your drive did not open, wait 30 seconds and try the same code again.")
+	}
+	_, err := t.endToken(token, api.DeviceToken)
+	return err
+}
+
+// ClaimBrowser issues one provisional cookie after the server verifies the
+// code. Only its first authenticated use completes setup. If the response
+// never arrives, a retry replaces the unused session after a short delay.
+func (s *Store) ClaimBrowser(ctx context.Context, label string) (string, error) {
+	secret, hash := newSecret("")
+	err := s.write(ctx, func(t *txn) error {
+		var owner string
+		if ok, err := t.get(pendingBrowser, []any{browserSetupOwner}, &owner); err != nil {
 			return err
 		} else if !ok {
-			return signedOut()
+			return api.Errorf(api.CodeExists, "Setup is complete. Sign in to your drive instead.")
 		}
-		return t.exec(`INSERT INTO sessions (hash, token, expires) VALUES (?, ?, ?)`, hash, tokenID, now.Add(sessionTime).UnixNano())
+		now := s.now()
+		if err := t.retireUnconfirmed("", now); err != nil {
+			return err
+		}
+		token, err := t.addDevice(owner, label, now)
+		if err != nil {
+			return err
+		}
+		return t.newSession(token.Info.ID, hash, now, true)
 	})
 	if err != nil {
 		return "", err
@@ -139,8 +233,9 @@ func (s *Store) SessionAccount(cookie, session string) (*Account, error) {
 	a := &Account{s: s, session: session}
 	hash, now := hashSecret(cookie), s.now()
 	var expires int64
+	var provisional bool
 	err := s.read(bg, func(q *conn) error {
-		if ok, err := q.get(`SELECT token, expires FROM sessions WHERE hash = ? AND expires > ?`, []any{hash, now.UnixNano()}, &a.token, &expires); err != nil {
+		if ok, err := q.get(`SELECT token, expires, token IS (SELECT value FROM meta WHERE key = ?) FROM sessions WHERE hash = ? AND expires > ?`, []any{browserSetupSession, hash, now.UnixNano()}, &a.token, &expires, &provisional); err != nil {
 			return err
 		} else if !ok {
 			return signedOut()
@@ -150,6 +245,19 @@ func (s *Store) SessionAccount(cookie, session string) (*Account, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	if provisional {
+		// Recheck the device inside the write transaction in case a retry
+		// or a different sign-in just replaced it.
+		if err := s.write(bg, func(t *txn) error {
+			c, err := a.caller(t.conn)
+			if err != nil {
+				return err
+			}
+			return t.completeSetup(c.user.ID, a.token)
+		}); err != nil {
+			return nil, err
+		}
 	}
 	if end := now.Add(sessionTime); end.Sub(time.Unix(0, expires)) >= s.slide() {
 		if err := s.write(bg, func(t *txn) error {
@@ -327,7 +435,10 @@ func (s *Store) PollDevice(ctx context.Context, deviceCode string) (api.NewToken
 			return err
 		}
 		made, err = t.createToken(c, api.TokenRequest{Label: label, Kind: api.DeviceToken}, s.now().UTC())
-		return err
+		if err != nil {
+			return err
+		}
+		return t.completeSetup(c.user.ID, made.Info.ID)
 	})
 	if err == nil && turnedAway {
 		err = api.Errorf(api.CodeForbidden, "The sign-in was refused. Start it again if that was a mistake.")

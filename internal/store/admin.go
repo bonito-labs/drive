@@ -27,6 +27,16 @@ func (s *Store) Empty(ctx context.Context) (bool, error) {
 // Setup makes the first person, who may do everything, and a token for the
 // computer they are at. It works once.
 func (s *Store) Setup(ctx context.Context, name, device string) (api.NewToken, error) {
+	return s.setup(ctx, name, device, false)
+}
+
+// SetupWithBrowser also lets the first owner claim one browser session. The
+// permission can only be created in the transaction that creates the owner.
+func (s *Store) SetupWithBrowser(ctx context.Context, name, device string) (api.NewToken, error) {
+	return s.setup(ctx, name, device, true)
+}
+
+func (s *Store) setup(ctx context.Context, name, device string, browser bool) (api.NewToken, error) {
 	var made api.NewToken
 	err := s.write(ctx, func(t *txn) error {
 		var one int
@@ -38,6 +48,11 @@ func (s *Store) Setup(ctx context.Context, name, device string) (api.NewToken, e
 		user, err := t.addUser(name, true, s.now())
 		if err != nil {
 			return err
+		}
+		if browser {
+			if err := t.exec(`INSERT INTO meta (key, value) VALUES (?, ?)`, browserSetupOwner, user.ID); err != nil {
+				return err
+			}
 		}
 		made, err = t.addDevice(user.ID, device, s.now())
 		return err

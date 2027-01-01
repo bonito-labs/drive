@@ -25,7 +25,8 @@ type started struct {
 	Token        string `json:"token"`
 	ViewerSignin string `json:"viewer_signin"`
 	DeviceCode   string `json:"device_code_example"` // the user code of a computer waiting for approval
-	Drive        string `json:"drive,omitempty"`     // of the team seed, the id of its main drive
+	Drive        string `json:"drive,omitempty"`     // the main drive of the team or setup seed
+	SetupCode    string `json:"setup_code,omitempty"`
 	busy         func(int)
 }
 
@@ -72,6 +73,12 @@ func seed(srv *server.Server, clock *clock, base, kind string) (start started, e
 		}
 	}()
 	ctx := context.Background()
+	if kind == "setup" {
+		owner := check(srv.SetupOwner(ctx, "Owner", "Server"))
+		account := check(srv.Account(owner.Secret))
+		drive := check(account.CreateDrive(ctx, "Drive"))
+		return started{URL: base, Drive: drive.ID}, nil
+	}
 	sd := &seeder{srv: srv, clock: clock, now: time.Now().Add(-21 * 24 * time.Hour)}
 	if kind == "team" {
 		sd.now = time.Now().Add(-teamSpan)
@@ -95,7 +102,7 @@ func seed(srv *server.Server, clock *clock, base, kind string) (start started, e
 	case "team":
 		made.Drive, made.busy = sd.team(account, owner, ana, viewer)
 	default:
-		return start, fmt.Errorf("unknown seed %q: use demo, empty, many or team", kind)
+		return start, fmt.Errorf("unknown seed %q: use demo, empty, many, setup or team", kind)
 	}
 	clock.release()
 	signin := func(secret string) string {

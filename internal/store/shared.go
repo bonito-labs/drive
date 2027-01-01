@@ -500,7 +500,7 @@ func (s *Store) beginSharing() error {
 
 // leaveLocal is what the first round takes out of the data: what concerned one
 // computer, or a server that others copied.
-const leaveLocal = `DELETE FROM meta WHERE key IN ('bucket', 'bucket_id', 'share', 'share_address', 'share_port', 'domain', 'led', 'took', 'copied', 'free')
+const leaveLocal = discardBrowserSetup + `DELETE FROM meta WHERE key IN ('bucket', 'bucket_id', 'share', 'share_address', 'share_port', 'domain', 'led', 'took', 'copied', 'free')
 	OR key LIKE 'copy:%' OR key LIKE 'came:%'`
 
 // openShared finishes opening on the writer: it catches up, and the first time

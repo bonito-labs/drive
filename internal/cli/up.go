@@ -131,7 +131,9 @@ type upResult struct {
 	AtLogin bool   `json:"at_login"`
 	Role    string `json:"role,omitempty"` // when it is not a leader, and has no drives to show
 
-	Cloud *cloud.State `json:"cloud,omitempty"` // when the drives are shared with other computers
+	Sharing      *shareState  `json:"sharing,omitempty"`
+	RelayProblem string       `json:"relay_problem,omitempty"`
+	Cloud        *cloud.State `json:"cloud,omitempty"` // when the drives are shared with other computers
 }
 
 type upOptions struct {
@@ -143,6 +145,7 @@ func up(ctx context.Context, env Env, args []string) error {
 	fs := flags("up")
 	hosted := fs.Bool("hosted", false, "use the hosted relay saved by bonito relay-connect for this run")
 	relayFile := fs.String("relay", "", relayHelp)
+	rememberRelay := fs.Bool("remember-relay", false, rememberRelayHelp)
 	data := fs.String("data", "", "`FOLDER` that holds the drives (default: the Bonito folder of this computer)")
 	name := fs.String("name", "", "`NAME` people see for this server (default: this computer's name)")
 	drive := fs.String("drive", "", "`NAME` of the drive to use, made if there is none (default: Drive)")
@@ -155,6 +158,9 @@ func up(ctx context.Context, env Env, args []string) error {
 	}
 	if err := selectRelay(env, *hosted, relayFile); err != nil {
 		return err
+	}
+	if *rememberRelay && *relayFile == "" {
+		return Usagef("--remember-relay requires --hosted or --relay.")
 	}
 	if err := login.check(); err != nil {
 		return err
@@ -212,7 +218,11 @@ func up(ctx context.Context, env Env, args []string) error {
 	result := upResult{Data: dir}
 	if !ok {
 		var childPID int
-		if run, err = startWithPID(ctx, env, dir, &childPID, "--name", *name, "--drive", *drive, "--listen", *listen, "--domain", *domain, "--relay", *relayFile); err != nil {
+		options := []string{"--name", *name, "--drive", *drive, "--listen", *listen, "--domain", *domain, "--relay", *relayFile}
+		if *rememberRelay {
+			options = append(options, "--remember-relay", "true")
+		}
+		if run, err = startWithPID(ctx, env, dir, &childPID, options...); err != nil {
 			return err
 		}
 		// A separate serve can win the race to answer in this folder.
@@ -224,13 +234,19 @@ func up(ctx context.Context, env Env, args []string) error {
 			result.ServerInstance = run.Instance
 		}
 	}
-	result.URL = run.URL
+	result.URL, result.RelayProblem = run.URL, run.RelayProblem
 
 	if state := serverState(ctx, dir, run.URL); state != nil {
 		if state.Role != server.Leader {
 			return upOther(env, result, *state, *asJSON)
 		}
 		result.Cloud = state.Cloud
+		if state.Relay {
+			result.Sharing = &shareState{
+				Relay: true, RelayConnected: state.RelayConnected, RelayRemembered: state.RelayRemembered,
+				Share: state.RelayConnected || state.RelayPending, URL: state.URL,
+			}
+		}
 	}
 
 	saved, account, err := accountHere(ctx, env, dir, run.URL)
@@ -319,8 +335,20 @@ func up(ctx context.Context, env Env, args []string) error {
 	}
 	fmt.Fprintf(env.Stdout, "Bonito is %s at %s\nDrive: %s\nData:  %s\n", state, clean(result.URL), clean(result.Drive), clean(dir))
 	printCloud(env.Stdout, result.Cloud)
-	if *relayFile != "" {
-		fmt.Fprintln(env.Stdout, "Bonito relay connected for this run. Use bonito invite --me on this computer. To stop sharing, run bonito share off.")
+	if result.RelayProblem != "" {
+		fmt.Fprintln(env.Stdout, clean(result.RelayProblem))
+	}
+	if share := result.Sharing; share != nil && share.Share {
+		if share.relayPending() {
+			fmt.Fprintln(env.Stdout, pendingRelay)
+		} else {
+			fmt.Fprintln(env.Stdout, "Bonito relay connected. Use bonito invite --me to add another computer.")
+		}
+		if share.RelayRemembered {
+			fmt.Fprintln(env.Stdout, "The relay will reconnect whenever this server starts. To stop sharing, run bonito share off.")
+		} else {
+			fmt.Fprintln(env.Stdout, "Sharing lasts for this run. To stop sharing, run bonito share off.")
+		}
 	}
 	if result.Folder != "" {
 		fmt.Fprintf(env.Stdout, "Folder: %s\n", clean(result.Folder))
@@ -343,13 +371,13 @@ func up(ctx context.Context, env Env, args []string) error {
 	if result.Cloud != nil {
 		other = [2]string{"cloud status", "see if this computer is up to date with your others"}
 	}
-	printNext(env, result.Folder == "", [][2]string{
-		{"open", "see your files in the browser"},
-		{"mount", "see them as a folder"},
-		{"invite", "add another person"},
-		other,
-		{"connect", "connect an agent"},
-	})
+	steps := [][2]string{{"open", "see your files in the browser"}, {"mount", "see them as a folder"}}
+	if result.Sharing != nil && result.Sharing.relayPending() {
+		steps = append(steps, [2]string{"reach", "check the relay connection"})
+	} else {
+		steps = append(steps, [2]string{"invite", "add another person"}, other)
+	}
+	printNext(env, result.Folder == "", append(steps, [2]string{"connect", "connect an agent"}))
 	if err := login.apply(ctx, env, false); err != nil {
 		return err
 	}
@@ -464,14 +492,12 @@ func startWithPID(ctx context.Context, env Env, dir string, childPID *int, optio
 	}
 
 	args := []string{"serve", "--data", dir}
-	wait := startWait
 	for i := 0; i < len(options); i += 2 {
 		if options[i+1] != "" {
-			args = append(args, options[i], options[i+1])
-			if options[i] == "--relay" {
-				// relayhost registration has its own ten-second deadline
-				// after the local store opens. Let serve report its error.
-				wait += 10 * time.Second
+			if options[i] == "--remember-relay" {
+				args = append(args, options[i]+"="+options[i+1])
+			} else {
+				args = append(args, options[i], options[i+1])
 			}
 		}
 	}
@@ -492,7 +518,7 @@ func startWithPID(ctx context.Context, env Env, dir string, childPID *int, optio
 		close(exited)
 	}()
 
-	deadline := time.After(wait)
+	deadline := time.After(startWait)
 	for {
 		if run, ok := running(ctx, dir); ok {
 			return run, nil

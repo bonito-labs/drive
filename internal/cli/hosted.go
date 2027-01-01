@@ -159,6 +159,9 @@ func connectHostedRelay(ctx context.Context, env Env, args []string, transport h
 		return fmt.Errorf("enrollment succeeded but saving failed: %w. Keep the private configuration at %s and use it with bonito up --relay", err, clean(f.Name()))
 	}
 	fmt.Fprintln(env.Stdout, "Hosted relay saved. Start your drive with bonito up --hosted.")
+	if *signup {
+		fmt.Fprintln(env.Stdout, "Connect soon to keep this registration. Unused signups expire after 24 hours by default.")
+	}
 	return nil
 }
 

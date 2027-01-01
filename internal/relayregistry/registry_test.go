@@ -123,8 +123,8 @@ func TestReserveAndRevoke(t *testing.T) {
 func TestRejectInvalidStoredRegistration(t *testing.T) {
 	dir := directory(t)
 	code := rand.Text()
-	first := record{"relay.example.com", 7421, 7422, rand.Text(), sha256.Sum256([]byte(code))}
-	second := record{"relay.example.com", 7423, 7424, rand.Text(), first.Activation}
+	first := record{Host: "relay.example.com", PublicPort: 7421, ControlPort: 7422, Token: rand.Text(), Activation: sha256.Sum256([]byte(code))}
+	second := record{Host: "relay.example.com", PublicPort: 7423, ControlPort: 7424, Token: rand.Text(), Activation: first.Activation}
 	if err := save(dir, []record{first, second}); err != nil {
 		t.Fatal(err)
 	}

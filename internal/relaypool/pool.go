@@ -6,12 +6,23 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
+	"runtime"
+	"slices"
 	"strconv"
 	"sync"
+	"syscall"
+	"time"
 
 	"github.com/bonito-labs/drive/internal/relay"
+)
+
+// A busy pair is retried soon after startup, then less often until it is free.
+const (
+	firstRetry = 500 * time.Millisecond
+	maxRetry   = 30 * time.Second
 )
 
 // Tenant reserves two advertised host:port endpoints for one drive server.
@@ -71,6 +82,7 @@ type Live struct {
 	options relay.Options
 	mu      sync.Mutex
 	active  map[string]*pair
+	pending map[string]Tenant // assigned drives whose ports were busy at startup
 	done    chan error
 	closed  chan struct{}
 }
@@ -80,11 +92,29 @@ type pair struct {
 	public, control net.Listener
 	stop            context.CancelFunc
 	stopped         chan struct{}
+	started         time.Time
 }
 
 // NewLive binds all ports before any relay starts. A fresh service may start
 // with no tenants and call Add after enrollment.
 func NewLive(ctx context.Context, bind string, cert tls.Certificate, tenants []Tenant, options relay.Options) (*Live, error) {
+	return newLive(ctx, bind, cert, tenants, options, false)
+}
+
+// NewResilient is NewLive for a hosted service, where one busy port must not
+// keep every other drive offline. A drive whose ports are in use stays assigned
+// and is retried until it starts or is removed. Invalid configuration and any
+// other bind error still fail. Add never defers a busy pair.
+func NewResilient(ctx context.Context, bind string, cert tls.Certificate, tenants []Tenant, options relay.Options) (*Live, error) {
+	// A relay reports a bad limit only once it runs, which a busy pair may not
+	// do until much later. That error would then stop every other drive.
+	if options.MaxConnections < 0 || options.MaxConnections > relay.MaxConnectionsLimit {
+		return nil, errors.New("invalid relay connection limit")
+	}
+	return newLive(ctx, bind, cert, tenants, options, true)
+}
+
+func newLive(ctx context.Context, bind string, cert tls.Certificate, tenants []Tenant, options relay.Options, deferBusy bool) (*Live, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -108,11 +138,15 @@ func NewLive(ctx context.Context, bind string, cert tls.Certificate, tenants []T
 	l := &Live{
 		ctx: ctx, cancel: cancel, bind: bind,
 		tls:     &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
-		options: options, active: make(map[string]*pair),
+		options: options, active: make(map[string]*pair), pending: make(map[string]Tenant),
 		done: make(chan error, 1), closed: make(chan struct{}),
 	}
 	for _, t := range tenants {
 		p, err := l.listen(t)
+		if deferBusy && PortBusy(err) {
+			l.pending[t.Public] = t
+			continue
+		}
 		if err != nil {
 			cancel(nil)
 			for _, bound := range l.active {
@@ -126,8 +160,13 @@ func NewLive(ctx context.Context, bind string, cert tls.Certificate, tenants []T
 	for _, p := range l.active {
 		l.start(p)
 	}
+	var retrying sync.WaitGroup
+	if len(l.pending) > 0 {
+		retrying.Go(l.retry)
+	}
 	go func() {
 		<-ctx.Done()
+		retrying.Wait()
 		l.mu.Lock()
 		for _, p := range l.active {
 			<-p.stopped
@@ -142,6 +181,78 @@ func NewLive(ctx context.Context, bind string, cert tls.Certificate, tenants []T
 		close(l.closed)
 	}()
 	return l, nil
+}
+
+// PortBusy reports whether another socket holds the port. Windows also uses
+// WSAEACCES for ports held exclusively or reserved by the system.
+func PortBusy(err error) bool {
+	const wsaAccess, wsaAddrInUse = syscall.Errno(10013), syscall.Errno(10048)
+	return errors.Is(err, syscall.EADDRINUSE) ||
+		runtime.GOOS == "windows" && (errors.Is(err, wsaAccess) || errors.Is(err, wsaAddrInUse))
+}
+
+// retry runs until every pending drive has started or been removed.
+func (l *Live) retry() {
+	for delay := firstRetry; ; delay = min(2*delay, maxRetry) {
+		select {
+		case <-l.ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+		if l.retryPending() == 0 {
+			return
+		}
+	}
+}
+
+// retryPending tries each pending drive once and returns how many remain. It
+// releases the lock between drives so Add and Remove need not wait for them all.
+func (l *Live) retryPending() int {
+	l.mu.Lock()
+	tenants := slices.Collect(maps.Values(l.pending))
+	l.mu.Unlock()
+	for _, t := range tenants {
+		l.mu.Lock()
+		// The operator may have removed it since the snapshot.
+		if _, ok := l.pending[t.Public]; ok {
+			// Any error, including a temporary lack of sockets, is retried:
+			// the other drives are already serving.
+			if p, err := l.listen(t); err == nil {
+				delete(l.pending, t.Public)
+				l.active[t.Public] = p
+				l.start(p)
+			}
+		}
+		l.mu.Unlock()
+	}
+	return l.Unavailable()
+}
+
+// Unavailable counts assigned drives that are offline because their ports were
+// busy. It is always zero for a pool from NewLive.
+func (l *Live) Unavailable() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.pending)
+}
+
+// WaitingForPort reports whether a reserved public address is pending retry.
+func (l *Live) WaitingForPort(public string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, ok := l.pending[public]
+	return ok
+}
+
+// ListeningSince is zero while either port is unavailable. A new listener
+// must give the host time to reconnect before an unused slot is reclaimed.
+func (l *Live) ListeningSince(public string) time.Time {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if p := l.active[public]; p != nil {
+		return p.started
+	}
+	return time.Time{}
 }
 
 func (l *Live) listen(t Tenant) (*pair, error) {
@@ -172,6 +283,7 @@ func (l *Live) listen(t Tenant) (*pair, error) {
 
 func (l *Live) start(p *pair) {
 	ctx, cancel := context.WithCancel(l.ctx)
+	p.started = time.Now()
 	p.stop = cancel
 	go func() {
 		defer close(p.stopped)
@@ -193,7 +305,7 @@ func (l *Live) Add(t Tenant) error {
 	if err := l.ctx.Err(); err != nil {
 		return err
 	}
-	all := make([]Tenant, 0, len(l.active)+1)
+	all := slices.AppendSeq(make([]Tenant, 0, len(l.active)+len(l.pending)+1), maps.Values(l.pending))
 	for _, p := range l.active {
 		all = append(all, p.tenant)
 	}
@@ -210,12 +322,17 @@ func (l *Live) Add(t Tenant) error {
 }
 
 // Remove closes the specified drive's connections and releases its ports
-// before returning, so another tenant can immediately reuse them.
+// before returning, so another tenant can immediately reuse them. Removing an
+// unavailable drive ends its retries and frees the assignment.
 func (l *Live) Remove(public string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if err := l.ctx.Err(); err != nil {
 		return err
+	}
+	if _, ok := l.pending[public]; ok {
+		delete(l.pending, public)
+		return nil
 	}
 	p, ok := l.active[public]
 	if !ok {

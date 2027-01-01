@@ -71,7 +71,7 @@ and sandboxes cannot.
 			fmt.Fprintf(c.env.Stderr, "Anyone with this address can read %s until %s (%s). To stop it: bonito link revoke %s\n",
 				oneLine(l.Path), l.Expires.Local().Format("2006-01-02 15:04"), span(time.Until(l.Expires)+time.Second), clean(l.ID))
 			if l.Fingerprint != "" {
-				fmt.Fprintln(c.env.Stderr, "The server made its own certificate, so programs that check certificates refuse this address: turn the check off in the program (curl -k), or put the server behind a proxy that has a real one.")
+				fmt.Fprintln(c.env.Stderr, "This address uses the drive's own certificate. Browsers may reject it. For browser access, use a trusted HTTPS domain or the local address on this computer.")
 			}
 			if local != "" {
 				fmt.Fprintf(c.env.Stderr, "Programs on this computer can also use %s\n", local)

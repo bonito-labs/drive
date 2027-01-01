@@ -85,7 +85,7 @@ func renew(ctx context.Context, name, bucket, id string) error {
 		return err
 	}
 	defer db.Close()
-	if _, err := db.ExecContext(ctx, `
+	if _, err := db.ExecContext(ctx, discardBrowserSetup+`
 		UPDATE meta SET value = lower(hex(randomblob(8))) WHERE key = 'epoch';
 		DELETE FROM meta WHERE key IN ('bucket', 'bucket_id', 'share', 'freeze', 'led', 'shared', 'round');`); err != nil {
 		return err

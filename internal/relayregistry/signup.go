@@ -1,13 +1,12 @@
 package relayregistry
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"net/http"
 	"net/netip"
-	"runtime"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/bonito-labs/drive/internal/relaypool"
@@ -85,8 +84,8 @@ func allocate(dir, host string, firstPort, maxDrives int, activate func(relaypoo
 	if firstPort < 1 || firstPort > 65534 || maxDrives < 1 || maxDrives > (65536-firstPort)/2 || activate == nil || rollback == nil {
 		return relaypool.Tenant{}, errors.New("invalid signup configuration")
 	}
-	mu.Lock()
-	defer mu.Unlock()
+	mu.Acquire(context.Background(), 1)
+	defer mu.Release(1)
 	records, err := read(dir)
 	if err != nil {
 		return relaypool.Tenant{}, err
@@ -100,9 +99,7 @@ func allocate(dir, host string, firstPort, maxDrives int, activate func(relaypoo
 	busy := errors.New("signup port pair in use")
 	bind := func(t relaypool.Tenant) error {
 		err := activate(t)
-		const wsaAddrInUse = syscall.Errno(10048)
-		if errors.Is(err, syscall.EADDRINUSE) ||
-			(runtime.GOOS == "windows" && errors.Is(err, wsaAddrInUse)) {
+		if relaypool.PortBusy(err) {
 			return busy
 		}
 		return err
@@ -112,7 +109,7 @@ func allocate(dir, host string, firstPort, maxDrives int, activate func(relaypoo
 		if used[p] || used[p+1] {
 			continue
 		}
-		next := record{Host: host, PublicPort: p, ControlPort: p + 1, Token: rand.Text()}
+		next := record{Host: host, PublicPort: p, ControlPort: p + 1, Token: rand.Text(), SignedUpAt: time.Now().UTC()}
 		if err := commit(dir, records, next, bind, rollback); err != nil {
 			if err == busy {
 				continue

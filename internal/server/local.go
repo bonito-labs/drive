@@ -32,6 +32,11 @@ type State struct {
 	URL       string        `json:"url"` // where others reach it
 	Followers []FollowerRow `json:"followers,omitempty"`
 
+	Relay           bool `json:"relay,omitempty"` // configured, even when sharing is off
+	RelayConnected  bool `json:"relay_connected,omitempty"`
+	RelayPending    bool `json:"relay_pending,omitempty"`
+	RelayRemembered bool `json:"relay_remembered,omitempty"`
+
 	// Of a follower.
 	From      string              `json:"from,omitempty"`
 	Copy      *store.ReplicaState `json:"copy,omitempty"`
@@ -160,11 +165,15 @@ func (s *Server) localRoute(w http.ResponseWriter, r *http.Request, what string)
 				return err
 			}
 		}
+		p, err := s.sharedLinkPlace()
+		if err != nil {
+			return err
+		}
 		code, expires, err := st.NewCopyCode(ctx)
 		if err != nil {
 			return err
 		}
-		return reply(w, FollowLine{s.link("follow", code), expires}, nil)
+		return reply(w, FollowLine{p.link("follow", code), expires}, nil)
 	case "follow/remove":
 		if err := leader(); err != nil {
 			return err
@@ -296,8 +305,15 @@ func (s *Server) streamMove(w http.ResponseWriter, r *http.Request, req MoveRequ
 
 func (s *Server) state(ctx context.Context) (State, error) {
 	now, st := s.role.Load(), s.store()
-	s.refreshPlace()
-	out := State{Role: now.kind, URL: s.Place().URL}
+	s.net.mu.Lock()
+	s.refreshPlaceLocked()
+	r := s.net.relay
+	out := State{
+		Role: now.kind, URL: s.Place().URL,
+		Relay: s.net.opt.Relay != nil, RelayRemembered: s.net.rememberRelay,
+		RelayConnected: r != nil && r.connected, RelayPending: r != nil && !r.connected,
+	}
+	s.net.mu.Unlock()
 	out.Cloud = s.cloudState()
 	switch {
 	case now.kind == Follower:

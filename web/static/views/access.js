@@ -1,9 +1,10 @@
 import { html, useEffect, useLayoutEffect, useRef, useState } from "../lib/html.js";
+import { clearClaimed, isClaimed } from "../lib/account.js";
 import { account } from "../lib/api.js";
 import { midSentence, plural, visibleName, when, whenExact } from "../lib/format.js";
 import { useNow, useStore } from "../lib/store.js";
 import { pickFolder } from "../lib/actions.js";
-import { clients, reachWarning, setup, viaBonito } from "../lib/clients.js";
+import { clients, reachWarning, setup, shellQuote, viaBonito } from "../lib/clients.js";
 import { Bar, Nav, Title, inApp } from "../lib/page.js";
 import { Button, Icon, Loading, Name, Notice, Select, ask, cause, openDialog, openMenu, toast, toastError, useLoad } from "../lib/ui.js";
 import { LinkWarnings, Paste, endsLater, linkHeading, timeLeft } from "./people.js";
@@ -115,6 +116,12 @@ export function AccessView({ scoped = false }) {
   const live = connections(all, now, onlyDrive && info.id);
   const agents = live.filter((token) => token.kind !== "device");
   const devices = live.filter((token) => token.kind === "device");
+  const onlyDevice = devices.length <= 1;
+  useEffect(() => {
+    // The server's initial recovery device predates the browser claim.
+    // Only a later sign-in shows that the owner set up another way back.
+    if (tokens.data && isClaimed(me) && devices.some((d) => Date.parse(d.created) > Date.parse(me.token.created))) clearClaimed();
+  }, [tokens.data, devices.length, me?.user?.id, me?.token?.id, me?.token?.created]);
   // Browsers often have the same name. Keep this one in sight.
   devices.sort((a, b) => Number(b.id === me.token.id) - Number(a.id === me.token.id));
   const ended = onlyDrive ? [] : all.filter((token) => expired(token, now));
@@ -125,7 +132,7 @@ export function AccessView({ scoped = false }) {
   const focusOpener = (event) => event.target.closest("button")?.focus({ preventScroll: true });
   const rows = (list, label) => html`<ul class="roster tokens" role="list" aria-label=${label} aria-describedby=${hints ? "token-keys" : undefined}
     onFocusIn=${enterToken} onKeyDown=${moveToken} onClickCapture=${focusOpener}>
-    ${list.map((token) => html`<${Token} key=${token.id} token=${token} now=${now} drives=${drives.data ?? []} all=${all} current=${token.id === me.token.id} onDone=${tokens.reload} />`)}
+    ${list.map((token) => html`<${Token} key=${token.id} token=${token} now=${now} drives=${drives.data ?? []} all=${all} current=${token.id === me.token.id} onlyDevice=${onlyDevice} onDone=${tokens.reload} />`)}
   </ul>`;
   const section = (title, list, none, action) => html`<div class="roster-title"><h2>${title}</h2>${action}</div>
     ${list.length ? rows(list, title) : html`<p class="roster-none muted">${none}</p>`}`;
@@ -167,11 +174,11 @@ export function madeBy(token, all, keep) {
 }
 
 /** Asks before an agent or a browser loses its access, and says what else stops working with it. */
-export function askToEnd(id, { title, text, action }) {
+export function askToEnd(id, { title, text, action, current = false }) {
   const looking = new AbortController();
   return ask({
     title, text, more: html`<${AlsoEnds} id=${id} until=${looking.signal} />`, action, danger: true,
-    run: () => { looking.abort(); return account.revokeToken(id); },
+    run: () => { looking.abort(); return account.revokeToken(id, current); },
   });
 }
 
@@ -184,7 +191,7 @@ function AlsoEnds({ id, until }) {
   return parts.length ? `Also ends: ${parts.join(", ")}.` : "Nothing else stops working.";
 }
 
-function Token({ token, all, now, drives, current, onDone }) {
+function Token({ token, all, now, drives, current, onlyDevice, onDone }) {
   const store = useStore();
   const label = visibleName(token.label);
   const kind = token.kind === "sandbox" ? "Sandbox" : token.kind === "agent" ? "Agent" : "";
@@ -194,12 +201,13 @@ function Token({ token, all, now, drives, current, onDone }) {
 
   const remove = async () => {
     const ends = madeBy(token, all, store.me.token.id);
+    const backup = isClaimed(store.me) && onlyDevice ? " Sign in another browser or run bonito login first so you don’t lose access." : "";
     const text = gone ? "It has expired and does nothing. This takes it off the list."
-      : current ? `This signs you out of ${here}. Agents you connected from it keep working. To get back in you need a new sign-in link.`
+      : current ? `This signs you out of ${here}. Agents you connected from it keep working. To get back in you need a new sign-in link.${backup}`
       : `It can no longer read or change files. What it saved stays.${endsLater(store.me)}${ends.length ? ` What was connected from it ends too: ${ends.map((other) => visibleName(other.label)).join(", ")}.` : ""}`;
     const title = current ? `Sign out of ${here}?` : `Remove ${label}?`;
     const sure = gone ? await ask({ title, text, action, danger: true, run: () => account.revokeToken(token.id) })
-      : await askToEnd(token.id, { title, text, action });
+      : await askToEnd(token.id, { title, text, action, current });
     if (!sure) return;
     if (current) location.assign("/");
     else onDone();
@@ -324,11 +332,19 @@ export function connectDialog(store) {
         ${warning && html`<p class="caution">${warning}</p>`}
         <p>${shown.note.split("`").map((part, i) => (i % 2 ? html`<code>${part}</code>` : part))}</p>
         ${made.bonito && html`<p><button type="button" class="link" onClick=${() => setInstalled(!installed)}>${installed ? "Use direct setup" : "Use the bonito command"}</button></p>`}
-        ${write && !sandbox && html`<details>
+        ${write && html`<details>
           <summary>Try a first edit</summary>
-          <p>Start a fresh session and ask your agent to use only Bonito’s MCP tools to create <code><${Name}>${sample}<//></code> with a launch date. If it exists, leave it alone.</p>
+          ${sandbox ? html`
+            <p>After setting the variables above, write a file from the sandbox. The command leaves an existing file alone.</p>
+            <${Paste} text=${`printf '%s\\n' 'Launch on Friday' | bonito put - ${shellQuote(sample)}`} label="First write" />
+          ` : html`
+            <p>In a fresh agent session, try this prompt.</p>
+            <${Paste} text=${`Use Bonito’s MCP tools to create ${JSON.stringify(sample)} with a proposed launch date and three tasks. If the file exists, leave it alone.`} label="First prompt" />
+          `}
           ${drafting ? html`<p>Open Review inbox to inspect the draft. Accept the file or discard the draft.</p>`
             : html`<p>Open Activity to review the change. Choose Undo and check the preview before confirming.</p>`}
+          <p>Once the file is on the drive, ask another agent with access to the same folder to continue.</p>
+          <${Paste} text=${`Use Bonito’s MCP tools to read ${JSON.stringify(sample)} and turn the launch date and tasks into a checklist in a new file called plan.md in the same folder. Leave existing files alone.`} label="Handoff prompt" />
         </details>`}
         <div class="actions"><${Arrival} id=${made.id} name=${made.name} /><${Button} onClick=${() => close()}>Done<//></div>`;
     }

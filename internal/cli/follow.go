@@ -92,11 +92,17 @@ func followAdd(ctx context.Context, env Env, args []string) error {
 	if err != nil {
 		return err
 	}
+	if state.RelayPending {
+		return errors.New(pendingRelay + " Run bonito reach and try again when the relay reconnects.")
+	}
+	if state.Relay && !state.RelayConnected {
+		return errors.New("Relay sharing is off. Run bonito share on before adding a computer.")
+	}
 	fmt.Fprintln(env.Stderr, "A copy holds everything on this server: all drives with their history, all people and the hashes of all tokens.\nGive the line only to a computer that may have all of it.")
 	if ok, err := agreed(ctx, env, *yes, "Make the line?"); !ok {
 		return err
 	}
-	share := onThisComputer(state.URL) && isTerminal(env.Stdin) && !*yes
+	share := !state.Relay && onThisComputer(state.URL) && isTerminal(env.Stdin) && !*yes
 	if share {
 		if share, err = ask(ctx, env, "Only this computer can reach this server now. Let other computers on this network reach it?"); err != nil {
 			return err
@@ -111,7 +117,7 @@ func followAdd(ctx context.Context, env Env, args []string) error {
 		return err
 	}
 	fmt.Fprintf(env.Stderr, "Run this on the computer that keeps the copy. It works once, for %s.\n", span(time.Until(line.Expires)+time.Minute))
-	if onThisComputer(line.Link) {
+	if !state.Relay && onThisComputer(line.Link) {
 		fmt.Fprintln(env.Stderr, "This line only works on this computer. To reach the server from another one: bonito share on.")
 	}
 	fmt.Fprintln(env.Stdout, command)

@@ -23,6 +23,7 @@ export class ApiError extends Error {
 }
 
 let signedOut = null;
+const signingOut = new Set();
 let forbidden = null;
 let ahead = 0;
 
@@ -45,6 +46,22 @@ let sleep = (ms, signal) => new Promise((resolve, reject) => {
 /** @param {(explicit?: boolean) => void} fn called after signing out or when the server no longer knows this browser */
 export function onSignedOut(fn) {
   signedOut = fn;
+}
+
+/** Stop background reads before this browser loses its session. A refused sign-out resumes them. */
+export function onSigningOut(fn) {
+  signingOut.add(fn);
+  return () => signingOut.delete(fn);
+}
+
+async function endSession(path) {
+  for (const notify of signingOut) notify(true);
+  try {
+    return await request("DELETE", path);
+  } catch (error) {
+    for (const notify of signingOut) notify(false);
+    throw error;
+  }
 }
 
 /** @param {() => void} fn called when the server refuses a change, as when someone's role has changed */
@@ -107,7 +124,7 @@ function queryString(query) {
   return text ? `?${text}` : "";
 }
 
-async function attempt(url, path, init, raw) {
+async function attempt(url, path, init, raw, quiet) {
   const lost = (cause) => {
     if (init.signal?.aborted || cause?.name === "AbortError") return cause;
     return new ApiError({ code: "offline", message: OFFLINE_MESSAGE });
@@ -120,11 +137,11 @@ async function attempt(url, path, init, raw) {
   }
   if (!response.ok) {
     const error = await errorFrom(response);
-    if (response.status === 401 && path !== "/v1/session") {
+    if (!quiet && response.status === 401 && path !== "/v1/session" && path !== "/v1/setup") {
       error.message = byStatus(401).message;
       signedOut?.();
     }
-    if (response.status === 403 && init.method !== "GET" && path !== "/v1/session") forbidden?.();
+    if (!quiet && response.status === 403 && init.method !== "GET" && path !== "/v1/session" && path !== "/v1/setup") forbidden?.();
     throw error;
   }
   if (raw === true) return response;
@@ -151,10 +168,10 @@ async function attempt(url, path, init, raw) {
 /**
  * @param {string} method
  * @param {string} path
- * @param {{query?: object, body?: unknown, signal?: AbortSignal, raw?: boolean | "bytes", headers?: object, retries?: number, beforeSend?: (signal: AbortSignal) => Promise<void>}} [options]
- *   raw true answers the Response, "bytes" its body. retries is only for requests that are safe to send again.
+ * @param {{query?: object, body?: unknown, signal?: AbortSignal, raw?: boolean | "bytes", headers?: object, retries?: number, beforeSend?: (signal: AbortSignal) => Promise<void>, quiet?: boolean}} [options]
+ *   raw true answers the Response, "bytes" its body. retries is only for requests that are safe to send again. quiet suppresses global 401/403 handlers.
  */
-export async function request(method, path, { query, body, signal, raw, headers, retries, beforeSend } = {}) {
+export async function request(method, path, { query, body, signal, raw, headers, retries, beforeSend, quiet } = {}) {
   const init = { method, signal, credentials: "same-origin", headers: { ...headers } };
   if (method !== "GET") init.headers["Bonito-Console"] = "1";
   if (body instanceof Uint8Array || body instanceof ArrayBuffer || (typeof Blob === "function" && body instanceof Blob)) {
@@ -168,7 +185,7 @@ export async function request(method, path, { query, body, signal, raw, headers,
   for (let n = 0; ; n++) {
     try {
       if (beforeSend) await beforeSend(signal);
-      return await attempt(path + queryString(query), path, init, raw);
+      return await attempt(path + queryString(query), path, init, raw, quiet);
     } catch (error) {
       if (n >= limit || !isTransient(error)) throw error;
       await backoff(n, signal);
@@ -182,11 +199,13 @@ const list = async (path, field) => (await request("GET", path))[field] ?? [];
 
 /**
  * Only the server's admin gets an answer. Others can check the address after making a link.
- * @returns {Promise<"local"|"private"|"">}
+ * @returns {Promise<"local"|"private"|"relay-off"|"relay-pending"|"">}
  */
 export async function serverReach(signal) {
   try {
     const state = await request("GET", "/v1/server", { signal });
+    if (state.relay && !state.share) return "relay-off";
+    if (state.relay && state.relay_connected === false) return "relay-pending";
     if (!state.share && onThisComputer(state.url)) return "local";
     if (onPrivateNetwork(state.url)) return "private";
     return "";
@@ -198,12 +217,13 @@ export async function serverReach(signal) {
 
 /** Only the server's admin gets an answer. Others can check the address after making a link. */
 export async function localOnly(signal) {
-  return (await serverReach(signal)) === "local";
+  const reach = await serverReach(signal);
+  return reach === "local" || reach === "relay-off";
 }
 
 export const account = {
   /** look has a server that shares its drives ask for news now. */
-  me: (look) => request("GET", "/v1/me", { query: { look } }),
+  me: (look, options) => request("GET", "/v1/me", { query: { look }, ...options }),
   renameMe: (user, name) => request("PATCH", "/v1/me", { body: { user: user.id, previous: user.name, name } }),
   /** Where the server keeps large files. Only its admin gets an answer. */
   storage: () => request("GET", "/v1/storage"),
@@ -226,11 +246,26 @@ export const account = {
   extendToken: (id, seconds) => request("PATCH", `/v1/tokens/${part(id)}`, { body: { ttl: seconds * 1e9 } }),
   /** What revoking it would end, without ending anything. */
   endsWith: (id, signal) => request("GET", `/v1/tokens/${part(id)}/ends`, { signal }),
-  revokeToken: (id) => request("DELETE", `/v1/tokens/${part(id)}`),
+  revokeToken: (id, current = false) => {
+    const path = `/v1/tokens/${part(id)}`;
+    return current ? endSession(path) : request("DELETE", path);
+  },
+  /** Whether first-owner setup is available on this server. Older servers may answer 404. */
+  setupStatus: async (signal, { retries = 0 } = {}) => {
+    try {
+      const state = await request("GET", "/v1/setup", { signal, retries });
+      return { available: state?.available === true };
+    } catch (error) {
+      if (error.status === 404) return { available: false };
+      throw error;
+    }
+  },
+  /** Claims first ownership with the server's one-time setup code. */
+  setup: (code) => request("POST", "/v1/setup", { body: { code } }),
   /** With `as`, the id of who is signed in, the link of anyone else is refused and stays unused. */
   signIn: ({ code, token, as }) => request("POST", "/v1/session", { body: code ? { code, as } : { token } }),
   signOut: async () => {
-    await request("DELETE", "/v1/session");
+    await endSession("/v1/session");
     signedOut?.(true);
   },
   link: () => request("POST", "/v1/session/links", { body: {} }),

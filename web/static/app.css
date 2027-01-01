@@ -263,6 +263,12 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height:
   .side-foot { padding-top: 4px; }
   .side .open-settings { height: 28px; margin-bottom: 0; }
 }
+/* Leave room for Sharing even when Needs you appears after the first read. */
+@media (max-height: 424px) {
+  .side { padding-bottom: 6px; }
+  .side nav .place { --place-height: 24px; }
+  .side-head { margin-top: 3px; }
+}
 
 .bar { display: flex; align-items: center; gap: 4px; flex: none; min-width: 0; height: var(--bar); padding: 0 10px; border-bottom: 1px solid var(--line); -webkit-user-select: none; user-select: none; }
 .bar > .button, .bar > .modes, .bar > label, .bar > .folder-new { margin-left: 4px; }

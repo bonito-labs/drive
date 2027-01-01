@@ -12,6 +12,10 @@
 .account .identity > div { min-width: 0; }
 .account .identity strong, .account .identity p { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .account .menu kbd { margin-left: auto; }
+.account-setup-note { margin: 0 4px 4px; padding: 6px 8px; font-size: 12px; line-height: 16px; color: var(--soft); }
+.account-setup-note code, .setup-keep-access code { white-space: nowrap; }
+.setup-keep-access { display: block; margin-top: 8px; font-size: 12px; line-height: 18px; }
+.setup-retry { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; }
 .profile-name { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 16px; align-items: start; }
 .profile-name .mark { width: 56px; height: 56px; margin: 0; }
 .profile-name p { margin-top: 8px; font-size: 13px; }

@@ -16,6 +16,10 @@ type Options struct {
 	MaxConnections int // pending and paired public clients, zero selects DefaultMaxConnections
 	BytesPerSecond int64
 	Metrics        *Metrics // optional, may be shared across drives
+	// OnRegister persists the first authenticated registration for this
+	// assignment. It must honor cancellation. An error rejects this attempt
+	// before READY and allows a later registration to try again.
+	OnRegister func(ctx context.Context, secret string) error
 }
 
 // Metrics aggregates all drives without exposing account, address or token

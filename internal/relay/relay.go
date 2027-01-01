@@ -56,6 +56,20 @@ func ServeWithOptions(ctx context.Context, public, control net.Listener, secret 
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// Hosts normally keep several registrations ready. Serialize the first
+	// durable acknowledgement and skip disk work after it succeeds.
+	var registerMu sync.Mutex
+	register := func() bool {
+		registerMu.Lock()
+		defer registerMu.Unlock()
+		if options.OnRegister != nil {
+			if err := options.OnRegister(ctx, secret); err != nil {
+				return false
+			}
+			options.OnRegister = nil
+		}
+		return true
+	}
 	waiting := make(chan struct{}, maxWaiting)
 	clients := make(chan *clientConn)
 	var wg sync.WaitGroup
@@ -122,6 +136,10 @@ func ServeWithOptions(ctx context.Context, public, control net.Listener, secret 
 			r := bufio.NewReaderSize(host, 2048)
 			line, err := r.ReadSlice('\n')
 			if err != nil || r.Buffered() != 0 || subtle.ConstantTimeCompare(line, []byte("BONITO/1 "+secret+"\n")) != 1 {
+				stats.rejected.Add(1)
+				return
+			}
+			if !register() {
 				stats.rejected.Add(1)
 				return
 			}

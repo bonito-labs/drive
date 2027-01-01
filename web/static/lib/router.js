@@ -124,8 +124,9 @@ export const isPlainClick = (event) =>
   event.button === 0 && !event.defaultPrevented && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
 /** An ordinary link that the app handles without loading a page. */
-export function Link({ href, children, onClick, ...rest }) {
-  return html`<a href=${href} ...${rest} onClick=${(event) => {
+export function Link({ href, children, onClick, tabindex = 0, ...rest }) {
+  // Some WebKit ports skip links in keyboard navigation without an explicit tab stop.
+  return html`<a href=${href} tabindex=${tabindex} ...${rest} onClick=${(event) => {
     onClick?.(event);
     if (!isPlainClick(event)) return;
     event.preventDefault();

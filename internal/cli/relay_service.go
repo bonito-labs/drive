@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -20,6 +21,8 @@ import (
 	"github.com/bonito-labs/drive/internal/relayregistry"
 	"github.com/bonito-labs/drive/internal/server"
 )
+
+const defaultSignupTTL = 24 * time.Hour
 
 func init() {
 	for _, cmd := range []struct{ action, summary string }{
@@ -52,6 +55,7 @@ func operateRelay(ctx context.Context, env Env, action string, args []string) er
 	case "serve":
 		fs.StringVar(&domain, "domain", "", "accept the ACME subscriber terms and manage HTTPS for this DNS name on port 443")
 		fs.StringVar(&cfg.host, "signup-host", "", "enable open registration using this advertised host")
+		fs.DurationVar(&cfg.signupTTL, "signup-ttl", defaultSignupTTL, "time for an unused self-service signup to connect before its ports are reclaimed")
 		fs.IntVar(&cfg.first, "first-port", 17000, "first port reserved for self-service drives")
 		fs.IntVar(&cfg.capacity, "max-drives", 32, "maximum self-service port pairs")
 		fs.IntVar(&cfg.connections, "max-connections", relay.DefaultMaxConnections, "maximum concurrent public connections per drive (default 256)")
@@ -70,6 +74,9 @@ func operateRelay(ctx context.Context, env Env, action string, args []string) er
 	if action == "serve" {
 		if cfg.connections < 1 || cfg.connections > relay.MaxConnectionsLimit {
 			return Usagef("--max-connections must be between 1 and %d", relay.MaxConnectionsLimit)
+		}
+		if cfg.signupTTL < time.Second {
+			return Usagef("--signup-ttl must be at least 1s")
 		}
 		if cfg.rate < 0 {
 			return Usagef("invalid bandwidth limit")
@@ -117,7 +124,7 @@ func operateRelay(ctx context.Context, env Env, action string, args []string) er
 		_, err = fmt.Fprintln(env.Stdout, code)
 		return err
 	case "list":
-		return listHosted(*dir, env.Stdout)
+		return listHosted(*dir, env.Stdout, nil)
 	case "metrics":
 		return errors.New("relay service is not running")
 	case "remove":
@@ -153,6 +160,7 @@ func operateRelay(ctx context.Context, env Env, action string, args []string) er
 }
 
 type hostedOptions struct {
+	signupTTL                    time.Duration
 	bind, host                   string
 	first, capacity, connections int
 	rate                         int64
@@ -160,6 +168,9 @@ type hostedOptions struct {
 }
 
 func serveHosted(ctx context.Context, dir string, l net.Listener, cfg hostedOptions, ready func()) error {
+	if cfg.signupTTL == 0 {
+		cfg.signupTTL = defaultSignupTTL
+	}
 	tenants, err := relayregistry.Load(dir)
 	if err != nil {
 		return err
@@ -169,7 +180,12 @@ func serveHosted(ctx context.Context, dir string, l net.Listener, cfg hostedOpti
 		return err
 	}
 	var metrics relay.Metrics
-	live, err := relaypool.NewLive(ctx, cfg.bind, cert, tenants, relay.Options{MaxConnections: cfg.connections, BytesPerSecond: cfg.rate, Metrics: &metrics})
+	live, err := relaypool.NewResilient(ctx, cfg.bind, cert, tenants, relay.Options{
+		MaxConnections: cfg.connections, BytesPerSecond: cfg.rate, Metrics: &metrics,
+		OnRegister: func(ctx context.Context, token string) error {
+			return relayregistry.MarkActive(ctx, dir, token)
+		},
+	})
 	if err != nil {
 		return err
 	}
@@ -198,10 +214,24 @@ func serveHosted(ctx context.Context, dir string, l net.Listener, cfg hostedOpti
 	}
 	private := serve(admin, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}, endpoint.handler(dir, live, &metrics))
 	public := serve(l, cfg.tls, mux)
+	if n := live.Unavailable(); n != 0 {
+		slog.Warn("Relay ports are busy. Retrying in the background. Run bonito relay-service list to see affected drives.", "drives", n)
+	}
 	ready()
-	select {
-	case err = <-live.Done():
-	case err = <-failures:
+	sweep := time.NewTicker(min(time.Minute, max(time.Second, cfg.signupTTL/2)))
+	defer sweep.Stop()
+running:
+	for {
+		select {
+		case err = <-live.Done():
+			break running
+		case err = <-failures:
+			break running
+		case now := <-sweep.C:
+			if _, e := relayregistry.Reap(dir, now, cfg.signupTTL, live.ListeningSince, live.Remove); e != nil {
+				slog.Warn("Could not reclaim unused relay signups. Retrying on the next check.", "error", e)
+			}
+		}
 	}
 	stop, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

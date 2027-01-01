@@ -301,6 +301,8 @@ function inviteDialog(info, reference) {
     const [error, setError] = useState("");
     const [busy, setBusy] = useState("");
     const share = useLoad(serverReach, []);
+    const relayOff = share.data === "relay-off";
+    const reconnecting = share.data === "relay-pending";
     const [shared, setShared] = useState(false);
 
     const attempt = async (what, run) => {
@@ -316,18 +318,27 @@ function inviteDialog(info, reference) {
     };
     const make = (event) => {
       event.preventDefault();
+      if (reconnecting) return;
       attempt("make", async () => setMade(await account.createInvite(info.id, role, days * DAY)));
     };
-    const turnOn = async () => {
-      const allow = await ask({
+    const turnOn = async (event) => {
+      // WebKit can leave the previous field focused after a pointer click.
+      // Give the confirmation dialog a reliable place to return on Cancel.
+      event.currentTarget.focus({ preventScroll: true });
+      const allow = await ask(relayOff ? {
+        title: "Reconnect the relay?",
+        text: "People with access to this drive will be able to reach it through the relay for this run.",
+        action: "Reconnect relay",
+      } : {
         title: "Allow network access?",
         text: "Other devices on your network or VPN will be able to reach this server.",
         action: "Allow network access",
       });
       if (!allow) return;
       attempt("share", async () => {
-        await request("POST", "/v1/server", { body: { share: true } });
-        setShared(true);
+        const state = await request("POST", "/v1/server", { body: { share: true } });
+        if (state?.relay) share.reload();
+        else setShared(true);
       });
     };
 
@@ -358,6 +369,10 @@ function inviteDialog(info, reference) {
       <div class="invite-reach" role=${share.error ? "alert" : "status"}>
         ${share.loading ? "Checking network access…"
           : share.error ? html`<span title=${share.error.message}>Couldn’t check network access.</span>`
+          : reconnecting ? html`<span>Bonito is reconnecting to the relay. You can keep working locally.</span>
+            <button type="button" class="link" onClick=${() => share.reload()}>Check again</button>`
+          : relayOff ? html`<span>Relay sharing is off.</span>
+            <button type="button" class="link" aria-haspopup="dialog" disabled=${Boolean(busy)} onClick=${turnOn}>Reconnect relay…</button>`
           : shared ? "Other devices on your network can now reach this server."
           : share.data === "local" ? html`<span>Only this computer can open it.</span>
             <button type="button" class="link" aria-haspopup="dialog" disabled=${Boolean(busy)}
@@ -368,7 +383,7 @@ function inviteDialog(info, reference) {
       ${error && html`<p class="field-error" role="alert">${error}</p>`}
       <div class="actions">
         <${Button} onClick=${() => close()}>Cancel<//>
-        <${Button} type="submit" tone="primary" disabled=${Boolean(busy)} busy=${busy === "make"}>Make link<//>
+        <${Button} type="submit" tone="primary" disabled=${Boolean(busy) || reconnecting} busy=${busy === "make"}>Make link<//>
       </div>
     </form>`;
   }, { label: title });

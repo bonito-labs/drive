@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -44,8 +45,18 @@ func TestServe(t *testing.T) {
 	defer cancel()
 	stopped := make(chan error, 1)
 	var metrics Metrics
+	var attempts atomic.Int32
+	opt := Options{BytesPerSecond: 1024, Metrics: &metrics, OnRegister: func(ctx context.Context, secret string) error {
+		if secret != "test-secret" || ctx.Err() != nil {
+			t.Error("unexpected registration")
+		}
+		if attempts.Add(1) == 1 {
+			return io.ErrShortWrite
+		}
+		return nil
+	}}
 	go func() {
-		stopped <- ServeWithOptions(ctx, public, control, "test-secret", Options{BytesPerSecond: 1024, Metrics: &metrics})
+		stopped <- ServeWithOptions(ctx, public, control, "test-secret", opt)
 	}()
 	register := func(secret string) net.Conn {
 		t.Helper()
@@ -64,6 +75,13 @@ func TestServe(t *testing.T) {
 	if n, err := bad.Read(make([]byte, 1)); n != 0 || err != io.EOF {
 		t.Fatalf("wrong registration: %d, %v", n, err)
 	}
+	if attempts.Load() != 0 {
+		t.Fatal("attempted to persist an unauthenticated registration")
+	}
+	unsaved := register("test-secret")
+	if n, err := unsaved.Read(make([]byte, 1)); n != 0 || err != io.EOF {
+		t.Fatalf("registration was acknowledged before persistence: %d, %v", n, err)
+	}
 	host := register("test-secret")
 	expect(t, host, "READY\n")
 	c, err := net.Dial("tcp", public.Addr().String())
@@ -79,9 +97,12 @@ func TestServe(t *testing.T) {
 	// Shutdown must unblock an established stream, a waiting control, and
 	// a pending handshake before Serve returns.
 	expect(t, register("test-secret"), "READY\n")
+	if attempts.Load() != 2 {
+		t.Fatal("expected a single retry and no further writes")
+	}
 	w := httptest.NewRecorder()
 	metrics.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
-	for _, want := range []string{"active_streams 1", "waiting_hosts 1", "streams_total 1", "registrations_total 2", "bytes_total 14", "rejections_total 1"} {
+	for _, want := range []string{"active_streams 1", "waiting_hosts 1", "streams_total 1", "registrations_total 2", "bytes_total 14", "rejections_total 2"} {
 		if !strings.Contains(w.Body.String(), "\nbonito_relay_"+want+"\n") {
 			t.Fatalf("missing %s in %s", want, w.Body)
 		}

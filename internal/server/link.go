@@ -11,6 +11,18 @@ import (
 	"github.com/bonito-labs/drive/web"
 )
 
+// sharedLinkPlace snapshots the address before issuing a file or follower
+// link. An outage must never turn a remote link into a loopback address.
+func (s *Server) sharedLinkPlace() (Place, error) {
+	s.net.mu.Lock()
+	defer s.net.mu.Unlock()
+	if r := s.net.relay; r != nil && !r.connected {
+		return Place{}, api.Errorf(api.CodeUnavailable, "The relay is disconnected. Bonito is retrying. Run bonito reach and try again when the relay reconnects.")
+	}
+	s.refreshPlaceLocked()
+	return s.Place(), nil
+}
+
 // linkRoutes serves the links of a drive to those who may use it.
 func (s *Server) linkRoutes(_ *http.ServeMux, account func(string, accountFunc)) {
 	handle := func(pattern string, h func(http.ResponseWriter, *http.Request, api.Links) error) {
@@ -35,10 +47,12 @@ func (s *Server) linkRoutes(_ *http.ServeMux, account func(string, accountFunc))
 		if err := decode(w, r, maxBody, &req); err != nil {
 			return err
 		}
+		p, err := s.sharedLinkPlace()
+		if err != nil {
+			return err
+		}
 		link, err := links.CreateLink(r.Context(), req)
 		if err == nil {
-			s.refreshPlace()
-			p := s.Place()
 			link.URL, link.Fingerprint = strings.TrimRight(p.URL, "/")+link.URL, p.Fingerprint
 		}
 		return reply(w, link, err)

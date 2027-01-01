@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -18,10 +19,11 @@ import (
 
 // Config says where the data is and what else to serve.
 type Config struct {
-	Data    string // folder
-	Name    string // shown to people who connect
-	Version string
-	Bucket  string // where large blocks go, such as s3://name; in Data if empty
+	Data      string // folder
+	Name      string // shown to people who connect
+	Version   string
+	SetupCode string // one-use first-owner browser setup on a new HTTPS server
+	Bucket    string // where large blocks go, such as s3://name; in Data if empty
 	// Cloud is the log that the data shares with other computers, if it does.
 	Cloud *cloud.Link
 
@@ -42,6 +44,7 @@ type Server struct {
 	now   func() time.Time
 	// behindProxy makes the address a proxy appended count as the caller's.
 	behindProxy atomic.Bool
+	setup       *[sha256.Size]byte
 
 	cfg     Config
 	id      string
@@ -99,6 +102,8 @@ func (p Place) link(page, code string) string {
 // New opens the data folder. Close the server when done.
 func New(cfg Config) (*Server, error) {
 	s := &Server{cfg: cfg, now: cfg.Now, id: api.NewKey(), copies: map[*copying]bool{}}
+	setupErr := s.configureSetup(cfg.SetupCode)
+	s.cfg.SetupCode = ""
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -110,6 +115,19 @@ func New(cfg Config) (*Server, error) {
 	if err := s.open(); err != nil {
 		s.end()
 		return nil, err
+	}
+	if setupErr != nil && s.Store != nil {
+		// A stale deployment setting must never take an owned drive down.
+		if empty, err := s.Store.Empty(s.life); err != nil || empty {
+			s.Close()
+			if err != nil {
+				return nil, err
+			}
+			return nil, setupErr
+		}
+		if cfg.Log != nil {
+			cfg.Log.Warn("Ignoring invalid browser setup setting on an existing server", "error", setupErr)
+		}
 	}
 	return s, nil
 }

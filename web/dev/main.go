@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -11,6 +12,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/signal"
 	"syscall"
@@ -30,7 +32,7 @@ func main() {
 	var opt options
 	flag.StringVar(&opt.addr, "addr", "127.0.0.1:0", "address to listen on")
 	flag.StringVar(&opt.static, "static", "", "serve static files from this folder instead of the built-in copy")
-	flag.StringVar(&opt.seed, "seed", "demo", "demo, empty, many or team")
+	flag.StringVar(&opt.seed, "seed", "demo", "demo, empty, many, setup or team")
 	flag.BoolVar(&opt.busy, "busy", false, "with -seed team, keep two agents saving files")
 	flag.DurationVar(&opt.latency, "latency", 0, "delay before every answer")
 	flag.Parse()
@@ -58,7 +60,11 @@ func run(ctx context.Context, opt options, out io.Writer) error {
 	}
 	defer os.RemoveAll(data)
 	clock := &clock{}
-	srv, err := server.New(server.Config{Data: data, Name: "Bonito dev", Console: console, Now: clock.Now})
+	cfg := server.Config{Data: data, Name: "Bonito dev", Console: console, Now: clock.Now}
+	if opt.seed == "setup" {
+		cfg.SetupCode = rand.Text() + rand.Text()
+	}
+	srv, err := server.New(cfg)
 	if err != nil {
 		return err
 	}
@@ -69,11 +75,18 @@ func run(ctx context.Context, opt options, out io.Writer) error {
 	}
 	defer listener.Close()
 	base := "http://" + listener.Addr().String()
+	if opt.seed == "setup" {
+		if !listener.Addr().(*net.TCPAddr).IP.IsLoopback() {
+			return errors.New("-seed setup uses a test certificate and requires a loopback address")
+		}
+		base = "https://" + listener.Addr().String()
+	}
 	srv.SetPlace(server.Place{URL: base})
 	start, err := seed(srv, clock, base, opt.seed)
 	if err != nil {
 		return err
 	}
+	start.SetupCode = cfg.SetupCode
 
 	if opt.busy {
 		if start.busy == nil {
@@ -83,6 +96,18 @@ func run(ctx context.Context, opt options, out io.Writer) error {
 	}
 
 	httpServer := &http.Server{Handler: delayed(srv, opt.latency), ReadHeaderTimeout: 10 * time.Second}
+	if opt.seed == "setup" {
+		// Exercise secure cookies and the same-origin checks in a real browser.
+		https := &httptest.Server{Listener: listener, Config: httpServer, EnableHTTP2: true}
+		https.StartTLS()
+		defer https.Close()
+		if err := json.NewEncoder(out).Encode(start); err != nil {
+			return err
+		}
+		<-ctx.Done()
+		https.CloseClientConnections()
+		return nil
+	}
 	stopped := context.AfterFunc(ctx, func() { httpServer.Close() })
 	defer stopped()
 	if err := json.NewEncoder(out).Encode(start); err != nil {

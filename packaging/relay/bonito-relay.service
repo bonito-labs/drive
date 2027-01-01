@@ -11,8 +11,9 @@ StateDirectoryMode=0700
 UMask=0077
 LimitNOFILE=65536
 Environment=MAX_CONNECTIONS=256
+Environment=SIGNUP_TTL=24h
 EnvironmentFile=/etc/bonito-relay/relay.env
-ExecStart=/usr/local/bin/bonito relay-service serve --data /var/lib/bonito-relay --listen :443 --domain ${RELAY_DOMAIN} --signup-host=${SIGNUP_HOST} --first-port ${FIRST_PORT} --max-drives ${MAX_DRIVES} --max-connections ${MAX_CONNECTIONS} --bytes-per-second ${BYTES_PER_SECOND}
+ExecStart=/usr/local/bin/bonito relay-service serve --data /var/lib/bonito-relay --listen :443 --domain ${RELAY_DOMAIN} --signup-host=${SIGNUP_HOST} --first-port ${FIRST_PORT} --max-drives ${MAX_DRIVES} --signup-ttl ${SIGNUP_TTL} --max-connections ${MAX_CONNECTIONS} --bytes-per-second ${BYTES_PER_SECOND}
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes

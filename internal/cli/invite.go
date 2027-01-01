@@ -26,7 +26,7 @@ import (
 
 func init() {
 	register(Command{Name: "invite", Summary: "Invite a person, or add your other computer", Run: invite})
-	register(Command{Name: "share", Summary: "Let the local network reach this server, or stop it: on or off", Run: share})
+	register(Command{Name: "share", Summary: "Turn local network or configured relay sharing on or off", Run: share})
 }
 
 const (
@@ -101,6 +101,11 @@ func invite(ctx context.Context, env Env, args []string) error {
 		}
 		link, expires, kind = made.URL, made.Expires, "join"
 	}
+	// A registration can drop after the preflight, and non-admins cannot
+	// perform that check. Never hand someone a local-only sign-in link.
+	if strings.HasPrefix(link, "http://") && onThisComputer(link) {
+		return errors.New("This server is reachable only on its own computer. Run bonito reach there before inviting another computer.")
+	}
 	if *at != "" {
 		if link, err = linkAt(link, *at); err != nil {
 			return err
@@ -169,6 +174,9 @@ func shareForLinks(ctx context.Context, env Env, s config.Server, yes bool) erro
 	if api.CodeOf(err) == api.CodeForbidden || api.CodeOf(err) == api.CodeNotFound {
 		return nil
 	}
+	if state.relayPending() {
+		return errors.New("The relay is disconnected. Bonito is retrying. Run bonito reach before inviting another computer.")
+	}
 	if err != nil || state.Share || !onThisComputer(state.URL) {
 		return err
 	}
@@ -221,6 +229,8 @@ func share(ctx context.Context, env Env, args []string) error {
 	switch {
 	case *asJSON:
 		return printJSON(env.Stdout, state)
+	case state.relayPending():
+		fmt.Fprintln(env.Stdout, pendingRelay)
 	case state.Relay && state.Share:
 		fmt.Fprintf(env.Stdout, "Shared through Bonito relay at %s\n", clean(state.URL))
 	case state.Share:
@@ -235,10 +245,18 @@ func share(ctx context.Context, env Env, args []string) error {
 }
 
 type shareState struct {
-	Relay       bool   `json:"relay,omitempty"`
-	Share       bool   `json:"share"`
-	URL         string `json:"url"`
-	Fingerprint string `json:"fingerprint,omitempty"`
+	Relay           bool   `json:"relay,omitempty"`
+	RelayConnected  bool   `json:"relay_connected"`
+	RelayRemembered bool   `json:"relay_remembered,omitempty"`
+	Share           bool   `json:"share"`
+	URL             string `json:"url"`
+	Fingerprint     string `json:"fingerprint,omitempty"`
+}
+
+const pendingRelay = "Bonito relay: disconnected. Retrying automatically. Your drive is available on this computer."
+
+func (s shareState) relayPending() bool {
+	return s.Relay && s.Share && !s.RelayConnected
 }
 
 func clientConfig(s config.Server) client.Config {
@@ -287,5 +305,20 @@ func serverShare(ctx context.Context, s config.Server, set *bool) (shareState, e
 		}
 		return state, refusal.Error
 	}
-	return state, json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 1<<16)).Decode(&state)
+	// Earlier servers reported a pinned address for connected relays but
+	// omitted relay_connected. An explicit false always takes precedence.
+	var answer struct {
+		shareState
+		Connected *bool `json:"relay_connected"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 1<<16)).Decode(&answer); err != nil {
+		return state, err
+	}
+	state = answer.shareState
+	if answer.Connected != nil {
+		state.RelayConnected = *answer.Connected
+	} else {
+		state.RelayConnected = state.Relay && state.Share && state.Fingerprint != ""
+	}
+	return state, nil
 }

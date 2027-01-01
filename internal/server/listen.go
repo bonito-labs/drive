@@ -67,13 +67,15 @@ const (
 type network struct {
 	data string
 
-	mu          sync.Mutex
-	opt         Listen
-	local       string // URL of the Local listener; "" when Serve is not running
-	lan         *http.Server
-	lanHost     string // fixed address of the LAN listener; "" when it is on all of them
-	lanPort     string
-	fingerprint string
+	mu            sync.Mutex
+	opt           Listen
+	local         string // URL of the Local listener; "" when Serve is not running
+	lan           *http.Server
+	relay         *relayListener // enabled, even when awaiting registration
+	rememberRelay bool
+	lanHost       string // fixed address of the LAN listener; "" when it is on all of them
+	lanPort       string
+	fingerprint   string
 }
 
 func newHTTP(h http.Handler) *http.Server {
@@ -124,7 +126,7 @@ func (s *Server) Serve(ctx context.Context, opt Listen) error {
 		if opt.Instance != "" {
 			w.Header().Set(InstanceHeader, opt.Instance)
 		}
-		if public.Scheme == "https" && strings.EqualFold(r.Host, public.Host) {
+		if public.Scheme == "https" && strings.EqualFold(httpsHost(r.Host), httpsHost(public.Host)) {
 			r = r.WithContext(context.WithValue(r.Context(), encrypted{}, true))
 		}
 		s.ServeHTTP(w, r)
@@ -178,6 +180,7 @@ func (s *Server) Serve(ctx context.Context, opt Listen) error {
 			defer cancel()
 			n.mu.Lock()
 			lan := n.lan
+			n.stopRelayLocked()
 			n.lan = nil
 			n.mu.Unlock()
 			var wg sync.WaitGroup
@@ -221,13 +224,17 @@ func (s *Server) Share(ctx context.Context, on bool) (Place, error) {
 		s.stopLANLocked()
 	}
 	s.refreshPlaceLocked()
+	var restartErr error
+	if !on {
+		restartErr = s.clearRelayRestart()
+	}
 	if n.opt.Relay != nil {
-		return s.Place(), nil
+		return s.Place(), restartErr
 	}
 	if err := s.setSetting(ctx, shareSetting, value); err != nil {
-		return Place{}, err
+		return Place{}, errors.Join(restartErr, err)
 	}
-	return s.Place(), nil
+	return s.Place(), restartErr
 }
 
 // Shared reports whether LAN or relay sharing is enabled.
@@ -316,6 +323,7 @@ func (s *Server) startLANLocked(ctx context.Context) error {
 // stopLANLocked stops new connections at once and gives the open ones a moment,
 // as one of them may be the request that turned sharing off.
 func (s *Server) stopLANLocked() {
+	s.net.stopRelayLocked()
 	h := s.net.lan
 	if h == nil {
 		return
@@ -350,7 +358,11 @@ func (s *Server) refreshPlaceLocked() {
 	case n.opt.Domain != "":
 		s.SetPlace(Place{URL: "https://" + n.opt.Domain})
 	case n.lan != nil && n.opt.Relay != nil:
-		s.SetPlace(Place{URL: "https://" + n.opt.Relay.Public, Fingerprint: n.fingerprint})
+		if n.relay != nil && n.relay.connected {
+			s.SetPlace(Place{URL: "https://" + n.opt.Relay.Public, Fingerprint: n.fingerprint})
+		} else {
+			s.SetPlace(Place{URL: n.local})
+		}
 	case n.lan != nil:
 		host := n.lanHost
 		if host == "" {

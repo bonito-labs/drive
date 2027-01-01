@@ -12,7 +12,7 @@ export default defineConfig({
   reporter: "list",
   use: { screenshot: "only-on-failure", trace: "off" },
   projects: [
-    { name: "chromium", use: devices["Desktop Chrome"] },
+    { name: "chromium", use: { ...devices["Desktop Chrome"], channel: process.env.BONITO_CHROME_CHANNEL } },
     { name: "webkit", use: devices["Desktop Safari"] },
   ],
 });

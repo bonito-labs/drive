@@ -1,5 +1,5 @@
 import { html, useEffect, useLayoutEffect, useRef, useState } from "./html.js";
-import { localOnly, serverNow } from "./api.js";
+import { serverNow, serverReach } from "./api.js";
 import { checkName, commitBatches, freeName, mkdir, move, putText, rename, restoreDeleted, trash } from "./ops.js";
 import { onThisComputer } from "./clients.js";
 import { lostOnClose, tabOnly, useDraft } from "./draft.js";
@@ -218,8 +218,9 @@ export function linkTo(store, entry, { version, manage = false } = {}) {
     const latest = useRef(0);
     const [error, setError] = useState("");
     const draft = useDraft(store, entry);
-    const { data: local } = useLoad(async (signal) => !manage && store.me.user.admin && localOnly(signal), [store]);
-    const here = made ? onThisComputer(made.url) : local;
+    const reach = useLoad(async (signal) => !manage && store.me.user.admin && serverReach(signal), [store]);
+    const reconnecting = reach.data === "relay-pending";
+    const here = made ? onThisComputer(made.url) : reach.data === "local" || reach.data === "relay-off";
     const [live, setLive] = useState(false);
     const [changed, setChanged] = useState(false);
     const [empty, setEmpty] = useState(entry.size === 0);
@@ -320,7 +321,7 @@ export function linkTo(store, entry, { version, manage = false } = {}) {
     };
     const make = (event) => {
       event.preventDefault();
-      if (manage || made || failed) return;
+      if (manage || made || failed || reconnecting) return;
       act(async () => {
         if (id !== entry.id || !Number.isSafeInteger(rev) || rev < 1) throw new Error("Reopen the file to check its version.");
         const target = await store.api.createLink(id, lasts, live ? undefined : rev);
@@ -353,6 +354,9 @@ export function linkTo(store, entry, { version, manage = false } = {}) {
     return html`<form ref=${form} onSubmit=${make}>
       <h2>${title}</h2>
       <p>Anyone with the link can read this file.${here ? " This link only works on this computer." : ""}</p>
+      ${!made && reconnecting && html`<p role="status">Bonito is reconnecting to the relay. You can keep working locally.
+        <button type="button" class="link" onClick=${reach.reload}>Check again</button></p>`}
+      ${made?.fingerprint && html`<p class="caution">This link uses the drive’s own certificate. A browser may reject it. Use a trusted HTTPS domain for browser access.</p>`}
       ${historical && name !== entry.name && html`<p>The link shows the earlier name <${Name}>${name}<//>. The file is now called <${Name}>${entry.name}<//>.</p>`}
       ${made || historical ? html`<p><strong>${linkScope(made ?? { rev })}</strong>${!live && ` · ${size(bytes)}`}</p>`
         : html`<fieldset class="choices" disabled=${busy}>
@@ -377,7 +381,7 @@ export function linkTo(store, entry, { version, manage = false } = {}) {
       ${rows && html`<p class="muted">${!live && links.some((link) => !link.rev) && html`<strong>Other links can still show future edits. </strong>`}Stop links separately. Trashing the file only pauses them.</p>`}
       ${rows}
       <div class="actions"><${Button} onClick=${() => close()}>${made ? "Done" : "Cancel"}<//>
-        ${!made && html`<${Button} type="submit" tone="primary" busy=${busy} disabled=${failed}>${ended ? "Copy new link" : "Copy link"}<//>`}</div>
+        ${!made && html`<${Button} type="submit" tone="primary" busy=${busy} disabled=${failed || reconnecting}>${ended ? "Copy new link" : "Copy link"}<//>`}</div>
     </form>`;
   }, { label: title });
 }

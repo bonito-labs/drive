@@ -1,4 +1,4 @@
-import { html, useEffect, useLayoutEffect, useRef, useState } from "../lib/html.js";
+import { html, useCallback, useEffect, useLayoutEffect, useRef, useState } from "../lib/html.js";
 import { account, isTransient, serverNow } from "../lib/api.js";
 import { visibleName, when, whenExact } from "../lib/format.js";
 import { DRIVE_VIEWS, Link, navigate, parse } from "../lib/router.js";
@@ -116,10 +116,59 @@ function waitForSignIn(channel, onDone) {
   };
 }
 
+const SETUP_RETRIES = 2;
+const SETUP_UNCONFIRMED = "Could not confirm whether setup finished. Try again — if the server started the claim, you can retry after 30 seconds.";
+
+function canOfferSetup(code, ended) {
+  if (code || ended) return false;
+  const { view } = parse(location);
+  return view !== "device" && view !== "join";
+}
+
+function isOwnerSession(me) {
+  return Boolean(
+    me?.user?.id
+    && me.user.admin === true
+    && me.token?.id
+    && me.token.kind === "device"
+    && !me.token.grants?.length,
+  );
+}
+
 export function SignInView({ code, ended, onDone: onSignedIn }) {
   const [state, setState] = useState({ busy: Boolean(code) });
+  const offerSetup = canOfferSetup(code, ended);
+  const [setupCheck, setSetupCheck] = useState(() => (offerSetup ? "checking" : "unavailable"));
+  const [setupError, setSetupError] = useState(null);
+  const [showLogin, setShowLogin] = useState(false);
   const [channel] = useState(signInChannel);
+  const setupAbort = useRef();
   useEffect(() => () => channel?.close(), []);
+
+  const checkSetup = useCallback((retrying = false) => {
+    setupAbort.current?.abort();
+    const controller = new AbortController();
+    setupAbort.current = controller;
+    setSetupError(null);
+    setSetupCheck(retrying ? "retrying" : "checking");
+    account.setupStatus(controller.signal, { retries: SETUP_RETRIES }).then(
+      ({ available }) => {
+        if (controller.signal.aborted) return;
+        setSetupCheck(available ? "available" : "unavailable");
+      },
+      (error) => {
+        if (controller.signal.aborted) return;
+        setSetupError(error);
+        setSetupCheck("error");
+      },
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!offerSetup) return;
+    checkSetup(false);
+    return () => setupAbort.current?.abort();
+  }, [offerSetup, checkSetup]);
 
   const onDone = async () => {
     keepAsked();
@@ -132,6 +181,13 @@ export function SignInView({ code, ended, onDone: onSignedIn }) {
   const signedIn = () => {
     channel?.postMessage("signed in");
     return onDone();
+  };
+
+  const finishSetup = async () => {
+    takeAsked();
+    channel?.postMessage("signed in");
+    navigate("/", { replace: true });
+    await onSignedIn({ setup: true });
   };
 
   const start = async (switchPerson = false, wasOut = false) => {
@@ -197,13 +253,85 @@ export function SignInView({ code, ended, onDone: onSignedIn }) {
       </div>
     <//>`;
   }
+  if (offerSetup && setupCheck === "checking") return html`<${Loading} label="Opening Bonito Drive" />`;
+  if (offerSetup && setupCheck === "available" && !showLogin) {
+    return html`<${Door} title="Set up Bonito Drive">
+      <p>Copy <code>BONITO_SETUP_CODE</code> from your host’s environment settings. On Render, open your service and choose <strong>Environment</strong>.</p>
+      <p class="muted">You’ll sign in as the owner. Choose Connect an agent to start sharing files.</p>
+      <${SetupForm} onDone=${finishSetup} />
+      <p><button type="button" class="link" onClick=${() => setShowLogin(true)}>Already set up? Sign in instead</button></p>
+    <//>`;
+  }
+  const setupRetry = offerSetup && (setupCheck === "error" || setupCheck === "retrying");
   return html`<${Door} title=${state.error ? "That did not sign you in" : ended ? "You are signed out" : "Sign in to Bonito Drive"}>
     ${state.error && html`<p class="field-error" role="alert">${state.retry ? cause(state.error) : state.error.message}</p>`}
     ${state.retry && html`<div class="actions"><${Button} tone="primary" onClick=${() => start(false, state.wasOut)}>Try again<//></div>`}
     <p>On a device where you're signed in, open <strong>Agents and devices</strong> and choose <strong>Sign in another browser</strong>. Open the link here.</p>
     <p class="muted">Signed in from a terminal? Run <code>bonito open</code>.</p>
+    ${location.protocol === "https:" && html`<details>
+      <summary>Lost access to your server?</summary>
+      <p>On the server, run <code>bonito open --print</code>. On Render, open your service’s Shell and run <code>./bin/bonito open --print</code>.</p>
+      <p>Open the private link here within five minutes. It works once. Run the command again for a fresh link.</p>
+    </details>`}
     <${TokenForm} onDone=${signedIn} />
+    ${offerSetup && setupCheck === "available" && html`<p><button type="button" class="link" onClick=${() => setShowLogin(false)}>Use a setup code instead</button></p>`}
+    ${setupRetry && html`<div class="setup-retry" role="status">
+      <span class="muted">${setupCheck === "retrying" ? "Checking whether setup is available…" : `Setting up a new server? Couldn’t check setup status. ${cause(setupError)}`}</span>
+      <button type="button" class="link" disabled=${setupCheck === "retrying"} onClick=${() => checkSetup(true)}>Try again</button>
+    </div>`}
   <//>`;
+}
+
+export function SetupForm({ onDone }) {
+  const [setupCode, setSetupCode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const field = useRef();
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  useLayoutEffect(() => { if (!busy) field.current?.focus(); }, [busy]);
+  const submit = async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    const trimmed = setupCode.trim();
+    if (!trimmed) {
+      field.current?.focus();
+      return setError("Enter the setup code first.");
+    }
+    setBusy(true);
+    setError("");
+    let problem;
+    try {
+      const answer = await account.setup(trimmed);
+      if (answer?.ok !== true) throw new Error("Setup did not finish. Try again.");
+    } catch (failure) {
+      if (!alive.current) return;
+      if (!isTransient(failure) && failure.status !== 409) {
+        setError(failure.message);
+        setBusy(false);
+        return;
+      }
+      problem = isTransient(failure) ? SETUP_UNCONFIRMED : failure.message;
+    }
+    // This read confirms receipt of the provisional cookie. A lost response
+    // can still succeed, and a browser blocking cookies can still retry.
+    const me = await account.me(undefined, { quiet: true, retries: 0 }).catch(() => null);
+    if (!alive.current) return;
+    if (!isOwnerSession(me)) {
+      setError(problem || "Couldn’t confirm your session. Allow cookies for this site, then try again in 30 seconds.");
+      setBusy(false);
+      return;
+    }
+    setSetupCode("");
+    await onDone();
+  };
+  return html`<form onSubmit=${submit}>
+    <label class="field"><span>Setup code</span>
+      <input type="password" value=${setupCode} autocomplete="off" spellcheck=${false} aria-invalid=${Boolean(error)} aria-describedby=${error ? "setup-error" : undefined} ref=${field}
+        onInput=${(event) => { setSetupCode(event.target.value); setError(""); }} /></label>
+    ${error && html`<p id="setup-error" class="field-error" role="alert">${error}</p>`}
+    <div class="actions"><${Button} type="submit" tone="primary" busy=${busy}>Claim drive<//></div>
+  </form>`;
 }
 
 function TokenForm({ onDone }) {

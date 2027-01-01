@@ -195,6 +195,12 @@ test("serverReach distinguishes local-only, private network, public-looking, and
   replies = [json({ share: true, url: "https://192.168.1.5:7421" })];
   assert.equal(await localOnly(), false);
 
+  const relay = { relay: true, share: true, url: "http://127.0.0.1:7420", relay_connected: false };
+  replies = [json(relay), json({ ...relay, share: false }), json({ ...relay, share: false })];
+  assert.equal(await serverReach(), "relay-pending");
+  assert.equal(await serverReach(), "relay-off");
+  assert.equal(await localOnly(), true);
+
   replies = [json({ share: false, url: "https://100.64.0.5:7421" })];
   assert.equal(await serverReach(), "private");
 
@@ -203,4 +209,92 @@ test("serverReach distinguishes local-only, private network, public-looking, and
 
   replies = [json({ error: { code: "forbidden", message: "No." } }, 403)];
   assert.equal(await serverReach(), "");
+});
+
+test("setupStatus checks GET /v1/setup with same-origin credentials and handles older 404 without retrying", async () => {
+  replies = [
+    json({ available: true }),
+    json({ available: false }),
+    json({ available: "true" }),
+    text("not found", 404),
+    text("", 503),
+  ];
+  assert.deepEqual(await account.setupStatus(), { available: true });
+  assert.equal(calls[0].url, "/v1/setup");
+  assert.equal(calls[0].method, "GET");
+  assert.equal(calls[0].credentials, "same-origin");
+  assert.equal(calls[0].headers["Bonito-Console"], undefined);
+
+  assert.deepEqual(await account.setupStatus(), { available: false });
+  assert.deepEqual(await account.setupStatus(), { available: false });
+  assert.deepEqual(await account.setupStatus(), { available: false });
+
+  await assert.rejects(account.setupStatus(), { status: 503 });
+  assert.equal(calls.length, 5);
+});
+
+test("setupStatus retries transient errors when requested and stays silent on 404", async () => {
+  replies = [text("", 502), text("", 503), json({ available: true })];
+  assert.deepEqual(await account.setupStatus(undefined, { retries: 2 }), { available: true });
+  assert.equal(calls.length, 3);
+  assert.equal(waits.length, 2);
+
+  calls = [];
+  waits = [];
+  replies = [text("missing", 404)];
+  assert.deepEqual(await account.setupStatus(undefined, { retries: 2 }), { available: false });
+  assert.equal(calls.length, 1);
+  assert.equal(waits.length, 0);
+});
+
+test("quiet account.me suppresses global signedOut and forbidden handlers", async () => {
+  let signedOut = 0;
+  let forbidden = 0;
+  onSignedOut(() => signedOut++);
+  onForbidden(() => forbidden++);
+  replies = [
+    json({ error: { code: "unauthorized", message: "No session." } }, 401),
+    json({ error: { code: "forbidden", message: "No." } }, 403),
+  ];
+
+  await assert.rejects(account.me(undefined, { quiet: true, retries: 0 }), { code: "unauthorized", status: 401, message: "No session." });
+  await assert.rejects(request("POST", "/v1/x", { quiet: true }), { code: "forbidden", status: 403 });
+  assert.equal(signedOut, 0);
+  assert.equal(forbidden, 0);
+  onForbidden(null);
+});
+
+test("setup posts the code in the JSON body and preserves 401/403 Bonito errors without signing out", async () => {
+  let signedOut = 0;
+  let forbidden = 0;
+  onSignedOut(() => signedOut++);
+  onForbidden(() => forbidden++);
+  replies = [
+    json({ ok: true }),
+    json({ error: { code: "unauthorized", message: "That setup code is invalid." } }, 401),
+    json({ error: { code: "forbidden", message: "Setup is disabled." } }, 403),
+  ];
+
+  assert.deepEqual(await account.setup("secret-setup-code"), { ok: true });
+  assert.equal(calls[0].url, "/v1/setup");
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].credentials, "same-origin");
+  assert.equal(calls[0].headers["Bonito-Console"], "1");
+  assert.equal(calls[0].headers["Content-Type"], "application/json");
+  assert.equal(calls[0].body, '{"code":"secret-setup-code"}');
+  assert.ok(!calls[0].url.includes("secret-setup-code"));
+
+  await assert.rejects(account.setup("wrong-code"), {
+    code: "unauthorized",
+    status: 401,
+    message: "That setup code is invalid.",
+  });
+  await assert.rejects(account.setup("late-code"), {
+    code: "forbidden",
+    status: 403,
+    message: "Setup is disabled.",
+  });
+  assert.equal(signedOut, 0);
+  assert.equal(forbidden, 0);
+  onForbidden(null);
 });

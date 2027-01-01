@@ -1,6 +1,6 @@
 import { Component, html, render, useEffect, useLayoutEffect, useMemo, useState } from "./lib/html.js";
 import { followAccent } from "./lib/accent.js";
-import { firstDrive, rememberDrive } from "./lib/account.js";
+import { clearClaimed, firstDrive, markClaimed, rememberDrive } from "./lib/account.js";
 import { account, isTransient, onForbidden, onSignedOut } from "./lib/api.js";
 import { checkName } from "./lib/ops.js";
 import { startPage, usePreference } from "./lib/preferences.js";
@@ -29,16 +29,31 @@ const ROLE_CHECK = 15_000;
 function App() {
   const route = useRoute();
   const [session, setSession] = useState({ loading: true });
+  const [claimed, setClaimed] = useState(false);
+  const [welcomed, setWelcomed] = useState(false);
   const [access] = useState(() => new DriveSession((next) => {
     if (next.me && location.pathname === "/signin") openAsked();
     setSession(next);
   }, closeOverlays));
   const load = () => access.load();
+  const finishSignIn = (result) => {
+    if (result?.setup) {
+      setClaimed(true);
+      setWelcomed(false);
+    }
+    return load();
+  };
+  useLayoutEffect(() => {
+    if (claimed && session.me) markClaimed(session.me);
+  }, [claimed, session.me?.user?.id, session.me?.token?.id]);
   useEffect(() => {
     let channel;
     try { channel = new BroadcastChannel("bonito.signin"); } catch { /* focus also checks */ }
     onSignedOut((explicit) => {
       if (explicit) channel?.postMessage("signed out");
+      clearClaimed();
+      setClaimed(false);
+      setWelcomed(false);
       if (!access.uploads) return;
       access.close();
       queueMicrotask(closeOverlays);
@@ -79,14 +94,15 @@ function App() {
   if (session.error) {
     return html`<main class="plain-page"><${Empty} icon="drive" title="Bonito Drive did not open" action=${html`<${Button} tone="primary" onClick=${() => { setSession({ loading: true }); load(); }}>Try again<//>`}>${cause(session.error)}<//></main>`;
   }
-  if (session.signedOut) return html`<${SignInView} ended=${session.ended} onDone=${load} />`;
+  if (session.signedOut) return html`<${SignInView} ended=${session.ended} onDone=${finishSignIn} />`;
   if (route.view === "device") return html`<${DeviceView} me=${session.me} />`;
   const renamed = (user) => setSession((old) => old.me === session.me && user.id === old.me.user.id
     ? { ...old, me: { ...old.me, user } } : old);
-  return html`<${Main} route=${route} session=${session} uploads=${access.uploads} onDrives=${load} onUser=${renamed} />`;
+  return html`<${Main} route=${route} session=${session} uploads=${access.uploads} onDrives=${load} onUser=${renamed}
+    claimed=${claimed} welcome=${claimed && !welcomed} onWelcomeShown=${() => setWelcomed(true)} />`;
 }
 
-function Main({ route, session, uploads, onDrives, onUser }) {
+function Main({ route, session, uploads, onDrives, onUser, claimed, welcome, onWelcomeShown }) {
   const { me, drives } = session;
   const info = drives.find((drive) => drive.id === route.drive);
   const first = !route.drive && firstDrive(me.user, drives);
@@ -94,8 +110,8 @@ function Main({ route, session, uploads, onDrives, onUser }) {
   // Another page can open as soon as this drive appears.
   useLayoutEffect(() => {
     if (info) return rememberDrive(me.user, info.id);
-    if (first) navigate(route.view === "settings" ? settingsUrl(first.id, route.query.get("section") || "index") : urlFor(route.view ? "files" : startPage(), first.id), { replace: true });
-  }, [info?.id, first?.id, me.user.id]);
+    if (first) navigate(route.view === "settings" ? settingsUrl(first.id, route.query.get("section") || "index") : urlFor(claimed || route.view ? "files" : startPage(), first.id), { replace: true });
+  }, [info?.id, first?.id, me.user.id, claimed]);
 
   // The server lets an administrator, or someone who can change files in some drive, make one.
   const onCreate = me.user.admin || drives.some((drive) => drive.write) ? () => createDrive(onDrives) : undefined;
@@ -112,7 +128,8 @@ function Main({ route, session, uploads, onDrives, onUser }) {
     ${section && html`<${Settings} section=${section} direct=${direct} me=${me} drives=${drives} uploads=${uploads}
       onDrives=${onDrives} onUser=${onUser} onCreate=${onCreate} />`}`;
   }
-  return html`<${DriveApp} key=${`${uploads.owner}/${info.id}`} uploads=${uploads} info=${info} me=${me} drives=${drives} route=${route} onCreate=${onCreate} onDrives=${onDrives} onUser=${onUser} />`;
+  return html`<${DriveApp} key=${`${uploads.owner}/${info.id}`} uploads=${uploads} info=${info} me=${me} drives=${drives} route=${route} onCreate=${onCreate} onDrives=${onDrives} onUser=${onUser}
+    welcome=${welcome} onWelcomeShown=${onWelcomeShown} />`;
 }
 
 async function createDrive(onDrives) {
@@ -125,7 +142,7 @@ async function createDrive(onDrives) {
   navigate(urlFor("files", made.id));
 }
 
-function DriveApp({ info, me, drives, uploads, route, onCreate, onDrives, onUser }) {
+function DriveApp({ info, me, drives, uploads, route, onCreate, onDrives, onUser, welcome, onWelcomeShown }) {
   const store = useMemo(() => new Store(info, me, uploads), []);
   useLayoutEffect(() => uploads.activate(info.id, info.name), [uploads, info.id, info.name]);
   const [state, setState] = useState("live");
@@ -169,7 +186,7 @@ function DriveApp({ info, me, drives, uploads, route, onCreate, onDrives, onUser
       <//>
       <main class=${`view-${view}`}>
         <${Guard} key=${`${view}/${view === "files" ? `${place().at}/` : ""}${view === "needs" ? "" : workspace.path}`}>
-          ${View ? html`<${View} route=${workspace} />` : html`<${FilesRoute} route=${workspace} setFolder=${setFolder} recent=${recent} />`}
+          ${View ? html`<${View} route=${workspace} />` : html`<${FilesRoute} route=${workspace} setFolder=${setFolder} recent=${recent} welcome=${welcome} onWelcomeShown=${onWelcomeShown} />`}
         <//>
       </main>
     </div>
@@ -196,8 +213,8 @@ class Guard extends Component {
   }
 }
 
-function FilesRoute({ route, setFolder, recent }) {
-  return route.path ? html`<${PathView} route=${route} setFolder=${setFolder} recent=${recent} />` : html`<${FolderView} path="" />`;
+function FilesRoute({ route, setFolder, recent, welcome, onWelcomeShown }) {
+  return route.path ? html`<${PathView} route=${route} setFolder=${setFolder} recent=${recent} />` : html`<${FolderView} path="" welcome=${welcome} onWelcomeShown=${onWelcomeShown} />`;
 }
 
 function PathView({ route, setFolder, recent }) {

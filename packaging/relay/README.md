@@ -26,7 +26,9 @@ The [example configuration](relay.env.example) defaults to invite-only. Configur
 
 **Self-service.** Set `SIGNUP_HOST` to the same DNS name as `RELAY_DOMAIN`. Open TCP ports 17000 through 17063 with the example settings. Each slot uses two consecutive ports starting at `FIRST_PORT`. Allow raw TCP traffic from clients to the first port and from drive computers to the second. Keep this range outside the host's ephemeral port range. With the default 32 slots, registrations beyond capacity receive HTTP 503.
 
-Anyone who can reach the service can claim a slot without an account when signup is enabled. Attempts are limited to three per minute per IPv4 address or IPv6 /64 and 30 per minute overall. These counters reset on restart. Slots persist until revoked, including when a signup response is lost. Monitor usage and keep signup disabled if you need verified owners. Clearing `SIGNUP_HOST` disables new public registrations and preserves existing drives.
+Anyone who can reach the service can claim a slot without an account when signup is enabled. Attempts are limited to three per minute per IPv4 address or IPv6 /64 and 30 per minute overall. These counters reset on restart. Monitor usage and keep signup disabled if you need verified owners. Clearing `SIGNUP_HOST` disables new public registrations.
+
+Unused self-service signups expire after `SIGNUP_TTL` (CLI `--signup-ttl`, default `24h`, minimum `1s`). Cleanup runs at least once per minute, even when new signups are disabled. After a restart or a busy port clears, a new listener allows up to 30 seconds for a retry before an overdue signup can expire. A drive keeps its assignment after the first authenticated connection, however long it stays offline. Operator invitations and assignments created before expiry tracking stay reserved until revoked.
 
 **Operator invitations.** Reserve two unused ports outside the signup range and allow the same raw TCP traffic. Run the following on the server, replacing the example host. The command prints a one-time code. Deliver it privately with the HTTPS service URL. Codes remain valid until used or revoked.
 
@@ -44,6 +46,8 @@ Run these on the relay host. The first command prints public and control address
 sudo -u bonito-relay /usr/local/bin/bonito relay-service list --data /var/lib/bonito-relay
 sudo -u bonito-relay /usr/local/bin/bonito relay-service metrics --data /var/lib/bonito-relay
 ```
+
+If an assigned port is busy at startup, the other drives still start. The live list marks the affected addresses with `(port busy, retrying)`. The gauge `bonito_relay_unavailable_drives` counts affected drives. Retries start after half a second and back off to 30 seconds. Free the port to restore access without restarting the service. Removing the assignment cancels the retry.
 
 Each drive allows 256 concurrent public TCP connections by default, including clients waiting for a host. Set `MAX_CONNECTIONS` (CLI `--max-connections`) from 1 to 65535. Additional clients are disconnected at capacity. A single agent can use multiple connections. The limit applies separately to each drive, including new registrations.
 

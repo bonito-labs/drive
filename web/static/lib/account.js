@@ -12,6 +12,31 @@ const startupKey = (user) => `bonito.startup.${user.id}`;
 const recentKey = (user) => `bonito.drive.${user.id}`;
 const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 
+const CLAIMED_KEY = "bonito.claimed";
+let claimedOwner = "";
+const ownerKey = (me) => (me?.user?.id && me?.token?.id ? `${me.user.id}/${me.token.id}` : "");
+
+/** Remembers that this tab just claimed ownership, without storing any secret. */
+export function markClaimed(me) {
+  const key = ownerKey(me);
+  if (!key) return;
+  claimedOwner = key;
+  try { sessionStorage.setItem(CLAIMED_KEY, key); } catch { /* private windows may refuse */ }
+}
+
+/** True while this tab is still in the newly claimed owner session without a second device seen. */
+export function isClaimed(me) {
+  const key = ownerKey(me);
+  if (!key) return false;
+  if (claimedOwner === key) return true;
+  try { return sessionStorage.getItem(CLAIMED_KEY) === key; } catch { return false; }
+}
+
+export function clearClaimed() {
+  claimedOwner = "";
+  try { sessionStorage.removeItem(CLAIMED_KEY); } catch { /* private windows may refuse */ }
+}
+
 export function firstDrive(user, drives) {
   const recent = read(recentKey(user)) ?? read("bonito.drive");
   const startup = read(startupKey(user));
@@ -224,8 +249,9 @@ export function AccountButton({ me, drives }) {
   ];
   const name = me.user.name;
   const server = onThisComputer(location.href) ? "Local server" : location.host;
+  const backupNote = isClaimed(me) && html`<p class="caution account-setup-note" role="note">Keep access before signing out. Sign in another browser in Agents and devices or run <code>bonito login</code>.</p>`;
   const identity = html`<div class="identity"><${Mark} />
-    <div><strong title=${visibleName(name)}><${Name}>${name}<//></strong><p title=${location.host}>${server} · ${plural(drives.length, "drive")}</p></div></div><hr />`;
+    <div><strong title=${visibleName(name)}><${Name}>${name}<//></strong><p title=${location.host}>${server} · ${plural(drives.length, "drive")}</p></div></div>${backupNote}<hr />`;
   return html`<div class="account">
     <div class="account-places">
       <button type="button" class="place open-settings" aria-haspopup="dialog" aria-keyshortcuts=${appleKeys() ? "Meta+," : "Control+,"}

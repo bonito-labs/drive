@@ -2,9 +2,9 @@
 
 **The open-source alternative to [FlashDrive](https://flashdrive.com/) for AI agents.**
 
-Run one shared filesystem on your own machine or server. Claude Code can save a research brief, Codex can turn it into a report, and you can open both files on your laptop. The files stay on the drive when either agent shuts down.
+Give your agents a shared folder that survives the end of a session. Claude Code can save a research brief on one machine, Codex can turn it into a report on another, and you can review or undo either agent’s work. Keep code in Git and use the drive for working files, datasets and outputs that change while agents run.
 
-[Quickstart](#quickstart) · [Remote access](#connect-through-a-bonito-relay) · [Deploy on Render](packaging/render/README.md) · [Docker](#run-it-on-a-server) · [Benchmarks](#benchmark-agent-handoffs) · [Python SDK](sdk/python/README.md) · [Apache 2.0](LICENSE)
+[Start with a persistent drive](#quickstart) · [Try locally](#try-locally) · [Remote access](#connect-through-a-bonito-relay) · [Docker](#run-it-on-a-server) · [Benchmarks](#benchmark-agent-handoffs) · [Python SDK](sdk/python/README.md) · [Apache 2.0](LICENSE)
 
 - **One folder across machines.** Mount it on macOS or Linux. Connect agents over MCP and use the CLI, browser or Python SDK from Windows too.
 - **Hand off work between agents.** Give each agent access to the folder it needs. A worker can pick up another worker's output without a Git commit or a manual upload.
@@ -23,9 +23,20 @@ Run one shared filesystem on your own machine or server. Claude Code can save a 
 
 Bonito is new. The storage format may still change, so keep another copy of anything you care about.
 
-For Windows, see [Windows (x64)](#windows-x64). The steps below are for macOS and Linux.
-
 ## Quickstart
+
+### Keep working when your laptop is closed
+
+1. [Deploy on Render](packaging/render/README.md) using your own account and a paid disk, or [run Bonito on a server you control](#run-it-on-a-server).
+2. On a new Render service, copy `BONITO_SETUP_CODE` from **Environment**. Open the service’s HTTPS address, enter the code and choose **Claim drive**.
+3. Choose **Connect an agent**. Give each worker its own access to the folder it needs. Open **Try a first edit** for a prompt that creates `launch-test.md`. End the session and give the handoff prompt to a second agent to turn it into `plan.md`.
+4. Open **Activity** to see who changed each file. Before signing out, [sign in a second device](packaging/render/README.md#keep-access).
+
+The server holds the files and must stay online. Bonito is open source and you choose the hosting provider. A [relay](#connect-through-a-bonito-relay) lets other computers reach a drive on your laptop while it’s running.
+
+## Try locally
+
+For Windows, see [Windows (x64)](#windows-x64). The steps below are for macOS and Linux.
 
 On Linux you need FUSE to see the drive as a folder (`sudo apt install fuse3` on Debian and Ubuntu). macOS needs nothing else.
 
@@ -105,6 +116,15 @@ For computers on different networks, [connect through a Bonito relay](#connect-t
 
 ### Stop
 
+To remove the two connections from this quickstart, run these optional commands while the drive is running. Reconnect later with the same `bonito connect` commands and folder limits.
+
+```sh
+bonito disconnect claude
+bonito disconnect codex
+```
+
+To stop the server and its mounts, run
+
 ```sh
 bonito unmount --all
 bonito down
@@ -112,7 +132,6 @@ bonito down
 
 Your files stay in the server's data folder, which `bonito up` prints. Run `bonito up` to restart the server and mount Drive again.
 
-To remove Bonito from Claude's settings, run `bonito disconnect claude` while the server is running. To reconnect later with the same folder limit, run `bonito connect claude --folder handoff` again.
 
 ## Windows (x64)
 
@@ -508,7 +527,22 @@ bonito up --hosted
 bonito invite --me
 ```
 
-Run the printed `bonito join` command on the second computer. Use `bonito invite` for a teammate. The drive computer must stay online. To disconnect, run `bonito share off`. Repeat `--hosted` on each new start with `bonito up` or `bonito serve`. One hosted registration is saved per Bonito home. Use `relay-connect --replace` with a fresh code to change it.
+Run the printed `bonito join` command on the second computer. Use `bonito invite` for a teammate. The drive computer must stay online. One registration is saved per Bonito home. To replace an expired signup, repeat the `relay-connect` command with `--replace`. The default first-connection window is 24 hours.
+
+### Reconnect after a restart
+
+By default, `--hosted` and `--relay FILE` share for one run. To share each time this drive starts, stop it with `bonito down`, then choose one command.
+
+```sh
+bonito up --hosted --remember-relay
+bonito up --relay ./relay.json --remember-relay
+```
+
+On macOS or Linux, add `--login` to start Bonito when you log in. The same relay flags work with `bonito serve` for a foreground process. Bonito checks the private configuration on each restart. A missing or changed file leaves relay sharing off until you opt in again.
+
+**Stop sharing** with `bonito share off`. This clears the restart preference. `bonito down` just stops the server.
+
+**If the relay goes offline**, you can still use local files, the browser and agents on this computer. Bonito retries the connection. Run `bonito reach` to check before sending an invitation. Existing peers can reconnect at the same address when the relay returns.
 
 [Operator setup and revocation](packaging/relay/README.md)
 
@@ -535,7 +569,7 @@ bonito invite --me
 
 Run the printed `bonito join` command on your other computer. For a teammate, use `bonito invite`. Keep each invite private. The joining CLI checks the drive's certificate against the invite. The relay forwards encrypted traffic and can see connection metadata.
 
-Use `bonito reach` to see the address and `bonito share off` to disconnect. Supply `--relay` each time you start the drive, including with `bonito serve` for foreground use.
+Use `bonito reach` to see the address and `bonito share off` to disconnect. To reconnect on later starts, [remember this relay](#reconnect-after-a-restart).
 
 ## Give someone a persistent drive
 
@@ -562,6 +596,8 @@ sudo "$(command -v bonito)" up --domain drive.example.com
 ```
 
 This installs a service that starts with the computer and gets a certificate from Let's Encrypt.
+
+To offer browser setup on a **new** deployment of `bonito serve`, supply a random `BONITO_SETUP_CODE` (32–256 characters) through your host’s secret settings before the first start. Set `--domain` or `--url https://drive.example.com` with an HTTPS proxy that preserves the host. The code works only for the first owner session. Setting or changing it later cannot reopen a claimed drive. Ordinary `bonito up` signs in the local computer directly.
 
 With Docker, from a copy of this repository:
 
@@ -657,6 +693,14 @@ go run ./bench/agents -agents 16 -rounds 10 -bytes 1024
 The [remote benchmark](bench/agents/README.md) can also run against an existing server from multiple machines. Each client writes its own file, then reads a peer's file and checks the revision and contents. The [benchmark guide](bench/agents/README.md) explains the JSON output and workload limits. The [Agent benchmarks workflow](.github/workflows/agent-benchmarks.yml) runs 2 through 1,000 clients on one runner and saves the raw reports. These measurements cover local HTTP traffic. They do not establish capacity across remote machines.
 
 ## Develop
+
+Run a [local product check](docs/iteration.md) with Go, Node.js and Python 3.10+. It uses temporary drives and tests the first owner session, handoffs between workers, relay outages and restore. Add `--browser` for the real Chromium and WebKit flow.
+
+```sh
+python3 scripts/drivecheck.py --rounds 2
+```
+
+For the rest of the test suite, use
 
 ```sh
 sh scripts/check.sh     # formatting, vet, builds for every platform and the short tests

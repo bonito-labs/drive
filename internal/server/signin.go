@@ -54,9 +54,13 @@ func (a signedIn) Me(ctx context.Context) (api.Me, error) {
 }
 
 func (a signedIn) CreateInvite(ctx context.Context, drive string, role api.Role, ttl time.Duration) (api.Invite, error) {
+	place, err := a.s.sharedLinkPlace()
+	if err != nil {
+		return api.Invite{}, err
+	}
 	invite, err := a.Account.CreateInvite(ctx, drive, role, ttl)
 	if err == nil {
-		invite.URL = a.s.link("join", invite.URL)
+		invite.URL = place.link("join", invite.URL)
 	}
 	return invite, err
 }
@@ -97,6 +101,18 @@ func (s *Server) knownHost(r *http.Request) error {
 	place := s.Place().URL
 	if u, err := url.Parse(place); err == nil && strings.EqualFold(u.Hostname(), host) {
 		return nil
+	}
+	// A client stream can outlive the standby connections that accept new
+	// clients. Keep answering existing TLS sessions during a reconnect.
+	if r.TLS != nil {
+		s.net.mu.Lock()
+		defer s.net.mu.Unlock()
+		if s.net.relay != nil && s.net.opt.Relay != nil {
+			relayHost, _, _ := net.SplitHostPort(s.net.opt.Relay.Public)
+			if strings.EqualFold(relayHost, host) {
+				return nil
+			}
+		}
 	}
 	return api.Errorf(api.CodeForbidden, "This server does not answer to the name %q. Open it at %s instead.", host, place)
 }
@@ -163,11 +179,14 @@ func overTLS(r *http.Request) bool {
 // fromConsole refuses a request that a page on another origin could have made
 // a browser send, cookie and all.
 func fromConsole(r *http.Request) error {
-	scheme := "http"
+	origin, expected := r.Header.Get("Origin"), "http://"+r.Host
 	if overTLS(r) {
-		scheme = "https"
+		expected = "https://" + r.Host
+		if !strings.EqualFold(origin, expected) {
+			expected = "https://" + httpsHost(r.Host)
+		}
 	}
-	if r.Header.Get("Bonito-Console") != "1" || !strings.EqualFold(r.Header.Get("Origin"), scheme+"://"+r.Host) {
+	if r.Header.Get("Bonito-Console") != "1" || !strings.EqualFold(origin, expected) {
 		return api.Errorf(api.CodeForbidden, "This request did not come from this server's own pages. Reload the page and try again.")
 	}
 	return nil
@@ -287,6 +306,8 @@ func (s *Server) signInRoutes(b serverBackend) func(*http.ServeMux, func(string,
 				}
 			})
 		}
+		open("GET /v1/setup", in.getSetup)
+		open("POST /v1/setup", in.postSetup)
 		open("POST /v1/session", in.postSession)
 		open("POST /v1/device", in.postDevice)
 		open("POST /v1/device/token", in.postDeviceToken)
@@ -382,11 +403,20 @@ func (in *signIn) postLink(w http.ResponseWriter, r *http.Request, a api.Account
 			return err
 		}
 	}
+	// The console makes links for another browser. The local CLI also
+	// uses this endpoint for bonito open, which works during an outage.
+	place, err := in.s.sharedLinkPlace()
+	if err != nil {
+		if r.Header.Get("Bonito-Console") == "1" {
+			return err
+		}
+		place = in.s.Place()
+	}
 	code, expires, err := a.(signedIn).SignInLink(r.Context(), body.TTL)
 	if err != nil {
 		return err
 	}
-	return reply(w, api.SignInLink{URL: in.s.link("signin", code), Expires: expires}, nil)
+	return reply(w, api.SignInLink{URL: place.link("signin", code), Expires: expires}, nil)
 }
 
 func (in *signIn) postDevice(w http.ResponseWriter, r *http.Request) error {

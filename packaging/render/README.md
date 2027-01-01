@@ -10,11 +10,23 @@ The button uses the repository's default branch. For a fork or a branch with an 
 
 ## Sign in as owner
 
-1. Wait until the service is live. In the dashboard, open the service's **Shell**.
-2. Run `./bin/bonito open --print`. Open the printed HTTPS link in your browser. It works once for five minutes. Keep it private. Anyone with access to the service shell can sign in as owner.
-3. In the console, open **Agents and devices** and choose **Connect an agent**. Give each worker its own access and limit it to the folder it needs.
+1. Wait for the service to go live. Open the service’s **Environment** page and copy the generated `BONITO_SETUP_CODE`. Keep it private. Anyone with this code can claim a new drive.
+2. Open the generated HTTPS address. Paste the code in **Setup code** and choose **Claim drive**. Your first drive opens in the browser.
+3. Choose **Connect an agent**. For a remote worker, select **A sandbox or script**. Keep the generated command private and give each worker its own access. Open **Try a first edit** to copy a command that writes `launch-test.md`. Check **Files** and **Activity**, then give the handoff prompt to a second agent with access to that folder.
 
-To mount the drive on your own Mac or Linux computer, run `./bin/bonito invite --me` in the service shell. Run the printed join command on that computer with [Bonito installed](../../README.md#1-install). To invite another person, use `./bin/bonito invite` instead.
+If the connection drops during setup, reload the HTTPS page. If it still asks for a code, wait 30 seconds and retry. Once the browser uses its owner session, the code stops working. Rotating the environment variable cannot reopen setup on an existing drive.
+
+## Keep access
+
+Before signing out, use **Agents and devices** → **Sign in another browser**. You can also [install Bonito](../../README.md#1-install) on your computer and run the following with your own service address.
+
+```sh
+bonito login https://your-service.onrender.com
+```
+
+Follow the printed link in your signed-in browser and approve the matching code. Use `bonito open` from that computer for future browser sign-ins. Use `bonito invite` to invite another person.
+
+**Lost access?** If no browser or computer remains signed in, open the service’s **Shell** and run `./bin/bonito open --print`. The private link works once for five minutes. Repeat the command for a fresh link. Anyone with access to that shell can sign in as owner.
 
 ## Operate the service
 

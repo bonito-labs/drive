@@ -104,6 +104,9 @@ func ways(local string, state shareState, problem string) []way {
 		if !state.Share {
 			return []way{{Way: "relay", Say: "Bonito relay: sharing is off.", Commands: []string{"bonito share on"}}}
 		}
+		if state.relayPending() {
+			return []way{{Way: "relay", Say: pendingRelay + " If this continues, check whether your registration expired or was revoked. For a hosted relay, repeat bonito relay-connect with --replace and restart with --hosted."}}
+		}
 		return []way{{Way: "relay", Say: "Bonito relay: " + state.URL, Commands: []string{"bonito invite --me"}}}
 	}
 	// An https address with no certificate of its own to pin already works from

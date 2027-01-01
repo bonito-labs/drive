@@ -65,7 +65,7 @@ func (e operatorEndpoint) handler(dir string, live *relaypool.Live, metrics http
 		case "remove":
 			err = relayregistry.Revoke(dir, q.Port, live.Remove)
 		case "list":
-			err = listHosted(dir, w)
+			err = listHosted(dir, w, live)
 		case "metrics":
 			tenants, loadErr := relayregistry.Load(dir)
 			if loadErr != nil {
@@ -74,6 +74,7 @@ func (e operatorEndpoint) handler(dir string, live *relaypool.Live, metrics http
 			}
 			metrics.ServeHTTP(w, r)
 			fmt.Fprintf(w, "# TYPE bonito_relay_drives gauge\nbonito_relay_drives %d\n", len(tenants))
+			fmt.Fprintf(w, "# HELP bonito_relay_unavailable_drives Assigned drives waiting for busy ports.\n# TYPE bonito_relay_unavailable_drives gauge\nbonito_relay_unavailable_drives %d\n", live.Unavailable())
 		default:
 			http.Error(w, "unknown action", 400)
 		}
@@ -121,13 +122,17 @@ func relayRequestLive(ctx context.Context, env Env, dir string, q operatorReques
 	return err
 }
 
-func listHosted(dir string, w io.Writer) error {
+func listHosted(dir string, w io.Writer, live *relaypool.Live) error {
 	tenants, err := relayregistry.Load(dir)
 	if err != nil {
 		return err
 	}
 	for _, t := range tenants {
-		if _, err := fmt.Fprintln(w, t.Public, t.Control); err != nil {
+		state := ""
+		if live != nil && live.WaitingForPort(t.Public) {
+			state = " (port busy, retrying)"
+		}
+		if _, err := fmt.Fprintln(w, t.Public, t.Control+state); err != nil {
 			return err
 		}
 	}

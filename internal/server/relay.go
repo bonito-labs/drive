@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/bonito-labs/drive/internal/client"
 	"github.com/bonito-labs/drive/internal/privatefile"
@@ -138,9 +139,31 @@ func RunRelay(ctx context.Context, dir, public, control string, ready func(strin
 // Deliver incoming streams directly to net/http. No second local port or
 // arbitrary forwarding destination is exposed.
 type relayListener struct {
-	ctx     context.Context
-	cancel  context.CancelFunc
-	streams chan net.Conn
+	ctx       context.Context
+	cancel    context.CancelFunc
+	streams   chan net.Conn
+	connected bool // guarded by network.mu
+}
+
+// RelayConnected distinguishes successful registration from sharing enabled
+// while the relay is offline or the first connection is still pending.
+func (s *Server) RelayConnected() bool {
+	s.net.mu.Lock()
+	defer s.net.mu.Unlock()
+	return s.net.relay != nil && s.net.relay.connected
+}
+
+func (s *Server) RelayPending() bool {
+	s.net.mu.Lock()
+	defer s.net.mu.Unlock()
+	return s.net.relay != nil && !s.net.relay.connected
+}
+
+func (n *network) stopRelayLocked() {
+	if n.relay != nil {
+		n.relay.cancel()
+		n.relay = nil
+	}
 }
 
 func (l *relayListener) Close() error   { l.cancel(); return nil }
@@ -170,10 +193,29 @@ func (s *Server) startRelayLocked(ctx context.Context, cert tls.Certificate, pin
 	// A share request's context ends as soon as the HTTP response is sent.
 	l := &relayListener{streams: make(chan net.Conn)}
 	l.ctx, l.cancel = context.WithCancel(context.Background())
-	ready := make(chan struct{})
+	// A nearby healthy relay should be ready for an immediate invite. Give
+	// the initial dial a short head start, but never wait on the full network
+	// timeout before serving local requests. Status is serialized by Run.
+	initial := make(chan bool, 1)
+	first := true
+	status := func(connected bool) {
+		if first {
+			first = false
+			initial <- connected
+		}
+		s.net.mu.Lock()
+		defer s.net.mu.Unlock()
+		if s.net.relay == l {
+			l.connected = connected
+			s.refreshPlaceLocked()
+		}
+	}
 	done := make(chan error, 1)
 	go func() {
-		done <- relayhost.Run(l.ctx, relayhost.Config{Relay: cfg.Control, Token: cfg.Token, TLSConfig: client.PinnedTLS(cfg.Pin), Ready: func() { close(ready) }, Accept: l.deliver})
+		done <- relayhost.Run(l.ctx, relayhost.Config{
+			Relay: cfg.Control, Token: cfg.Token, TLSConfig: client.PinnedTLS(cfg.Pin),
+			RetryInitial: true, Status: status, Accept: l.deliver,
+		})
 		l.Close()
 	}()
 	select {
@@ -182,11 +224,12 @@ func (s *Server) startRelayLocked(ctx context.Context, cert tls.Certificate, pin
 		return ctx.Err()
 	case err := <-done:
 		return fmt.Errorf("relay registration: %w", err)
-	case <-ready:
+	case l.connected = <-initial:
+	case <-time.After(500 * time.Millisecond):
 	}
 	h := newHTTP(s)
 	h.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-	s.net.lan, s.net.fingerprint = h, pin
+	s.net.lan, s.net.relay, s.net.fingerprint = h, l, pin
 	go func() { defer l.Close(); _ = h.ServeTLS(l, "", "") }()
 	return nil
 }

@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -51,6 +52,8 @@ func TestRelayHandoff(t *testing.T) {
 		t.Fatal("wrong token accepted or included in error")
 	}
 	cfg.Token = "test-token"
+	var states []bool
+	cfg.Status = func(connected bool) { states = append(states, connected) }
 	hostCtx, stopHost := context.WithCancel(ctx)
 	defer stopHost()
 	hostDone := make(chan error, 1)
@@ -106,6 +109,9 @@ func TestRelayHandoff(t *testing.T) {
 	if err := <-relayDone; err != nil {
 		t.Fatal(err)
 	}
+	if !slices.Equal(states, []bool{true, false}) {
+		t.Fatalf("healthy handoffs changed relay status: %v", states)
+	}
 }
 
 func TestCancelDuringRegistration(t *testing.T) {
@@ -144,5 +150,56 @@ func TestCancelDuringRegistration(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("registration still waiting for READY")
+	}
+}
+
+func TestRetryInitialUntilCanceled(t *testing.T) {
+	// The host must retry after a failed connection even if no standby was
+	// established. Once canceled it must not wait out registration backoff.
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	attempts := make(chan struct{}, 2)
+	go func() {
+		for range 2 {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+			attempts <- struct{}{}
+		}
+	}()
+	status := make(chan bool, 4)
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, Config{
+			Relay: l.Addr().String(), Token: "test-token", RetryInitial: true,
+			Status: func(ok bool) { status <- ok },
+			Accept: func(context.Context, net.Conn) error { return nil },
+		})
+	}()
+	for range 2 {
+		select {
+		case <-attempts:
+		case <-ctx.Done():
+			t.Fatal("no retry after initial registration failed")
+		}
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled worker returned %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("cancellation did not stop retrying")
+	}
+	if len(status) != 1 || <-status {
+		t.Fatal("expected a single disconnected notification")
 	}
 }

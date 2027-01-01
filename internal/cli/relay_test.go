@@ -14,8 +14,28 @@ import (
 	"time"
 
 	"github.com/bonito-labs/drive/internal/client"
+	"github.com/bonito-labs/drive/internal/config"
 	"github.com/bonito-labs/drive/internal/server"
 )
+
+func TestRelayLegacyStatus(t *testing.T) {
+	for _, tt := range []struct {
+		field string
+		want  bool
+	}{
+		{"", true},
+		{`,"relay_connected":false`, false},
+	} {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, `{"share":true,"relay":true,"fingerprint":"pin","url":"https://relay.example.com"`+tt.field+"}")
+		}))
+		state, err := serverShare(t.Context(), config.Server{URL: s.URL}, nil)
+		s.Close()
+		if err != nil || state.RelayConnected != tt.want || state.relayPending() == tt.want {
+			t.Fatalf("relay status with %q: %+v, %v", tt.field, state, err)
+		}
+	}
+}
 
 func TestRelayFailedFirstBind(t *testing.T) {
 	busy, err := net.Listen("tcp", "127.0.0.1:0")
@@ -41,7 +61,8 @@ func TestRelayFailedFirstBind(t *testing.T) {
 	}
 }
 
-func TestRelayJoin(t *testing.T) {
+func relayFixture(t *testing.T) (public, control string, start func() (string, func())) {
+	t.Helper()
 	reserve := func() net.Listener {
 		l, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
@@ -50,11 +71,11 @@ func TestRelayJoin(t *testing.T) {
 		return l
 	}
 	a, b := reserve(), reserve()
-	public, control := a.Addr().String(), b.Addr().String()
+	public, control = a.Addr().String(), b.Addr().String()
 	a.Close()
 	b.Close()
 	dir := filepath.Join(t.TempDir(), "relay")
-	start := func() (string, func()) {
+	start = func() (string, func()) {
 		ctx, stop := context.WithCancel(t.Context())
 		t.Cleanup(stop)
 		files := make(chan string, 1)
@@ -75,6 +96,108 @@ func TestRelayJoin(t *testing.T) {
 			}
 		}
 	}
+	return public, control, start
+}
+
+func waitRelay(t *testing.T, host computer, connected bool) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		report := host.status(t)
+		s := report.Sharing
+		if s == nil || !s.Share || !s.Relay {
+			t.Fatalf("relay sharing not enabled: %+v", s)
+		}
+		if s.RelayConnected == connected {
+			if !connected && (s.URL != report.URL || s.Fingerprint != "") {
+				t.Fatalf("disconnected relay advertising a public address: %+v", s)
+			}
+			if connected && (s.URL == report.URL || s.Fingerprint == "") {
+				t.Fatalf("connected relay missing its pinned address: %+v", s)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("waiting for relay connected=%t, got %+v", connected, s)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
+func checkRelayOffline(t *testing.T, host computer) {
+	t.Helper()
+	waitRelay(t, host, false)
+	for _, cmd := range []string{"reach", "status"} {
+		out := host.ok(t, cmd).out
+		if !strings.Contains(out, "relay: disconnected") || strings.Contains(out, "bonito invite") || strings.Contains(out, "bonito share on") {
+			t.Fatalf("%s while disconnected: %s", cmd, out)
+		}
+	}
+	for _, args := range [][]string{{"invite", "--me"}, {"invite", "--yes"}} {
+		r := host.run(args...)
+		if r.status == 0 || r.out != "" || !strings.Contains(r.errOut, "relay is disconnected") || strings.Contains(r.errOut, "local network") {
+			t.Fatalf("%v while disconnected: %+v", args, r)
+		}
+	}
+	if out := host.ok(t, "open", "--print").out; !strings.HasPrefix(out, host.saved(t).URL+"/signin#") {
+		t.Fatal("local browser sign-in unavailable during the outage")
+	}
+	if r := bonito(host, "saved locally", "put", "-", "offline.md"); r.status != 0 {
+		t.Fatal(r.errOut)
+	}
+	if got := host.ok(t, "cat", "offline.md").out; strings.TrimSpace(got) != "saved locally" {
+		t.Fatal(got)
+	}
+}
+
+func TestRelayOfflineStartup(t *testing.T) {
+	_, control, start := relayFixture(t)
+	path, shutdown := start()
+	shutdown()
+	// Let the TCP dial succeed but stall TLS. Local startup must not wait
+	// for a network timeout, and share off must cancel the outstanding dial.
+	stalled, err := net.Listen("tcp", control)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stalled.Close()
+	host := newComputer(t)
+	began := time.Now()
+	host.up(t, "--relay", path)
+	if elapsed := time.Since(began); elapsed > 8*time.Second {
+		t.Fatalf("local startup waited %s for the relay", elapsed)
+	}
+	checkRelayOffline(t, host)
+	stalled.(*net.TCPListener).SetDeadline(time.Now().Add(3 * time.Second))
+	conn, err := stalled.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	host.ok(t, "share", "off")
+	conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if _, err := io.Copy(io.Discard, conn); os.IsTimeout(err) {
+		t.Fatal("share off did not cancel the pending registration")
+	}
+	stalled.Close()
+	if s := host.status(t).Sharing; s == nil || s.Share || s.RelayConnected {
+		t.Fatalf("still sharing after cancellation: %+v", s)
+	}
+	if out := host.ok(t, "share", "on").out; !strings.Contains(out, "relay: disconnected") {
+		t.Fatalf("missing offline status: %s", out)
+	}
+	_, shutdown = start()
+	defer shutdown()
+	waitRelay(t, host, true)
+	peer := newComputer(t)
+	peer.ok(t, "join", linkIn(t, host.ok(t, "invite", "--me").out))
+	if got := peer.ok(t, "cat", "offline.md").out; strings.TrimSpace(got) != "saved locally" {
+		t.Fatal(got)
+	}
+}
+
+func TestRelayJoin(t *testing.T) {
+	public, _, start := relayFixture(t)
 	path, shutdown := start()
 	host := newComputer(t)
 	host.up(t, "--relay", path)
@@ -98,8 +221,13 @@ func TestRelayJoin(t *testing.T) {
 		t.Fatal("join lost the drive pin")
 	}
 	shutdown()
+	checkRelayOffline(t, host)
 	_, shutdown = start()
 	defer shutdown()
+	waitRelay(t, host, true)
+	if got := peer.ok(t, "cat", "offline.md").out; strings.TrimSpace(got) != "saved locally" {
+		t.Fatal(got)
+	}
 	if r := bonito(peer, "from remote", "put", "-", "handoff.md"); r.status != 0 {
 		t.Fatal(r.errOut)
 	}

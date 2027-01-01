@@ -1,5 +1,11 @@
 // Just enough of a document for preact to draw a view into and for a test to send it keys.
 // Modules ask for these as they load, so this file is imported before them.
+import { options } from "../static/vendor/preact.js";
+
+// Node has no animation frames. Queue passive effects on the next timer tick
+// so the browser fallback (a 35 ms timer followed by another timer) cannot
+// land behind an already elapsed test timer under load.
+options.requestAnimationFrame = (flush) => setTimeout(flush, 0);
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 
@@ -38,6 +44,15 @@ class Node {
 }
 
 export const settle = () => new Promise((done) => setTimeout(done, 60));
+
+// Wait for async effects without assuming a fixed number of render frames.
+export async function waitForView(ready) {
+  for (let attempt = 0; attempt < 25; attempt++) {
+    if (ready()) return;
+    await settle();
+  }
+  if (!ready()) throw new Error(`Timed out waiting for ${ready}`);
+}
 
 export function page() {
   const body = new Node("body");

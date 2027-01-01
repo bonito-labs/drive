@@ -69,12 +69,18 @@ test.describe("agents and devices", () => {
     const copy = box.getByRole("button", { name: "Copy the command" });
     await copy.click();
     await expect(copy).toHaveText("Copied");
-    await option.check();
+    // Track keyboard focus through the command update. WebKit doesn't
+    // necessarily focus a checkbox when it is clicked with a pointer.
+    await option.focus();
+    await option.press("Space");
+    await expect(option).toBeChecked();
     await expect(copy).toHaveText("Copy");
     await expect(option).toBeFocused();
     await expect(command).toHaveText(/ --auto-draft$/);
     await box.getByText("Try a first edit").click();
-    await expect(box).toContainText("shared/launch-test.md");
+    await expect(box.getByRole("group", { name: "First prompt" })).toContainText("shared/launch-test.md");
+    await expect(box.getByRole("group", { name: "Handoff prompt" })).toContainText("shared/launch-test.md");
+    await expect(box.getByRole("button", { name: "Copy the handoff prompt" })).toBeVisible();
     await expect(box).toContainText("Open Review inbox");
     await box.getByRole("button", { name: "Use direct setup" }).click();
     await expect(command).not.toContainText("--auto-draft");

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bonito-labs/drive/internal/relayregistry"
 	"github.com/bonito-labs/drive/internal/server"
 )
 
@@ -55,24 +56,8 @@ func TestHostedServiceJoin(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer lock.Close()
-	var first int
-	for i := 0; i < 30; i++ {
-		n := 19000 + i*2
-		left, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(n))
-		if err != nil {
-			continue
-		}
-		right, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(n+1))
-		left.Close()
-		if err == nil {
-			first = n
-			right.Close()
-			break
-		}
-	}
-	if first == 0 {
-		t.Fatal("no adjacent free ports")
-	}
+	reserved, first := reserveHostedPorts(t)
+	reserved.Close()
 	cfg := hostedOptions{bind: "127.0.0.1", host: "127.0.0.1", first: first, capacity: 1, rate: 1048576, tls: &tls.Config{Certificates: []tls.Certificate{pub}}}
 	go func() { done <- serveHosted(ctx, dir, l, cfg, func() { close(ready) }) }()
 	select {
@@ -98,6 +83,7 @@ func TestHostedServiceJoin(t *testing.T) {
 		t.Fatal(err)
 	}
 	host.up(t, "--hosted")
+	waitRelay(t, host, true)
 	peer := newComputer(t)
 	peer.ok(t, "join", linkIn(t, host.ok(t, "invite", "--me").out))
 	if r := bonito(peer, "delivered", "put", "-", "pilot.md"); r.status != 0 {
@@ -113,6 +99,10 @@ func TestHostedServiceJoin(t *testing.T) {
 		t.Fatal(err)
 	}
 	second.up(t, "--hosted")
+	waitRelay(t, second, true)
+	if n, err := relayregistry.Reap(dir, time.Now().Add(48*time.Hour), defaultSignupTTL, nil, nil); err != nil || n != 0 {
+		t.Fatalf("a registered drive became eligible for expiry: %d, %v", n, err)
+	}
 	if r := op.ok(t, "relay-service", "list", "--data", dir); !strings.Contains(r.out, "127.0.0.1:"+strconv.Itoa(first)) {
 		t.Fatal("missing new tenant")
 	}
@@ -215,6 +205,12 @@ func TestHostedServiceEmpty(t *testing.T) {
 
 func TestHostedConnectionLimit(t *testing.T) {
 	c := newComputer(t)
+	for _, ttl := range []string{"-1s", "0", "500ms"} {
+		r := c.run("relay-service", "serve", "--data", t.TempDir(), "--signup-ttl", ttl)
+		if r.status != ExitUsage || !strings.Contains(r.errOut, "--signup-ttl") {
+			t.Errorf("signup lifetime %s: %+v", ttl, r)
+		}
+	}
 	for _, limit := range []string{"-1", "0", "65536"} {
 		r := c.run("relay-service", "serve", "--data", t.TempDir(), "--max-connections", limit)
 		if r.status != ExitUsage || !strings.Contains(r.errOut, "--max-connections") {

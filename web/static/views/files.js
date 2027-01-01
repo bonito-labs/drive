@@ -1,3 +1,4 @@
+import { isClaimed } from "../lib/account.js";
 import { html, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "../lib/html.js";
 import { plural, size, visibleName, whenExact, whenShort } from "../lib/format.js";
 import { Link, navigate, openSettings, urlFor } from "../lib/router.js";
@@ -68,11 +69,12 @@ function EmptyFolder({ path, upload }) {
   return html`<${Empty} icon="drive" title="This drive is empty"
     action=${html`<${Button} tone="primary" onClick=${() => connectDialog(store)}>Connect an agent<//>${add}`}>
     Drop files or folders here. Connected agents can pick up each other’s work, even after a session ends.
+    ${isClaimed(store.me) && html`<span class="muted setup-keep-access">Before signing out, add a second browser in Agents and devices or run <code>bonito login ${location.origin}</code> on your computer.</span>`}
   <//>`;
 }
 
-/** @param {{path: string, entry?: object, moved?: (error: Error|null, signal: AbortSignal) => Promise<boolean>}} props entry is the folder itself, which the top one has not */
-export function FolderView({ path, entry: self, moved }) {
+/** @param {{path: string, entry?: object, moved?: (error: Error|null, signal: AbortSignal) => Promise<boolean>, welcome?: boolean, onWelcomeShown?: () => void}} props entry is the folder itself, which the top one has not */
+export function FolderView({ path, entry: self, moved, welcome = false, onWelcomeShown }) {
   const store = useStore();
   const now = useNow();
   const { entries, listed, loading, error, gone, movedTo, reload } = useFolder(store, path, self?.id, moved);
@@ -131,6 +133,19 @@ export function FolderView({ path, entry: self, moved }) {
     tracker.ask(rows.slice(Math.floor(from / BATCH) * BATCH, Math.ceil(to / BATCH) * BATCH));
   }, [tracker, rows]);
   useEffect(() => { if (movedTo) navigate(urlFor("files", store.info.id, movedTo), { replace: true }); }, [movedTo]);
+  useEffect(() => {
+    if (!welcome || path || !listed || error || gone) return;
+    onWelcomeShown?.();
+    if (!store.info.write) return;
+    if (!entries.size) {
+      toast("Your drive is ready. You’re signed in as the owner.");
+    } else {
+      toast("Your drive is ready. You’re signed in as the owner.", {
+        action: "Connect an agent",
+        onAction: () => connectDialog(store),
+      });
+    }
+  }, [welcome, path, listed, error, gone]);
   // The keys work from the first moment, without a click into the list.
   useLayoutEffect(() => {
     const focus = document.activeElement;
