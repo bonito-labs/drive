@@ -465,7 +465,7 @@ func (s *Store) moveBlock(ctx context.Context, d *Disk, hash string) error {
 	} else if err := b.putProven(ctx, hash, data); err != nil {
 		return err
 	}
-	if err := os.Remove(d.file(hash)); !errors.Is(err, fs.ErrNotExist) {
+	if err := d.unlink(hash); !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	return nil

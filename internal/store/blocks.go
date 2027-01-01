@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 
 	"github.com/bonito-labs/drive/internal/api"
@@ -39,6 +40,10 @@ type Disk struct {
 	early bool
 	// next is the bucket that the blocks are moving to. New ones go there at once.
 	next atomic.Pointer[Bucket]
+	// On Windows, opening a file during removal can return access denied or
+	// a sharing violation instead of not found. Keep just the local system
+	// calls apart so a reader can see the move and follow it to the bucket.
+	files sync.RWMutex
 }
 
 // NewDisk uses a folder for blocks, making it when needed.
@@ -61,16 +66,40 @@ func (d *Disk) sweep() {
 
 func (d *Disk) file(hash string) string { return filepath.Join(d.dir, hash[:2], hash) }
 
+func (d *Disk) stat(hash string) (os.FileInfo, error) {
+	if runtime.GOOS == "windows" {
+		d.files.RLock()
+		defer d.files.RUnlock()
+	}
+	return os.Stat(d.file(hash))
+}
+
+func (d *Disk) open(hash string) (*os.File, error) {
+	if runtime.GOOS == "windows" {
+		d.files.RLock()
+		defer d.files.RUnlock()
+	}
+	return os.Open(d.file(hash))
+}
+
+func (d *Disk) unlink(hash string) error {
+	if runtime.GOOS == "windows" {
+		d.files.Lock()
+		defer d.files.Unlock()
+	}
+	return os.Remove(d.file(hash))
+}
+
 func (d *Disk) Put(ctx context.Context, hash string, data []byte) error {
 	if b := d.next.Load(); b != nil {
-		if _, err := os.Stat(d.file(hash)); errors.Is(err, fs.ErrNotExist) {
+		if _, err := d.stat(hash); errors.Is(err, fs.ErrNotExist) {
 			return b.Put(ctx, hash, data)
 		}
 		// Reading looks here first, and what is here may be no good.
 		if err := b.putProven(ctx, hash, data); err != nil {
 			return err
 		}
-		if err := os.Remove(d.file(hash)); err != nil && !errors.Is(err, fs.ErrNotExist) && !sharingViolation(err) {
+		if err := d.unlink(hash); err != nil && !errors.Is(err, fs.ErrNotExist) && !sharingViolation(err) {
 			return err
 		}
 		return nil
@@ -130,7 +159,7 @@ func (d *Disk) sync(f *os.File) error {
 }
 
 func (d *Disk) Has(ctx context.Context, hash string, size int64) (bool, error) {
-	info, err := os.Stat(d.file(hash))
+	info, err := d.stat(hash)
 	if errors.Is(err, fs.ErrNotExist) {
 		if b := d.next.Load(); b != nil {
 			return b.Has(ctx, hash, size)
@@ -141,7 +170,7 @@ func (d *Disk) Has(ctx context.Context, hash string, size int64) (bool, error) {
 }
 
 func (d *Disk) Get(ctx context.Context, hash string, offset, length int64) (io.ReadCloser, error) {
-	f, err := os.Open(d.file(hash))
+	f, err := d.open(hash)
 	if errors.Is(err, fs.ErrNotExist) {
 		if b := d.next.Load(); b != nil {
 			return b.Get(ctx, hash, offset, length)
@@ -162,7 +191,7 @@ func (d *Disk) Delete(ctx context.Context, hash string) error {
 }
 
 func (d *Disk) remove(ctx context.Context, hash string) (bool, error) {
-	err := os.Remove(d.file(hash))
+	err := d.unlink(hash)
 	if b := d.next.Load(); b != nil && (err == nil || errors.Is(err, fs.ErrNotExist)) {
 		err = b.Delete(ctx, hash)
 	}
