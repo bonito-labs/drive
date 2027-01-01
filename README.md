@@ -1,14 +1,14 @@
 # Bonito Drive
 
-**Let your agents work. Keep the final say.**
+**The open-source alternative to [FlashDrive](https://flashdrive.com/) for AI agents.**
 
-Bonito Drive is an open-source shared drive for your team and your AI agents. Review an agent's work before it goes live, or undo a whole session while keeping independent edits your teammates made later.
+Run one shared filesystem on your own machine or server. Claude Code can save a research brief, Codex can turn it into a report, and you can open both files on your laptop. The files stay on the drive when either agent shuts down.
 
-- **Delegate a folder.** Give Claude Code or Codex its own MCP token scoped to the files it needs.
-- **Review [drafts](#drafts).** Give Claude and Codex the same task. Compare their changes side by side, share a review link and choose which files to accept.
-- **Undo a session.** See who changed what in Activity. Preview what Bonito can put back and which edits it will leave alone.
+[Quickstart](#quickstart) · [Self-host with Docker](#run-it-on-a-server) · [Python SDK](sdk/python/README.md) · [Apache 2.0](LICENSE)
 
-Run Bonito on your computer or server. Work in a normal folder on macOS and Linux, in a desktop browser, or from the command line. When edits overlap, Bonito keeps both versions.
+- **One folder across machines.** Mount it on macOS or Linux. Connect agents over MCP and use the CLI, browser or Python SDK from Windows too.
+- **Hand off work between agents.** Give each agent access to the folder it needs. A worker can pick up another worker's output without a Git commit or a manual upload.
+- **Recover from mistakes.** Inspect file history, undo one session while keeping independent edits, or [compare drafts](#drafts) before accepting changes.
 
 <p>
   <picture>
@@ -55,37 +55,42 @@ This starts a server in the background, makes a drive called Drive and shows it 
 
 On a terminal, `bonito up` asks once whether to start Bonito when you log in. `bonito up --login` and `bonito up --no-login` change the answer. On a computer that only shows drives of another one, use `bonito mount --login`.
 
-### 3. Give an agent two sample files
+### 3. Hand a file from one agent to another
 
-Use a fresh drive or pick an unused folder name in place of `launch-demo`. For Codex, replace `claude` with `codex`.
-
-```sh
-bonito mkdir launch-demo
-printf 'Price: $20\n' | bonito put - launch-demo/pricing.md
-printf 'Price: $20\n\nLaunch: Monday\n' | bonito put - launch-demo/plan.md
-bonito connect claude --folder launch-demo
-```
-
-Bonito asks before changing the agent's settings. Reconnecting keeps an existing agent's read-only and automatic draft settings. This undo exercise needs direct edits. If you already use automatic drafts, skip to [Compare two agents' proposals](#compare-two-agents-proposals). If the agent is read-only, use a different agent with write access.
-
-Restart the agent's MCP process and give it this task in a fresh session.
-
-> Use only Bonito's MCP tools. In `launch-demo/pricing.md` and `launch-demo/plan.md`, change the price from `$20` to `$30`. Leave everything else as it is.
-
-`--folder` and `--read-only` limit access through Bonito's tools. An agent working directly in `~/Bonito/Drive` has your access. Bonito cannot undo writers separately if they share a session, as programs using the same mount do.
-
-### 4. Undo the price change and keep your edit
-
-Once the agent finishes, change the launch day yourself and open the console.
+Use a new folder on a fresh drive. If you already have agents configured, use a separate connection name with `--name` to keep your existing settings.
 
 ```sh
-bonito edit launch-demo/plan.md --old Monday --new Friday
-bonito open
+bonito mkdir handoff
+bonito connect claude --folder handoff
+bonito connect codex --folder handoff
 ```
 
-In **Activity**, select the saved price change in the timeline and choose **Undo**. The live agent row shows its current work instead. If the preview lists only one file, choose **Review session**. Confirm only when the preview shows both sample files and nothing else.
+Restart the agents' MCP processes after setup. Ask Claude Code to save a file.
 
-Open `launch-demo/plan.md`. The price is back to **$20** and the launch is still **Friday**. To review changes before anyone sees them on the shared drive, give the agent a [draft](#drafts) next time.
+> Use Bonito's MCP tools to write three ideas for a weekend project to `handoff/ideas.md`.
+
+Once Claude finishes, close its session. Start a fresh Codex session and ask it to continue.
+
+> Read `handoff/ideas.md` using Bonito's MCP tools. Pick one idea and write a three-step plan to `handoff/plan.md`.
+
+Open `~/Bonito/Drive/handoff` or run the following commands to see the result.
+
+```sh
+bonito cat handoff/plan.md
+bonito history
+```
+
+This handoff uses direct writes. With [automatic drafts](#drafts), accept the first agent's changes before starting the second. Folder limits apply to MCP tools. Programs using your mounted folder have your access.
+
+### 4. Try the same workflow from code
+
+From this repository with Go 1.26+ and Python 3.10+, run the [two-worker example](sdk/python/examples/order_handoff/README.md). It uses a temporary drive and separate worker tokens. No agent subscription or mount is needed.
+
+```sh
+python3 sdk/python/examples/order_handoff/smoke.py
+```
+
+One worker reviews a print order. Another moves the order and changes the quantity. The first worker can still find the order by ID and see which review needs updating.
 
 ### 5. Add another computer or person
 
@@ -107,7 +112,7 @@ bonito down
 
 Your files stay in the server's data folder, which `bonito up` prints. Run `bonito up` to restart the server and mount Drive again.
 
-To remove Bonito from Claude's settings, run `bonito disconnect claude` while the server is running. To reconnect later with the same folder limit, run `bonito connect claude --folder launch-demo` again.
+To remove Bonito from Claude's settings, run `bonito disconnect claude` while the server is running. To reconnect later with the same folder limit, run `bonito connect claude --folder handoff` again.
 
 ## Windows (x64)
 
@@ -230,13 +235,45 @@ For a Linux service set up with `--domain`, use `sudo bonito down` on the server
 
 After these steps succeed, remove the program (`~/.local/bin/bonito` in the quickstart). **Deleting Bonito's settings folder also erases the default local server and its history.** Check your backup first. The folder defaults to `~/Library/Application Support/bonito` on macOS and `~/.config/bonito` on Linux. Check `BONITO_HOME` and, on Linux, `XDG_CONFIG_HOME` if you changed the defaults.
 
+### Undo an agent's edits
+
+Use a fresh drive or pick an unused folder name in place of `launch-demo`. For Codex, replace `claude` with `codex`.
+
+```sh
+bonito mkdir launch-demo
+printf 'Price: $20\n' | bonito put - launch-demo/pricing.md
+printf 'Price: $20\n\nLaunch: Monday\n' | bonito put - launch-demo/plan.md
+bonito connect claude --folder launch-demo
+```
+
+Bonito asks before changing the agent's settings. Reconnecting keeps an existing agent's read-only and automatic draft settings. This undo exercise needs direct edits. If you already use automatic drafts, skip to [Compare two agents' proposals](#compare-two-agents-proposals). If the agent is read-only, use a different agent with write access.
+
+Restart the agent's MCP process and give it this task in a fresh session.
+
+> Use only Bonito's MCP tools. In `launch-demo/pricing.md` and `launch-demo/plan.md`, change the price from `$20` to `$30`. Leave everything else as it is.
+
+`--folder` and `--read-only` limit access through Bonito's tools. An agent working directly in `~/Bonito/Drive` has your access. Bonito cannot undo writers separately if they share a session, as programs using the same mount do.
+
+**Keep a later edit while undoing the price change**
+
+Once the agent finishes, change the launch day yourself and open the console.
+
+```sh
+bonito edit launch-demo/plan.md --old Monday --new Friday
+bonito open
+```
+
+In **Activity**, select the saved price change in the timeline and choose **Undo**. The live agent row shows its current work instead. If the preview lists only one file, choose **Review session**. Confirm only when the preview shows both sample files and nothing else.
+
+Open `launch-demo/plan.md`. The price is back to **$20** and the launch is still **Friday**. To review changes before anyone sees them on the shared drive, give the agent a [draft](#drafts) next time.
+
 ### Drafts
 
 A draft is a copy of the drive where an agent can work while the originals stay unchanged.
 
 #### Compare two agents' proposals
 
-With the sample folder from the quickstart and the drive running, connect each agent in draft mode. If you stopped the drive, run `bonito up` first.
+With the sample folder from [Undo an agent's edits](#undo-an-agents-edits) and the drive running, connect each agent in draft mode. If you stopped the drive, run `bonito up` first.
 
 ```sh
 bonito connect claude --folder launch-demo --auto-draft
@@ -513,6 +550,10 @@ Bonito stops taking new content while its disk has less than 1 GB or 5% free, wh
 - Text in shared files can try to give instructions to an agent. Bonito tells agents to treat it as data, but it cannot make a model obey. Give an agent only the folder it needs.
 
 ## Compared with other tools
+
+[FlashDrive](https://flashdrive.com/) offers a managed shared filesystem for agents and cloud sandboxes. Choose Bonito if you want to run the server yourself, choose where files live and inspect the source. You manage uptime, network access and backups. The default local setup only serves your computer.
+
+Keep source code and pull requests in GitHub. Use Bonito for the files agents need between runs, such as datasets, intermediate results and generated reports.
 
 From their public documentation, read on 2026-12-25. We did not test the other tools. "Not documented" means we did not find it.
 

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "bonito-drive"
 version = "0.1.0"
-description = "Python client for Bonito Drive, a shared drive for teams and AI agents"
+description = "Python client for Bonito Drive, a self-hosted shared filesystem for AI agents"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"

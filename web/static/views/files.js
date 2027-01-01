@@ -67,7 +67,7 @@ function EmptyFolder({ path, upload }) {
   }
   return html`<${Empty} icon="drive" title="This drive is empty"
     action=${html`<${Button} tone="primary" onClick=${() => connectDialog(store)}>Connect an agent<//>${add}`}>
-    Drop files or folders here. An agent you connect can add files too.
+    Drop files or folders here. Connected agents can pick up each other’s work, even after a session ends.
   <//>`;
 }
 

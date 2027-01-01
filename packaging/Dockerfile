@@ -17,7 +17,7 @@ FROM gcr.io/distroless/static-debian12:nonroot
 ARG VERSION=dev
 ARG REPOSITORY
 LABEL org.opencontainers.image.title="Bonito Drive" \
-	org.opencontainers.image.description="Self-hosted shared drive for people and AI agents" \
+	org.opencontainers.image.description="Self-hosted shared filesystem for AI agents" \
 	org.opencontainers.image.source="${REPOSITORY:+https://github.com/$REPOSITORY}" \
 	org.opencontainers.image.version="$VERSION" \
 	org.opencontainers.image.licenses="Apache-2.0"

@@ -1,4 +1,4 @@
-r"""Bonito Drive from Python: a shared drive for teams and AI agents.
+r"""Bonito Drive from Python: a self-hosted shared filesystem for AI agents.
 
 Set BONITO_URL, BONITO_TOKEN and BONITO_DRIVE (or pass them to connect), then::
 

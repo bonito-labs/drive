@@ -169,7 +169,7 @@ func find(args []string) (Command, []string, bool) {
 }
 
 func help(w io.Writer) {
-	fmt.Fprint(w, "Bonito Drive: a shared drive for your team and your agents.\n\nCommands:\n")
+	fmt.Fprint(w, "Bonito Drive: a self-hosted shared filesystem for AI agents.\n\nCommands:\n")
 	sorted := slices.SortedFunc(slices.Values(commands), func(a, b Command) int { return strings.Compare(a.Name, b.Name) })
 	for _, c := range sorted {
 		if !c.Hidden {
