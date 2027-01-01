@@ -43,6 +43,7 @@ func init() {
 
 func serve(ctx context.Context, env Env, args []string) error {
 	fs := flags("serve")
+	hosted := fs.Bool("hosted", false, "use the hosted relay saved by bonito relay-connect for this run")
 	relayFile := fs.String("relay", "", relayHelp)
 	data := fs.String("data", "", "`FOLDER` that holds the drives (default: the Bonito folder of this computer)")
 	listen := fs.String("listen", localAddress, "`ADDRESS` to listen on, on this computer only")
@@ -54,6 +55,9 @@ func serve(ctx context.Context, env Env, args []string) error {
 	name := fs.String("name", "", "`NAME` people see for this server (default: this computer's name)")
 	domain := fs.String("domain", "", domainHelp)
 	if _, ok, err := parse(env, fs, args, "serve [options]", 0); !ok {
+		return err
+	}
+	if err := selectRelay(env, *hosted, relayFile); err != nil {
 		return err
 	}
 	if *relayFile != "" && (*public != "" || *proxied || *lan != "" || *domain != "") {

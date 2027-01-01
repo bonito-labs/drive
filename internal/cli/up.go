@@ -141,6 +141,7 @@ type upOptions struct {
 
 func up(ctx context.Context, env Env, args []string) error {
 	fs := flags("up")
+	hosted := fs.Bool("hosted", false, "use the hosted relay saved by bonito relay-connect for this run")
 	relayFile := fs.String("relay", "", relayHelp)
 	data := fs.String("data", "", "`FOLDER` that holds the drives (default: the Bonito folder of this computer)")
 	name := fs.String("name", "", "`NAME` people see for this server (default: this computer's name)")
@@ -150,6 +151,9 @@ func up(ctx context.Context, env Env, args []string) error {
 	domain := fs.String("domain", "", domainHelp)
 	login := addLoginFlags(fs)
 	if _, ok, err := parse(env, fs, args, "up [options]", 0); !ok {
+		return err
+	}
+	if err := selectRelay(env, *hosted, relayFile); err != nil {
 		return err
 	}
 	if err := login.check(); err != nil {

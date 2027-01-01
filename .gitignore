@@ -7,3 +7,5 @@
 .DS_Store
 bonito-relay/
 relay.json
+hosted-relay.json
+bonito-relay-service/

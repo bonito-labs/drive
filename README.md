@@ -487,6 +487,27 @@ Scripts can set `BONITO_CLOUD_KEY`, or pass the key on the input with `--key-std
 
 ## Connect through a Bonito relay
 
+### Hosted relay pilot
+
+This build includes the hosted relay software. There is no public endpoint bundled with it. If an operator gave you a service URL and one-time code, run the following on the **drive computer**. Replace the example URL and enter the code at the hidden prompt.
+
+```sh
+bonito relay-connect --service https://relay.example.com
+```
+
+If LAN sharing is on, run `bonito share off` first. Stop an existing server with `bonito down`, then run:
+
+```sh
+bonito up --hosted
+bonito invite --me
+```
+
+Run the printed `bonito join` command on the second computer. Use `bonito invite` for a teammate. The drive computer must stay online. To disconnect, run `bonito share off`. Repeat `--hosted` on each new start with `bonito up` or `bonito serve`. One hosted registration is saved per Bonito home. Use `relay-connect --replace` with a fresh code to change it.
+
+[Operator setup and revocation](packaging/relay/README.md)
+
+### Self-hosted relay
+
 Keep your drive on your computer and invite someone on another network. Both computers need Bonito and a route to a relay you run. The drive computer opens outbound connections, so it needs no inbound firewall rule. It must stay online.
 
 On a reachable server, use a stable DNS name or IP address and run one relay per drive server:

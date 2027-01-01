@@ -78,25 +78,12 @@ func RunRelay(ctx context.Context, dir, public, control string, ready func(strin
 	if err := privatefile.CheckCache(dir); err != nil {
 		return err
 	}
-	identity := filepath.Join(dir, "identity")
-	if _, err := os.Lstat(identity); errors.Is(err, os.ErrNotExist) {
-		if err := privatefile.Mkdir(identity); err != nil {
-			return err
-		}
-	}
-	if err := privatefile.CheckCache(identity); err != nil {
-		return err
-	}
-	cert, err := certificate(identity)
-	if err != nil {
-		return err
-	}
-	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	cert, pin, err := RelayIdentity(dir)
 	if err != nil {
 		return err
 	}
 	path := filepath.Join(dir, "relay.json")
-	cfg := RelayConfig{public, control, client.Fingerprint(leaf), rand.Text()}
+	cfg := RelayConfig{public, control, pin, rand.Text()}
 	if err := cfg.validate(); err != nil {
 		return err
 	}
@@ -191,4 +178,26 @@ func (s *Server) startRelayLocked(ctx context.Context, cert tls.Certificate, pin
 	s.net.lan, s.net.fingerprint = h, pin
 	go func() { defer l.Close(); _ = h.ServeTLS(l, "", "") }()
 	return nil
+}
+
+// RelayIdentity loads the persistent TLS identity for drive registrations.
+func RelayIdentity(dir string) (tls.Certificate, string, error) {
+	identity := filepath.Join(dir, "identity")
+	if _, err := os.Lstat(identity); errors.Is(err, os.ErrNotExist) {
+		if err := privatefile.Mkdir(identity); err != nil {
+			return tls.Certificate{}, "", err
+		}
+	}
+	if err := privatefile.CheckCache(identity); err != nil {
+		return tls.Certificate{}, "", err
+	}
+	cert, err := certificate(identity)
+	if err != nil {
+		return tls.Certificate{}, "", err
+	}
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		return tls.Certificate{}, "", err
+	}
+	return cert, client.Fingerprint(leaf), nil
 }

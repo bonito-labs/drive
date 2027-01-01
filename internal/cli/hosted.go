@@ -1,0 +1,149 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/bonito-labs/drive/internal/privatefile"
+	"github.com/bonito-labs/drive/internal/server"
+)
+
+func init() {
+	register(Command{Name: "relay-connect", Summary: "Save a hosted Bonito relay using an activation code from standard input", Run: func(ctx context.Context, env Env, args []string) error {
+		return connectHostedRelay(ctx, env, args, nil)
+	}})
+}
+
+func hostedRelayPath(env Env) (string, error) {
+	dir, err := configDir(env)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "hosted-relay.json"), nil
+}
+
+func connectHostedRelay(ctx context.Context, env Env, args []string, transport http.RoundTripper) error {
+	fs := flags("relay-connect")
+	service := fs.String("service", "", "HTTPS origin of the hosted relay enrollment service")
+	replace := fs.Bool("replace", false, "replace the saved hosted relay on this computer")
+	if _, ok, err := parse(env, fs, args, "relay-connect --service https://HOST [--replace]", 0); !ok {
+		return err
+	}
+	u, err := url.Parse(*service)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.EscapedPath() != "" && u.EscapedPath() != "/") {
+		return Usagef("give the HTTPS service address, as in --service https://relay.example.com")
+	}
+	u.Path = "/v1/relay"
+	path, err := hostedRelayPath(env)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		if !*replace {
+			return errors.New("A hosted relay is already saved. Use bonito up --hosted or add --replace to change it.")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	// Check that private storage is available before redeeming a code.
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	f, err := privatefile.CreateTemp(path)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+
+	var code string
+	if isTerminal(env.Stdin) {
+		code, err = hiddenAnswer(ctx, env, "Relay activation code (hidden): ")
+	} else {
+		code, err = answer(ctx, env.Stdin)
+	}
+	if err != nil {
+		return errors.New("Could not read the activation code. Pipe it to standard input or use a terminal with hidden input.")
+	}
+	if len(code) < 26 || len(code) > 128 || strings.Trim(code, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
+		return Usagef("provide the relay activation code on standard input")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+code)
+	client := http.Client{
+		Transport:     transport,
+		Timeout:       15 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		// A malformed response header can appear in the transport error.
+		return errors.New("Could not connect securely to the relay service. Check its HTTPS address and your connection.")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("relay enrollment failed (HTTP %d). Check the service address and activation code.", resp.StatusCode)
+	}
+	const maxSize = 16 << 10
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxSize+1))
+	var cfg server.RelayConfig
+	if err != nil || len(data) > maxSize || json.Unmarshal(data, &cfg) != nil {
+		return errors.New("invalid relay service response")
+	}
+	// Save only the connection fields and validate with the drive's own reader.
+	if err := json.NewEncoder(f).Encode(cfg); err != nil {
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if _, err := server.ReadRelay(f.Name()); err != nil {
+		return err
+	}
+	if *replace {
+		err = os.Rename(f.Name(), path)
+	} else {
+		// Publish without clobbering a simultaneous enrollment.
+		err = os.Link(f.Name(), path)
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(env.Stdout, "Hosted relay saved. Start your drive with bonito up --hosted.")
+	return nil
+}
+
+func selectRelay(env Env, hosted bool, file *string) error {
+	if !hosted {
+		return nil
+	}
+	if *file != "" {
+		return Usagef("choose --hosted or --relay")
+	}
+	path, err := hostedRelayPath(env)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return errors.New("Connect to a hosted relay first with bonito relay-connect --service https://HOST.")
+	} else if err != nil {
+		return err
+	}
+	*file = path
+	return nil
+}
