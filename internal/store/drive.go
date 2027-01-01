@@ -569,19 +569,27 @@ func (d *Drive) ReadBlock(ctx context.Context, hash string, offset, length int64
 		} else if !ok {
 			return notFound()
 		}
-		if ok, err := a.tree.q.get(`SELECT size FROM blocks WHERE hash = ?`, []any{raw(hash)}, &size); err != nil {
+		// Return the size for an external block, its bytes for an inline block,
+		// or NULL when the inline bytes are missing or incomplete.
+		const block = `SELECT CASE WHEN b.size > ?1 THEN b.size
+			WHEN length(s.data) = b.size THEN CAST(s.data AS BLOB) END AS value
+			FROM blocks b LEFT JOIN small s ON s.block = CASE WHEN b.size <= ?1 THEN b.n END
+			WHERE b.hash = ?`
+		var value any
+		if ok, err := a.tree.q.get(block, []any{api.MaxInline, raw(hash)}, &value); err != nil {
 			return err
 		} else if !ok {
 			return notFound()
 		}
-		if size > api.MaxInline {
-			return nil
-		}
-		ok, err := a.tree.q.get(smallBlock, []any{raw(hash)}, &data)
-		if err == nil && !ok {
+		switch v := value.(type) {
+		case int64:
+			size = v
+		case []byte:
+			size, data = int64(len(v)), v
+		default:
 			return api.Errorf(api.CodeInternal, "The server lost part of that file. Send the file again to repair it.")
 		}
-		return err
+		return nil
 	})
 	if err != nil {
 		return nil, err
