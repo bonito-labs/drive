@@ -1,5 +1,6 @@
 import { test as base, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
+import { dirname } from "node:path";
 import { createInterface } from "node:readline";
 
 export { expect };
@@ -7,12 +8,28 @@ export { expect };
 // BONITO_STATIC serves the console from another folder, to try a change without rebuilding.
 async function startServer(seed = "demo") {
   const files = process.env.BONITO_STATIC ? ["-static", process.env.BONITO_STATIC] : [];
-  const child = spawn(process.env.BONITO_DEV, ["-seed", seed, ...files], { stdio: ["ignore", "pipe", "inherit"] });
-  const line = await new Promise((resolve, reject) => {
-    createInterface({ input: child.stdout }).once("line", resolve);
-    child.once("exit", (code) => reject(new Error(`the dev server stopped: ${code}`)));
+  // On Windows kill() ends the process without running Go's deferred cleanup.
+  const dir = dirname(process.env.BONITO_DEV);
+  const child = spawn(process.env.BONITO_DEV, ["-seed", seed, ...files], {
+    stdio: ["ignore", "pipe", "inherit"],
+    env: { ...process.env, TMPDIR: dir, TEMP: dir, TMP: dir },
   });
-  return { server: { ...JSON.parse(line), child }, stop: () => child.kill() };
+  const closed = new Promise((resolve) => child.once("close", resolve));
+  const stop = () => {
+    child.kill();
+    return closed;
+  };
+  try {
+    const line = await new Promise((resolve, reject) => {
+      createInterface({ input: child.stdout }).once("line", resolve);
+      child.once("error", reject);
+      child.once("exit", (code) => reject(new Error(`the dev server stopped: ${code}`)));
+    });
+    return { server: { ...JSON.parse(line), child }, stop };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
 }
 
 // Changing the seed should not restart Playwright and the browser. Keep each
@@ -25,7 +42,7 @@ async function seededServers({}, use) {
       return running.get(seed).server;
     });
   } finally {
-    for (const { stop } of running.values()) stop();
+    await Promise.all(Array.from(running.values(), ({ stop }) => stop()));
   }
 }
 
@@ -117,8 +134,11 @@ export const test = base.extend({
   // `problems` needs this, so it runs after the errors were read. An open page reports a server that stops as one.
   stopping: async ({}, use) => {
     const all = [];
-    await use(all);
-    for (const stop of all) stop();
+    try {
+      await use(all);
+    } finally {
+      await Promise.all(all.map((stop) => stop()));
+    }
   },
   client: async ({ server }, use) => use(new Client(server)),
   /** Errors the page reported. A test names the ones it causes on purpose with `allow`. */
