@@ -221,6 +221,25 @@ export async function localOnly(signal) {
   return reach === "local" || reach === "relay-off";
 }
 
+/** Offer a public MCP URL only when this HTTPS server also handles approval. */
+export async function mcpSignInURL(signal) {
+  if (location.protocol !== "https:") return "";
+  const origin = location.origin;
+  const url = `${origin}/mcp`;
+  try {
+    const response = await fetch("/.well-known/oauth-protected-resource/mcp", {
+      method: "GET", mode: "same-origin", credentials: "omit", redirect: "error", signal,
+    });
+    if (!response.ok) return "";
+    const { resource, authorization_servers: servers, scopes_supported: scopes } = await response.json();
+    if (resource !== url || !Array.isArray(servers) || servers.length !== 1 || servers[0] !== origin) return "";
+    if (!Array.isArray(scopes) || !scopes.includes("drive:read") || !scopes.includes("drive:write")) return "";
+    return url;
+  } catch {
+    return ""; // A token still works when discovery is unavailable.
+  }
+}
+
 export const account = {
   /** look has a server that shares its drives ask for news now. */
   me: (look, options) => request("GET", "/v1/me", { query: { look }, ...options }),
@@ -262,6 +281,9 @@ export const account = {
   },
   /** Claims first ownership with the server's one-time setup code. */
   setup: (code) => request("POST", "/v1/setup", { body: { code } }),
+  /** Provider sign-in is optional. Its absence must not change the browser session. */
+  managedStatus: (signal) => request("GET", "/signin/managed", { signal, retries: 0, quiet: true }),
+  startManaged: (signal) => request("POST", "/signin/managed/start", { signal, body: {}, quiet: true }),
   /** With `as`, the id of who is signed in, the link of anyone else is refused and stays unused. */
   signIn: ({ code, token, as }) => request("POST", "/v1/session", { body: code ? { code, as } : { token } }),
   signOut: async () => {

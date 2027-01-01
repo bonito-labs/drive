@@ -1,6 +1,6 @@
 import { html, useEffect, useLayoutEffect, useRef, useState } from "../lib/html.js";
 import { clearClaimed, isClaimed } from "../lib/account.js";
-import { account } from "../lib/api.js";
+import { account, mcpSignInURL } from "../lib/api.js";
 import { midSentence, plural, visibleName, when, whenExact } from "../lib/format.js";
 import { useNow, useStore } from "../lib/store.js";
 import { pickFolder } from "../lib/actions.js";
@@ -260,6 +260,9 @@ function Arrival({ id, name }) {
 export function connectDialog(store) {
   const { info } = store;
   return openDialog(({ close }) => {
+    const { data: mcpURL } = useLoad(mcpSignInURL, []);
+    const [byURL, setByURL] = useState(false);
+    const urlButton = useRef();
     const [client, setClient] = useState(clients[0].id);
     const [narrow, setNarrow] = useState(Boolean(info.prefix));
     const [choice, setChoice] = useState({ path: info.prefix ?? "" });
@@ -276,7 +279,7 @@ export function connectDialog(store) {
     const needsChoice = narrow && (!folder || choice.stale);
     const message = narrow && choice.stale ? "This folder changed. Choose it again." : error;
 
-    useEffect(() => { if (made) heading.current.closest("dialog").scrollTop = 0; }, [made]);
+    useEffect(() => { if (made || byURL) heading.current.closest("dialog").scrollTop = 0; }, [made, byURL]);
 
     const choose = async () => {
       const start = choice.stale ? info.prefix ?? "" : folder;
@@ -312,6 +315,21 @@ export function connectDialog(store) {
       }
     };
 
+    if (byURL) {
+      const back = () => {
+        setByURL(false);
+        queueMicrotask(() => urlButton.current?.focus());
+      };
+      return html`
+        <h2 ref=${heading}>Connect with an MCP URL</h2>
+        <p>In an MCP client approved by this server, add this URL and choose OAuth. Leave the API key blank.</p>
+        <${Paste} text=${mcpURL} label="MCP URL" focus />
+        <p>Choose a drive or folder in your browser and approve access for 24 hours. Revoke it anytime in <strong>Agents and devices</strong>.</p>
+        <div class="actions">
+          <${Button} onClick=${back}>Use a token instead<//>
+          <${Button} tone="primary" onClick=${() => close()}>Done<//>
+        </div>`;
+    }
     if (made) {
       const shown = installed ? made.bonito : made.direct;
       const drafting = installed && autoDraft;
@@ -384,6 +402,8 @@ export function connectDialog(store) {
       </label>`}
       ${message && html`<p class="field-error" role="alert">${message}</p>`}
       <div class="actions">
+        ${mcpURL && !sandbox && !info.draft && html`<button type="button" class="link aside" ref=${urlButton}
+          disabled=${busy} onClick=${() => setByURL(true)}>Use MCP URL</button>`}
         <${Button} onClick=${() => close()}>Cancel<//>
         <${Button} type="submit" tone="primary" busy=${busy} disabled=${needsChoice}>Continue<//>
       </div>

@@ -9,6 +9,7 @@
 | Reach a running computer on another network | [Connect through a relay](#connect-through-a-bonito-relay) |
 | Use shared storage across your own computers | [Connect a Supabase project or S3 bucket](#use-it-on-several-computers-without-a-server) |
 | Give a teammate a drive on a server you manage | [Provision a persistent drive](#give-someone-a-persistent-drive) |
+| Let teammates sign in and approve agent access in a browser | [Set up personal drives and MCP OAuth](managed.md) on a source build after v0.2.0 |
 | Recover the server | [Back up and restore](#backups) |
 
 Read [how permissions work](guide.md#security) before sharing a drive.

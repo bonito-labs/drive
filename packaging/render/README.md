@@ -30,6 +30,8 @@ Follow the printed link in your signed-in browser and approve the matching code.
 
 ## Operate the service
 
+On a source build after v0.2.0, you can [enable personal drives and agent approval](../../docs/managed.md). Claim the owner account first, back up the service, then configure the optional variables in Render. Use the generated HTTPS address for the provider callback. Keep the existing disk and manually deploy the updated source.
+
 - Keep the disk mounted at `/var/data` and `BONITO_HOME` at `/var/data/bonito`. Changing either can start an empty drive. Keep the generated `onrender.com` address enabled for sign-in links.
 - The public endpoint uses Render's HTTPS proxy. Keep untrusted services off the same private network. Only deploy code you trust with the persistent disk.
 - Automatic deploys are off. Before a manual update, [back up the server](../../docs/hosting.md#backups) and keep an independent copy outside the service. Expect a short outage on redeploy because [a persistent disk attaches to one instance](https://render.com/docs/disks).

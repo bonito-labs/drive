@@ -12,12 +12,22 @@ const codeOf = (fragment = "") => fragment.split(".")[0];
 
 const ASKED = "bonito.asked";
 
+export const validAgentTicket = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{26,128}$/.test(value);
+
+// Only an agent consent request needs its fragment after a trip to a provider.
+// Sign-in and invitation codes never belong in session storage.
+function askedRoute({ view, url, hash }) {
+  if (url === "/agent-access" && validAgentTicket(hash)) return `${url}#${hash}`;
+  if (view === "device" || DRIVE_VIEWS.includes(view)) return url;
+}
+
 /** A sign-in link is a page of its own, so the page this tab asked for is kept until it is signed in. */
 function keepAsked() {
-  const { view, url } = parse(location);
-  if (view === "signin") return;
+  const route = parse(location);
+  if (route.view === "signin") return;
+  const url = askedRoute(route);
   try {
-    if (view === "device" || DRIVE_VIEWS.includes(view)) sessionStorage.setItem(ASKED, url);
+    if (url) sessionStorage.setItem(ASKED, url);
     else sessionStorage.removeItem(ASKED);
   } catch { /* private windows may refuse */ }
 }
@@ -26,7 +36,9 @@ function takeAsked() {
   try {
     const url = sessionStorage.getItem(ASKED);
     sessionStorage.removeItem(ASKED);
-    return url;
+    if (!url) return null;
+    const target = new URL(url, location.origin);
+    return target.origin === location.origin && askedRoute(parse(target)) === url ? url : null;
   } catch { return null; }
 }
 
@@ -36,9 +48,9 @@ export function openAsked() {
 }
 
 /** A page for someone who is not inside a drive. */
-function Door({ title, children }) {
+export function Door({ title, children, compact = false }) {
   useEffect(() => { document.title = `${title} - Bonito Drive`; }, [title]);
-  return html`<main class="door">
+  return html`<main class=${compact ? "door compact" : "door"}>
     <div class="door-body">
       <${Mark} />
       <h1>${title}</h1>
@@ -49,6 +61,79 @@ function Door({ title, children }) {
 
 function signInChannel() {
   try { return new BroadcastChannel("bonito.signin"); } catch { return null; }
+}
+
+// The provider return only describes what happened. The session read decides
+// whether to open the requested page or offer another sign-in.
+export function takeManagedResult() {
+  if (location.pathname !== "/") return;
+  const query = new URLSearchParams(location.search);
+  if (!query.has("signin_error") && query.get("signed_in") !== "managed") return;
+  const error = query.get("signin_error");
+  query.delete("signin_error");
+  query.delete("signed_in");
+  history.replaceState(history.state, "", `/${query.size ? `?${query}` : ""}${location.hash}`);
+  if (error === null) return "success";
+  return ["capacity", "closed", "cancelled"].includes(error) ? error : "managed";
+}
+
+const MANAGED_ERRORS = {
+  cancelled: "Sign-in was cancelled. Try again when you’re ready.",
+  capacity: "This server has reached its account limit. Sign in with an existing account or contact the server owner.",
+  closed: "New accounts are paused. Sign in with an existing account or ask the operator for access.",
+  managed: "Bonito couldn’t finish signing you in. Try again or use another sign-in method.",
+  success: "Bonito couldn’t confirm your session. Allow cookies for this site and try again.",
+};
+
+function ManagedSignIn({ result }) {
+  const [provider, setProvider] = useState(null);
+  const [error, setError] = useState(MANAGED_ERRORS[result]);
+  const [busy, setBusy] = useState(false);
+  const [controller] = useState(() => new AbortController());
+  useEffect(() => {
+    account.managedStatus(controller.signal).then((state) => {
+      if (controller.signal.aborted || state?.available !== true || typeof state.provider !== "string") return;
+      const name = state.provider.trim();
+      if (name) setProvider({ name, signup: state.signup === true && result !== "capacity" && result !== "closed" });
+    }).catch(() => { /* Older or unreachable servers still support other ways to sign in. */ });
+    // A return via the browser's Back button may restore this same document.
+    const reset = () => setBusy(false);
+    addEventListener("pageshow", reset);
+    return () => {
+      controller.abort();
+      removeEventListener("pageshow", reset);
+    };
+  }, []);
+
+  const start = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { url } = await account.startManaged(controller.signal);
+      if (controller.signal.aborted) return;
+      const target = new URL(url);
+      if (target.protocol !== "https:" || target.username || target.password) throw new Error();
+      location.assign(target.href);
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      setBusy(false);
+      if (failure?.status === 503) setError("The sign-in provider is unavailable. Try again or use another sign-in method.");
+      else if (failure?.status === 429) setError("Too many sign-in attempts. Wait a moment and try again.");
+      else setError(isTransient(failure) ? "Couldn’t reach the server. Check your connection and try again." : MANAGED_ERRORS.managed);
+    }
+  };
+
+  if (!provider && !error) return null;
+  return html`<div class="managed-signin">
+    ${provider && html`<p id="managed-hint">${provider.signup
+      ? "Your first sign-in creates a drive on this server. Return to your files from any device."
+      : "Sign in with the account you already use for your drive on this server."}</p>`}
+    ${error && html`<p class="field-error" role="alert">${error}</p>`}
+    ${provider && html`<${Button} tone="primary" busy=${busy} aria-describedby="managed-hint" onClick=${start}>
+      ${busy ? "Opening sign-in…" : html`Continue with <${Name}>${provider.name}<//>`}
+    <//>`}
+  </div>`;
 }
 
 const AGAIN = [1000, 2000, 4000, 8000, 16000];
@@ -122,7 +207,7 @@ const SETUP_UNCONFIRMED = "Could not confirm whether setup finished. Try again �
 function canOfferSetup(code, ended) {
   if (code || ended) return false;
   const { view } = parse(location);
-  return view !== "device" && view !== "join";
+  return view !== "device" && view !== "join" && view !== "agent-access";
 }
 
 function isOwnerSession(me) {
@@ -135,7 +220,7 @@ function isOwnerSession(me) {
   );
 }
 
-export function SignInView({ code, ended, onDone: onSignedIn }) {
+export function SignInView({ code, ended, managed, onDone: onSignedIn }) {
   const [state, setState] = useState({ busy: Boolean(code) });
   const offerSetup = canOfferSetup(code, ended);
   const [setupCheck, setSetupCheck] = useState(() => (offerSetup ? "checking" : "unavailable"));
@@ -171,7 +256,7 @@ export function SignInView({ code, ended, onDone: onSignedIn }) {
   }, [offerSetup, checkSetup]);
 
   const onDone = async () => {
-    keepAsked();
+    if (!managed) keepAsked();
     const loaded = onSignedIn();
     // Before the drives are here, or the last drive used would open first.
     openAsked();
@@ -206,7 +291,7 @@ export function SignInView({ code, ended, onDone: onSignedIn }) {
     }
   };
   // Only when it first shows: signing in goes back to that page while this is still here.
-  useLayoutEffect(() => { if (!code) keepAsked(); }, []);
+  useLayoutEffect(() => { if (!code && !managed) keepAsked(); }, []);
   useEffect(() => {
     if (!code) return waitForSignIn(channel, onDone);
     // The code is a key, so it does not stay in the address bar or the history.
@@ -266,6 +351,7 @@ export function SignInView({ code, ended, onDone: onSignedIn }) {
   return html`<${Door} title=${state.error ? "That did not sign you in" : ended ? "You are signed out" : "Sign in to Bonito Drive"}>
     ${state.error && html`<p class="field-error" role="alert">${state.retry ? cause(state.error) : state.error.message}</p>`}
     ${state.retry && html`<div class="actions"><${Button} tone="primary" onClick=${() => start(false, state.wasOut)}>Try again<//></div>`}
+    ${!code && location.protocol === "https:" && html`<${ManagedSignIn} result=${managed} />`}
     <p>On a device where you're signed in, open <strong>Agents and devices</strong> and choose <strong>Sign in another browser</strong>. Open the link here.</p>
     <p class="muted">Signed in from a terminal? Run <code>bonito open</code>.</p>
     ${location.protocol === "https:" && html`<details>

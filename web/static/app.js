@@ -19,7 +19,8 @@ import { findInVisit, SearchView } from "./views/search.js";
 import { ActivityView, folderOf } from "./views/activity.js";
 import { TrashView } from "./views/trash.js";
 import { Settings } from "./views/settings.js";
-import { DeviceView, JoinView, SignInView, openAsked, readOnReturn } from "./views/signin.js";
+import { AgentAccessView } from "./views/agent-access.js";
+import { DeviceView, JoinView, SignInView, openAsked, readOnReturn, takeManagedResult } from "./views/signin.js";
 
 const VIEWS = { search: SearchView, activity: ActivityView, inbox: InboxView, trash: TrashView, needs: NeedsView };
 // Addresses of earlier versions, which links in messages may still have.
@@ -32,8 +33,9 @@ function App() {
   const [claimed, setClaimed] = useState(false);
   const [welcomed, setWelcomed] = useState(false);
   const [access] = useState(() => new DriveSession((next) => {
-    if (next.me && location.pathname === "/signin") openAsked();
-    setSession(next);
+    const managed = (next.me || next.signedOut) && takeManagedResult();
+    if (next.me && (location.pathname === "/signin" || managed === "success")) openAsked();
+    setSession(next.signedOut && managed ? { ...next, managed } : next);
   }, closeOverlays));
   const load = () => access.load();
   const finishSignIn = (result) => {
@@ -94,7 +96,8 @@ function App() {
   if (session.error) {
     return html`<main class="plain-page"><${Empty} icon="drive" title="Bonito Drive did not open" action=${html`<${Button} tone="primary" onClick=${() => { setSession({ loading: true }); load(); }}>Try again<//>`}>${cause(session.error)}<//></main>`;
   }
-  if (session.signedOut) return html`<${SignInView} ended=${session.ended} onDone=${finishSignIn} />`;
+  if (session.signedOut) return html`<${SignInView} ended=${session.ended} managed=${session.managed} onDone=${finishSignIn} />`;
+  if (route.view === "agent-access") return html`<${AgentAccessView} ticket=${route.url === "/agent-access" ? route.hash : ""} me=${session.me} drives=${session.drives} />`;
   if (route.view === "device") return html`<${DeviceView} me=${session.me} />`;
   const renamed = (user) => setSession((old) => old.me === session.me && user.id === old.me.user.id
     ? { ...old, me: { ...old.me, user } } : old);

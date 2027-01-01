@@ -218,7 +218,7 @@ func childEnv(bucket bool) []string {
 	return slices.DeleteFunc(os.Environ(), func(v string) bool {
 		name, _, _ := strings.Cut(v, "=")
 		switch strings.ToUpper(name) { // Windows does not tell the case apart
-		case cloudKeyVar, "BONITO_SETUP_CODE":
+		case cloudKeyVar, "BONITO_SETUP_CODE", "BONITO_OIDC_CLIENT_SECRET":
 			return true
 		case "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN":
 			return !bucket

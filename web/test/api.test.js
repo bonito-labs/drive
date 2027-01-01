@@ -1,7 +1,7 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { ApiError, account, configure, localOnly, onForbidden, onSignedOut, openDrive, request, serverNow, serverReach } from "../static/lib/api.js";
+import { ApiError, account, configure, localOnly, mcpSignInURL, onForbidden, onSignedOut, openDrive, request, serverNow, serverReach } from "../static/lib/api.js";
 
 let waits;
 configure({ sleep: async (ms) => void waits.push(ms) });
@@ -182,6 +182,48 @@ test("readRevision finds the content of a deleted file", async () => {
   assert.equal(calls[2].url, "/v1/drives/d/manifest?id=e&rev=2");
   replies = [gone, history];
   await assert.rejects(openDrive("d").readRevision("e", 1), { code: "not_found" });
+});
+
+test("MCP discovery offers the exact HTTPS URL only for this server's OAuth resource", async (t) => {
+  const previous = globalThis.location;
+  t.after(() => {
+    if (previous) globalThis.location = previous;
+    else delete globalThis.location;
+  });
+  globalThis.location = new URL("http://127.0.0.1:7420");
+  assert.equal(await mcpSignInURL(), "");
+  assert.equal(calls.length, 0);
+
+  globalThis.location = new URL("https://drive.example.com:7443/access/team");
+  const origin = location.origin;
+  const valid = {
+    resource: `${origin}/mcp`, authorization_servers: [origin],
+    scopes_supported: ["drive:write", "drive:read"],
+  };
+  const { signal } = new AbortController();
+  replies = [json(valid)];
+  assert.equal(await mcpSignInURL(signal), `${origin}/mcp`);
+  assert.deepEqual(calls, [{
+    url: "/.well-known/oauth-protected-resource/mcp", method: "GET",
+    mode: "same-origin", credentials: "omit", redirect: "error", signal,
+  }]);
+  let signedOut = false;
+  onSignedOut(() => { signedOut = true; });
+  for (const reply of [
+    json({ ...valid, resource: `${origin}/mcp?drive=other` }),
+    json({ ...valid, resource: "https://elsewhere.example.com/mcp" }),
+    json({ ...valid, authorization_servers: ["https://elsewhere.example.com"] }),
+    json({ ...valid, authorization_servers: [origin, "https://elsewhere.example.com"] }),
+    json({ ...valid, scopes_supported: ["drive:read"] }),
+    json({ ...valid, scopes_supported: "drive:read drive:write" }),
+    json(null), json(valid, 401), json(valid, 404), text("<html>Old server</html>", 200), down,
+  ]) {
+    calls = [];
+    replies = [reply];
+    assert.equal(await mcpSignInURL(), "");
+    assert.equal(calls.length, 1);
+  }
+  assert.equal(signedOut, false);
 });
 
 test("serverReach distinguishes local-only, private network, public-looking, and forbidden", async () => {

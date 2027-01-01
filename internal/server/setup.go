@@ -90,6 +90,7 @@ func (in *signIn) postSetup(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	cancelLogin(w, r)
 	http.SetCookie(w, cookie(r, secret, sessionAge))
 	return reply(w, map[string]bool{"ok": true}, nil)
 }
