@@ -100,13 +100,17 @@ func TestServe(t *testing.T) {
 	if attempts.Load() != 2 {
 		t.Fatal("expected a single retry and no further writes")
 	}
-	w := httptest.NewRecorder()
-	metrics.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
-	for _, want := range []string{"active_streams 1", "waiting_hosts 1", "streams_total 1", "registrations_total 2", "bytes_total 14", "rejections_total 2"} {
-		if !strings.Contains(w.Body.String(), "\nbonito_relay_"+want+"\n") {
-			t.Fatalf("missing %s in %s", want, w.Body)
+	checkMetrics := func(want ...string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		metrics.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+		for _, metric := range want {
+			if !strings.Contains(w.Body.String(), "\nbonito_relay_"+metric+"\n") {
+				t.Fatalf("missing %s in %s", metric, w.Body)
+			}
 		}
 	}
+	checkMetrics("active_streams 1", "waiting_hosts 1", "streams_total 1", "registrations_total 2", "rejections_total 2")
 	stalled, err := net.Dial("tcp", control.Addr().String())
 	if err != nil {
 		t.Fatal(err)
@@ -121,9 +125,9 @@ func TestServe(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("relay shutdown stalled")
 	}
-	if metrics.active.Load() != 0 || metrics.waiting.Load() != 0 {
-		t.Fatal("gauges not cleared on shutdown")
-	}
+	// The peer can read a reply before Write returns to the metered writer.
+	// Serve waits for both directions to finish before returning.
+	checkMetrics("active_streams 0", "waiting_hosts 0", "streams_total 1", "bytes_total 14")
 }
 
 func TestSharedBudget(t *testing.T) {
