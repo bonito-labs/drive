@@ -117,7 +117,7 @@ func (s source) ReadBlocks(ctx context.Context, f search.File, first, last int64
 	var small [][]byte // by block; nil for a large one
 	if err := s.d.s.read(ctx, func(q *conn) error {
 		var err error
-		if blocks, err = q.blocksOf(f.CID); err != nil {
+		if blocks, err = q.fileBlocks(f.CID, f.Size); err != nil {
 			return err
 		}
 		n := int64(len(blocks))

@@ -429,13 +429,22 @@ func (d *Drive) Manifest(ctx context.Context, id string, rev int64) (api.Manifes
 		if err := a.veil(&m.Entry); err != nil {
 			return err
 		}
-		m.Blocks, err = a.tree.q.blocksOf(n.CID)
+		m.Blocks, err = a.tree.q.fileBlocks(n.CID, n.Size)
 		return err
 	})
 	return m, err
 }
 
 var emptyCID = api.ContentID(0, nil)
+
+// fileBlocks uses the stored file size. For a single block the CID is
+// already its hash, so there is no block list to look up.
+func (q *conn) fileBlocks(cid string, size int64) ([]string, error) {
+	if size > 0 && size <= api.BlockSize && cid != "" && cid != emptyCID {
+		return []string{cid}, nil
+	}
+	return q.blocksOf(cid)
+}
 
 // blocksOf returns the blocks of content by its cid.
 func (q *conn) blocksOf(cid string) ([]string, error) {
