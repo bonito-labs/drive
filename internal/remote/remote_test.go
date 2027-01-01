@@ -397,17 +397,25 @@ func TestLateMove(t *testing.T) {
 		data, _ := io.ReadAll(r.Body)
 		again := httptest.NewRequest(r.Method, r.URL.String(), bytes.NewReader(data))
 		again.Header = r.Header.Clone()
+		f.mu.Lock()
 		late = append(late, func() { serve(httptest.NewRecorder(), again) })
+		f.mu.Unlock()
 		panic(http.ErrAbortHandler)
 	}
 	if err := o.Create(t.Context(), "a", nil); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
-	for _, move := range late {
+	// The server also locks f.mu when it handles a replayed move.
+	f.mu.Lock()
+	moves := slices.Clone(late)
+	f.mu.Unlock()
+	for _, move := range moves {
 		move()
 	}
-	if len(late) != tries || len(f.objects) > 0 {
-		t.Fatal(len(late), f.objects)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(moves) != tries || len(late) != len(moves) || len(f.objects) > 0 {
+		t.Fatal(len(moves), len(late), f.objects)
 	}
 }
 

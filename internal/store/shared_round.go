@@ -942,6 +942,7 @@ func (s *Store) pullFor(ctx context.Context, have *sharedlog.Round, most time.Du
 	var sizes map[int64]int64
 	far, narrow := false, false
 	var answered int
+	var checking <-chan struct{}
 	var few, many pace
 	for width, limit := 1, readAhead; ; {
 		if n > 0 && time.Since(start) > most {
@@ -958,6 +959,7 @@ func (s *Store) pullFor(ctx context.Context, have *sharedlog.Round, most time.Du
 			if far && !narrow {
 				width = max(width, fitting(sizes, sh.at.seq+1))
 			}
+			checking = sh.snapshotCheck()
 			asked := time.Now()
 			next = s.fetch(ctx, sh.at.seq+1, width)
 			took := time.Since(asked)
@@ -1005,6 +1007,16 @@ func (s *Store) pullFor(ctx context.Context, have *sharedlog.Round, most time.Du
 			// a round that stays unavailable still takes us offline.
 			limit = min(limit, answered)
 			next, far, narrow, width = nil, false, true, limit
+			continue
+		case checking != nil && errors.Is(one.err, remote.ErrUnavailable):
+			// A snapshot lookup may have taken the last request. Try the
+			// missing round once on its own after that lookup finishes.
+			select {
+			case <-checking:
+			case <-ctx.Done():
+				return n, ctx.Err()
+			}
+			next, width, far = nil, 1, false
 			continue
 		case one.err != nil:
 			return n, s.offline(one.err)
