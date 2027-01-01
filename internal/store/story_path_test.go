@@ -124,6 +124,35 @@ func TestStoryPathLimitsFinalWalk(t *testing.T) {
 	}
 }
 
+func TestStoryPassReusesStoredNodesOnly(t *testing.T) {
+	t.Parallel()
+	all, in := folderReader(t)
+	before := commitPaths(t, all, fzPut("p/g/a", "x", 0))
+	commitPaths(t, all, api.Op{Kind: api.OpMove, Path: "p/g/a", To: "p/g/b"})
+	file, err := all.Stat(bg, "p/g/b")
+	must(t, err)
+
+	must(t, in.view(bg, func(a access) error {
+		a.meter = &meter{ctx: bg, left: maxSteps}
+		old := a.t.q.tree(a.t.drive, before).metered(a.meter)
+		steps := []step{{op: api.OpMove, node: node{Entry: file}}}
+		var ends map[string]*part
+		for pass := range 2 {
+			next, _, _, err := a.follow(steps, old, true, true, ends)
+			if err != nil {
+				return err
+			}
+			if s := steps[0]; s.from != "a" || s.to != "b" {
+				t.Errorf("pass %d moved %q to %q", pass, s.from, s.to)
+			}
+			ends = next
+			// The second pass can walk the path but cannot afford another read.
+			a.meter.left = readSteps - 1
+		}
+		return nil
+	}))
+}
+
 func TestStoryPathLimitsCancellation(t *testing.T) {
 	t.Parallel()
 	all, in := folderReader(t)
@@ -142,7 +171,8 @@ func TestStoryPathLimitsCancellation(t *testing.T) {
 		err := in.view(bg, func(a access) error {
 			a.meter = m
 			var err error
-			parts, _, _, err = a.follow(steps, seq, true, true, nil)
+			old := a.t.q.tree(a.t.drive, seq-1).metered(m)
+			parts, _, _, err = a.follow(steps, old, true, true, nil)
 			return err
 		})
 		if !errors.Is(err, context.Canceled) || parts != nil || m.left != 0 || ctx.asked != 1 {

@@ -155,9 +155,10 @@ func (sc *scope) tell(drive, seq int64) (*story, error) {
 	outer := sc.meter // of the story of a later commit, which asks about this one
 	sc.meter = &meter{ctx: sc.ctx, left: sc.budget}
 	defer func() { sc.meter = outer }()
-	parts, again, moved, err := sc.follow(steps, seq, had, has, nil)
+	old := sc.t.q.tree(sc.t.drive, seq-1).metered(sc.meter)
+	parts, again, moved, err := sc.follow(steps, old, had, has, nil)
 	for n := 0; err == nil && again && n < 20; n++ { // two are enough for nearly all
-		parts, again, moved, err = sc.follow(steps, seq, had, has, parts)
+		parts, again, moved, err = sc.follow(steps, old, had, has, parts)
 	}
 	if errors.Is(err, errLong) || err == nil && again {
 		return listAgain(steps, was, had, now, has), nil
@@ -266,8 +267,10 @@ func (p *part) tell(s step, i int, top string) telling {
 // inside. moved is the last step that gave the caller's folder another place, or
 // -1. How a folder ends can matter for an earlier step: then it has to go through
 // again, with the parts it found.
-func (sc *scope) follow(steps []step, seq int64, had, has bool, ends map[string]*part) (parts map[string]*part, again bool, moved int, err error) {
-	t, old := sc.t.q.tree(sc.t.drive, seq-1).metered(sc.meter), sc.t.q.tree(sc.t.drive, seq-1).metered(sc.meter)
+func (sc *scope) follow(steps []step, old *tree, had, has bool, ends map[string]*part) (parts map[string]*part, again bool, moved int, err error) {
+	// Every pass starts at the same commit. Share the stored nodes, but let
+	// put allocate fresh entries and names on this pass's copy alone.
+	t := *old
 	parts, moved = map[string]*part{}, -1
 	away := map[string]bool{} // folders of which the caller's list has a gap for now
 	var components []string
