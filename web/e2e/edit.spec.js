@@ -139,6 +139,7 @@ test.describe("changing things", () => {
     await page.keyboard.press("Enter");
     await expect(link(page, "bravo.txt")).toBeVisible();
     await expect(picked(page)).toHaveText(["bravo.txt"]);
+    await expect(page.locator(".split-detail .src")).toHaveText("b");
 
     await page.keyboard.press("Delete");
     await expect(link(page, "bravo.txt")).toHaveCount(0);

@@ -43,6 +43,8 @@ test("shortcut help preserves keyboard navigation and leaves typing alone", asyn
   await expect(help(page)).toContainText("Cmd + E");
   await expect(help(page)).toContainText("Cmd + S");
   await page.keyboard.press("Escape");
+  // Closing help goes back through history before the file handles keys.
+  await expect(help(page)).toHaveCount(0);
   await page.keyboard.press("Meta+e");
   const editor = page.getByRole("textbox", { name: "Text of b.txt" });
   await expect(editor).toBeFocused();

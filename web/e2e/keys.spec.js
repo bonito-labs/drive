@@ -49,6 +49,32 @@ async function open(page, name) {
 
 const nav = (page, name) => drivesNav(page).getByRole("link", { name });
 
+test("going back cancels the file lookup while the folder is usable again", async ({ page, client, signIn }) => {
+  const drive = await client.drive({ "note.txt": "Saved words" });
+  await signIn();
+  await page.goto(drive.url());
+  // A file can open from the folder listing while its metadata is in flight.
+  await page.evaluate((path) => {
+    const { fetch } = window;
+    window.fetch = (...args) => {
+      if (!String(args[0]?.url ?? args[0]).endsWith(path)) return fetch(...args);
+      window.lookup = "pending";
+      return new Promise((_, reject) => {
+        args[1]?.signal?.addEventListener("abort", () => {
+          window.lookup = "canceled";
+          reject(args[1].signal.reason);
+        }, { once: true });
+      });
+    };
+  }, drive.base + "/stat?path=note.txt");
+  await open(page, "note.txt");
+  await expect(page.getByText("Saved words")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.lookup)).toBe("pending");
+  await page.keyboard.press("Escape");
+  await expect(link(page, "note.txt")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.lookup)).toBe("canceled");
+});
+
 test("files: open, go back, rename, move, delete and undo, restore a version", async ({ page, client, signIn }) => {
   const drive = await client.drive({ "docs/note.txt": "first\n", "other/": "" });
   await drive.write("docs/note.txt", "second\n");
@@ -92,6 +118,7 @@ test("files: open, go back, rename, move, delete and undo, restore a version", a
 
   await page.goto(drive.url("other"));
   await pick(page, "memo.txt");
+  await expect(page.locator(".split-detail .src")).toHaveText("second");
   await page.keyboard.press("Delete");
   await expect(toast(page, "to the trash")).toBeVisible();
   await focused(page);

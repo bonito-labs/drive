@@ -412,17 +412,18 @@ export function useEntry(store, path, editID) {
   useEffect(() => {
     const known = store.seen.get(path);
     store.seen.delete(path);
-    let stale = false;
     if (now.current.entry?.path === path && turn === 0) {
       if (!known) return;
     } else setState({ path, loading: true });
     // A draft or a search result belongs to its file even if the path changed again.
-    const read = editID ? store.api.statID(editID) : store.api.stat(path);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const read = editID ? store.api.statID(editID, signal) : store.api.stat(path, signal);
     read.then(
-      (entry) => stale || setState((old) => (old.entry?.id === entry.id && old.entry.rev > entry.rev ? old : { path, entry, loading: false })),
-      (error) => stale || setState({ path, error, loading: false }),
+      (entry) => signal.aborted || setState((old) => (old.entry?.id === entry.id && old.entry.rev > entry.rev ? old : { path, entry, loading: false })),
+      (error) => signal.aborted || setState({ path, error, loading: false }),
     );
-    return () => { stale = true; };
+    return () => controller.abort();
   }, [store, path, turn, editID]);
 
   useChanges(store, (changes) => {
