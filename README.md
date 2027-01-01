@@ -145,6 +145,8 @@ For the Linux service, install Bonito on the server and replace `drive.example.c
 sudo "$(command -v bonito)" up --domain drive.example.com
 ```
 
+On [`main`](#build-from-source) after v0.2.0, you can also [give each teammate a private drive on first sign-in and let them approve an agent in the browser](docs/managed.md). Both options are off by default.
+
 Prefer to keep files on your computer? A [relay](docs/hosting.md#connect-through-a-bonito-relay) lets other machines reach it while it’s running. You need a relay operator or your own relay.
 
 ## Documentation

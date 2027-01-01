@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bonito-labs/drive/internal/mcp"
 	"github.com/bonito-labs/drive/internal/server"
 	"github.com/bonito-labs/drive/web"
 )
@@ -63,6 +64,8 @@ func run(ctx context.Context, opt options, out io.Writer) error {
 	cfg := server.Config{Data: data, Name: "Bonito dev", Console: console, Now: clock.Now}
 	if opt.seed == "setup" {
 		cfg.SetupCode = rand.Text() + rand.Text()
+		cfg.MCP = mcp.Handler
+		cfg.MCPRedirects = []string{"http://127.0.0.1/callback"}
 	}
 	srv, err := server.New(cfg)
 	if err != nil {

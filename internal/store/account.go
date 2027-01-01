@@ -53,9 +53,13 @@ var _ api.Account = (*Account)(nil)
 
 // Account finds the account behind a secret.
 func (s *Store) Account(secret, session string) (*Account, error) {
+	return s.accountByHash(hashSecret(secret), session)
+}
+
+func (s *Store) accountByHash(hash []byte, session string) (*Account, error) {
 	a := &Account{s: s, session: session}
 	err := s.read(bg, func(q *conn) error {
-		if ok, err := q.get(`SELECT id FROM tokens WHERE hash = ?`, []any{hashSecret(secret)}, &a.token); err != nil {
+		if ok, err := q.get(`SELECT id FROM tokens WHERE hash = ?`, []any{hash}, &a.token); err != nil {
 			return err
 		} else if !ok {
 			return signedOut()
@@ -1120,6 +1124,11 @@ func (a *Account) RemoveUser(ctx context.Context, user string) error {
 			return err
 		} else if n == 0 {
 			return api.Errorf(api.CodeNotFound, "There is no such person on this server.")
+		}
+		// Retain a removed identity so a later sign-in cannot enroll again or
+		// reach another person who was assigned the old local user ID.
+		if err := t.exec(`UPDATE meta SET value = '' WHERE key GLOB ? AND value = ?`, managedPrefix+"*", user); err != nil {
+			return err
 		}
 		t.onCommit(a.s.hub.accessChanged)
 		var tokens []string

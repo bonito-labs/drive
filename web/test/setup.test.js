@@ -55,7 +55,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const { h, render } = await import("../static/lib/html.js");
 const { configure, onSignedOut } = await import("../static/lib/api.js");
 const { clearClaimed, isClaimed, markClaimed, AccountButton } = await import("../static/lib/account.js");
-const { SignInView } = await import("../static/views/signin.js");
+const { SignInView, openAsked, takeManagedResult } = await import("../static/views/signin.js");
 
 configure({ sleep: async () => {} });
 
@@ -111,6 +111,160 @@ const OWNER_ME = {
 function leakedCode(secret) {
   return JSON.stringify([locationState, historyCalls, globalThis.history.state, sessionStore.dump(), localStore.dump(), logs]).includes(secret);
 }
+
+const managedStatus = (signup) => json({ available: true, signup, provider: "Work ID" });
+const managedButton = () => buttonByText("Continue with Work ID");
+
+test("provider sign-in starts once, through the console API, and opens the HTTPS provider in this tab", async () => {
+  const assigned = [];
+  locationState.protocol = "https:";
+  locationState.assign = (url) => assigned.push(url);
+  locationState.pathname = "/files/drive/bookmarked";
+  const url = "https://accounts.example.com/authorize?state=opaque-proof";
+  replies = [json({ available: false }), managedStatus(true), json({ url })];
+  render(h(SignInView, { onDone: async () => {} }), body);
+  await waitForView(managedButton);
+  assert.match(body.textContent, /first sign-in creates a drive/);
+  assert.ok(buttonByText("Use a token instead"));
+  assert.equal(calls[1].url, "/signin/managed");
+  assert.equal(calls[1].method, "GET");
+  assert.equal(assigned.length, 0);
+  await send(managedButton(), "click");
+  assert.equal(calls[2].url, "/signin/managed/start");
+  assert.equal(calls[2].method, "POST");
+  assert.equal(calls[2].headers["Bonito-Console"], "1");
+  assert.equal(calls[2].body, "{}");
+  assert.equal(calls[2].credentials, "same-origin");
+  assert.deepEqual(assigned, [url]);
+  assert.equal(sessionStore.getItem("bonito.asked"), "/files/drive/bookmarked");
+  assert.equal(leakedCode("opaque-proof"), false);
+});
+
+test("a delayed sign-in response cannot navigate after another sign-in method finished", async () => {
+  const assigned = [];
+  let finish;
+  locationState.protocol = "https:";
+  locationState.assign = (url) => assigned.push(url);
+  replies = [json({ available: false }), managedStatus(true), new Promise((resolve) => { finish = resolve; })];
+  render(h(SignInView, { onDone: async () => {} }), body);
+  await waitForView(managedButton);
+  await send(managedButton(), "click");
+  const pending = buttonByText("Opening sign-in…");
+  assert.equal(pending.attributes["aria-busy"], "true");
+  await send(pending, "click");
+  assert.equal(calls.filter((c) => c.url === "/signin/managed/start").length, 1);
+  render(null, body);
+  assert.equal(calls[2].signal.aborted, true);
+  finish(json({ url: "https://accounts.example.com/authorize" }));
+  await settle();
+  assert.deepEqual(assigned, []);
+});
+
+test("optional provider discovery fails quietly, without retrying or ending a session", async () => {
+  let signedOut = 0;
+  onSignedOut(() => signedOut++);
+  locationState.protocol = "https:";
+  for (const response of [
+    json({ available: false }),
+    json({ available: true, provider: " " }),
+    new Response("Older server", { status: 404 }),
+    new Response("No session", { status: 401 }),
+    () => { throw new TypeError("offline"); },
+  ]) {
+    render(null, body);
+    calls = [];
+    replies = [json({ available: false }), response];
+    render(h(SignInView, { onDone: async () => {} }), body);
+    await waitForView(() => calls.length >= 2);
+    await settle();
+    assert.deepEqual(calls.map((c) => c.url), ["/v1/setup", "/signin/managed"]);
+    assert.equal(body.querySelector(".managed-signin"), null);
+    assert.equal(alertText(), undefined);
+    assert.ok(buttonByText("Use a token instead"));
+  }
+  assert.equal(signedOut, 0);
+});
+
+test("returning users can retry a failed provider start without opening an invalid URL", async () => {
+  locationState.protocol = "https:";
+  const assigned = [];
+  locationState.assign = (url) => assigned.push(url);
+  replies = [
+    json({ available: false }), managedStatus(false),
+    json({ url: "http://accounts.example.com" }), json({ url: "https://user@accounts.example.com" }),
+    json({}, 503), json({}, 429),
+    () => { throw new TypeError("offline"); }, json({ url: "https://accounts.example.com/start" }),
+  ];
+  render(h(SignInView, { onDone: async () => {} }), body);
+  await waitForView(managedButton);
+  assert.match(body.textContent, /account you already use/);
+  assert.doesNotMatch(body.textContent, /creates a drive/);
+  for (const reason of [/couldn’t finish/i, /couldn’t finish/i, /provider is unavailable/i, /too many sign-in attempts/i, /check your connection/i]) {
+    await send(managedButton(), "click");
+    assert.match(alertText(), reason);
+    assert.deepEqual(assigned, []);
+  }
+  await send(managedButton(), "click");
+  assert.deepEqual(assigned, ["https://accounts.example.com/start"]);
+});
+
+test("a provider return removes only the callback parameters and never echoes raw errors", async () => {
+  locationState.protocol = "https:";
+  for (const [query, message] of [
+    ["signin_error=managed", /couldn’t finish/i],
+    ["signin_error=untrusted-data", /couldn’t finish/i],
+    ["signin_error=capacity", /account limit/i],
+    ["signin_error=closed", /new accounts are paused/i],
+    ["signin_error=cancelled", /cancelled/i],
+    ["signed_in=managed", /allow cookies/i],
+  ]) {
+    render(null, body);
+    locationState.search = `?keep=1&${query}`;
+    locationState.hash = "#section";
+    sessionStore.setItem("bonito.asked", "/device");
+    const managed = takeManagedResult();
+    assert.equal(locationState.search, "?keep=1");
+    assert.equal(locationState.hash, "#section");
+    assert.deepEqual(history.state, { at: 0 });
+    assert.equal(takeManagedResult(), undefined);
+    replies = [json({ available: false }), managedStatus(true)];
+    render(h(SignInView, { managed, onDone: async () => {} }), body);
+    await waitForView(managedButton);
+    assert.match(alertText(), message);
+    assert.doesNotMatch(body.textContent, /untrusted-data/);
+    assert.equal(sessionStore.getItem("bonito.asked"), "/device");
+    if (managed === "capacity" || managed === "closed") assert.doesNotMatch(body.textContent, /creates a drive/);
+  }
+});
+
+test("a provider trip can resume an agent consent request once and only on its original path", async () => {
+  const ticket = "a-valid_agent-request-ticket-1234";
+  const consent = `/agent-access#${ticket}`;
+  locationState.protocol = "https:";
+  applyUrl(consent);
+  replies = [managedStatus(true)];
+  render(h(SignInView, { onDone: async () => {} }), body);
+  await waitForView(managedButton);
+  assert.deepEqual(calls.map((c) => c.url), ["/signin/managed"]);
+  assert.equal(sessionStore.getItem("bonito.asked"), consent);
+  render(null, body);
+  applyUrl("/?signed_in=managed");
+  assert.equal(takeManagedResult(), "success");
+  openAsked();
+  assert.equal(locationState.pathname + locationState.hash, consent);
+  assert.equal(sessionStore.getItem("bonito.asked"), null);
+  applyUrl("/");
+  for (const invalid of [
+    `//other.example.com${consent}`, `https://other.example.com${consent}`,
+    `/agent-access?unexpected=1#${ticket}`, "/agent-access#short", `${consent}/extra`,
+    `/signin#${ticket}`, `/join#${ticket}`, `/files/drive#${ticket}`,
+  ]) {
+    sessionStore.setItem("bonito.asked", invalid);
+    openAsked();
+    assert.equal(locationState.pathname + locationState.hash, "/");
+    assert.equal(sessionStore.getItem("bonito.asked"), null);
+  }
+});
 
 test("SignInView shows setup as primary when available and keeps returning-user login accessible", async () => {
   replies = [() => json({ available: true })];

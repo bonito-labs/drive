@@ -79,6 +79,14 @@ func serve(ctx context.Context, env Env, args []string) error {
 	if err := checkDomain(domain); err != nil {
 		return err
 	}
+	managed, err := managedSignIn(env, *public, *domain)
+	if err != nil {
+		return err
+	}
+	redirects, err := mcpRedirects(env, *public, *domain)
+	if err != nil {
+		return err
+	}
 	if *proxied && *lan != "" {
 		return Usagef("use --lan or --behind-proxy, not both.")
 	}
@@ -124,7 +132,7 @@ func serve(ctx context.Context, env Env, args []string) error {
 	}
 	s, err := server.New(server.Config{
 		Data: dir, Bucket: *bucket, Name: cmp.Or(*name, hostName()), Version: Version, Console: web.Handler(), MCP: mcp.Handler,
-		Log: log, Cloud: link, SetupCode: env.Getenv("BONITO_SETUP_CODE"),
+		Log: log, Cloud: link, SetupCode: env.Getenv("BONITO_SETUP_CODE"), Managed: managed, MCPRedirects: redirects,
 	})
 	if err != nil {
 		return err

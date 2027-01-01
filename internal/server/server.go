@@ -22,16 +22,19 @@ type Config struct {
 	Data      string // folder
 	Name      string // shown to people who connect
 	Version   string
-	SetupCode string // one-use first-owner browser setup on a new HTTPS server
-	Bucket    string // where large blocks go, such as s3://name; in Data if empty
+	SetupCode string         // one-use first-owner browser setup on a new HTTPS server
+	Managed   *ManagedConfig // optional sign-in for users of a hosted server
+	Bucket    string         // where large blocks go, such as s3://name; in Data if empty
 	// Cloud is the log that the data shares with other computers, if it does.
 	Cloud *cloud.Link
 
 	Console http.Handler // everything that is not the API; may be nil
 	// MCP makes the handler for /mcp. It may be nil.
 	MCP func(open func(*http.Request) (api.Drive, error)) http.Handler
-	Log *slog.Logger
-	Now func() time.Time
+	// MCPRedirects opts into browser approval for registered callback destinations.
+	MCPRedirects []string
+	Log          *slog.Logger
+	Now          func() time.Time
 }
 
 // Server is an open data folder and the handler that serves it.
@@ -101,6 +104,19 @@ func (p Place) link(page, code string) string {
 
 // New opens the data folder. Close the server when done.
 func New(cfg Config) (*Server, error) {
+	for _, callback := range cfg.MCPRedirects {
+		if _, err := parseMCPRedirect(callback, true); err != nil {
+			return nil, err
+		}
+	}
+	cfg.MCPRedirects = append([]string(nil), cfg.MCPRedirects...)
+	if cfg.Managed != nil {
+		managed := *cfg.Managed
+		if err := managed.validate(); err != nil {
+			return nil, err
+		}
+		cfg.Managed = &managed
+	}
 	s := &Server{cfg: cfg, now: cfg.Now, id: api.NewKey(), copies: map[*copying]bool{}}
 	setupErr := s.configureSetup(cfg.SetupCode)
 	s.cfg.SetupCode = ""
@@ -139,8 +155,9 @@ func (s *Server) routes(st *store.Store) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", s.quietThroughProxies(s.plainOnThisComputer(newHandler(v1, s.signInRoutes(v1), s.linkRoutes, steeringRoutes, s.liveRoutes))))
 	mux.HandleFunc("/l/{secret}/{name...}", s.openLink)
+	s.managedRoutes(mux, st)
 	if s.cfg.MCP != nil {
-		mux.Handle("/mcp", s.cfg.MCP(b.open))
+		s.mcpRoutes(mux, b)
 	}
 	if s.cfg.Console != nil {
 		mux.Handle("/", s.cfg.Console)
@@ -178,8 +195,8 @@ func (b storeBackend) Account(secret, session string) (api.Account, error) {
 	return agentAccount{a, b.live}, nil
 }
 
-// open finds the drive an MCP request is about: the one it names, or the only one there is.
-func (b storeBackend) open(r *http.Request) (api.Drive, error) {
+// openMCP finds the drive an MCP request is about: the one it names, or the only one there is.
+func openMCP(b Backend, r *http.Request) (api.Drive, error) {
 	// Only a token: a browser's cookie must not reach MCP.
 	a, err := authorize(b, r)
 	if err != nil {

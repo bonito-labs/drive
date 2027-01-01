@@ -20,10 +20,16 @@ CASES = {
         "TestBrowserSetupOnce", "TestBrowserSetupLostResponse",
         "TestBrowserSetupRequiresOptInOnCreation", "TestBrowserSetupRecovery",
         "TestBrowserSetupRetryAfterConflict", "TestBrowserSetupEndsOnOtherDevice",
+        "TestManagedLogin", "TestManagedLoginBinding", "TestManagedLoginKeepsNewerSession",
+        "TestManagedLoginClaims", "TestManagedLoginAvailability", "TestManagedLoginConfiguration",
+        "TestManagedLoginDiscoveryRecovers", "TestAgentOAuthMCP", "TestAgentOAuthGrant",
+        "TestAgentOAuthDeclineAndLogout", "TestAgentOAuthConcurrentRedemption", "TestAgentOAuthExpiry",
+        "TestAgentOAuthApprovalFollowsFolderIdentity", "TestAgentOAuthChoices", "TestAgentOAuthCallbacks",
         "TestRelayRestartPreservesCredentials", "TestRelayShareOffStopsDespiteRestartError",
     ],
     "internal/cli": [
         "TestBrowserSetupBehindProxy", "TestBrowserSetupCodeStaysOutOfChildren",
+        "TestManagedSignInOptions",
         "TestCloudProvision", "TestCloudProvisionRejectsLAN",
         "TestConnectLimitsTheAgent", "TestConnectSandbox", "TestQuickstartAgentHandoff",
         "TestMountAppendLog", "TestMountInstance",
@@ -35,6 +41,8 @@ CASES = {
         "TestBrowserSetupStaysLocal", "TestBucketReportsPendingScan", "TestLinkABucketWhileServing",
         "TestSharedLocalSettingsWhileSaving", "TestSharedBlocksSideBySide",
         "TestSharedCatchesUpAlongsideOtherReaders", "TestSharedCatchUpStopsAtUnavailableRound",
+        "TestSharedCatchesUpDuringSnapshotCheck", "TestManagedPrivateDrives",
+        "TestManagedConcurrentSignIn", "TestManagedRegistration", "TestManagedRevokeAndRemove", "TestManagedRestore",
     ],
     "internal/relay": ["TestServe", "TestPairReleasesClientOnConcurrentDisconnect"],
     "internal/relayhost": ["TestRelayHandoff", "TestRetryInitialUntilCanceled"],
@@ -101,6 +109,7 @@ def browser_checks(env: dict[str, str]) -> None:
     web = ROOT / "web"
     projects = ["chromium", "webkit"]
     specs = ["setup.spec.js", "signin-recovery.spec.js", "access.spec.js",
+             "signin-managed.spec.js", "agent-access.spec.js", "oauth.spec.js",
              "people-actions.spec.js", "invite-form.spec.js",
              "relay-availability.spec.js", "storage.spec.js"]
     for spec in specs:

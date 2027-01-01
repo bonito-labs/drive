@@ -1,0 +1,21 @@
+# Use with packaging/compose.yaml and a private --env-file outside the checkout.
+# See docs/managed.md for the HTTPS proxy and first-owner setup.
+services:
+  bonito:
+    command:
+      - serve
+      - --data
+      - /data
+      - --listen
+      - 0.0.0.0:7420
+      - --behind-proxy
+      - --url
+      - "${BONITO_PUBLIC_URL:?Set BONITO_PUBLIC_URL to the public HTTPS origin}"
+    environment:
+      BONITO_SETUP_CODE: "${BONITO_SETUP_CODE:-}"
+      BONITO_OIDC_ISSUER: "${BONITO_OIDC_ISSUER:-}"
+      BONITO_OIDC_CLIENT_ID: "${BONITO_OIDC_CLIENT_ID:-}"
+      BONITO_OIDC_CLIENT_SECRET: "${BONITO_OIDC_CLIENT_SECRET:-}"
+      BONITO_OIDC_PROVIDER: "${BONITO_OIDC_PROVIDER:-}"
+      BONITO_MANAGED_MAX_ACCOUNTS: "${BONITO_MANAGED_MAX_ACCOUNTS:-}"
+      BONITO_MCP_OAUTH_REDIRECTS: "${BONITO_MCP_OAUTH_REDIRECTS:-}"

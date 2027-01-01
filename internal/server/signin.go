@@ -332,6 +332,7 @@ func (in *signIn) setSession(w http.ResponseWriter, r *http.Request, token strin
 			return err
 		}
 	}
+	cancelLogin(w, r)
 	http.SetCookie(w, cookie(r, secret, sessionAge))
 	return nil
 }
@@ -390,6 +391,7 @@ func (in *signIn) deleteSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	cancelLogin(w, r)
 	http.SetCookie(w, cookie(r, "", -1))
 	w.WriteHeader(http.StatusNoContent)
 }

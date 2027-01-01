@@ -855,6 +855,9 @@ figcaption { color: var(--soft); font-size: 11px; }
 .app:not(.outside) ~ .window-strip { display: none; }
 /* The top edge depends on the window alone, so the title stays put when the text below it changes. */
 .door { height: 100%; padding: max(24px, 40vh - 104px) 24px 24px; overflow: auto; }
+.door.compact { padding-top: clamp(24px, 8vh, 72px); }
+.door.compact .field { grid-template-columns: minmax(0, 1fr); }
+.door.compact .field > :is(input, select) { width: 100%; min-width: 0; }
 .door-body { width: min(100%, 416px); margin-inline: auto; line-height: 20px; overflow-wrap: anywhere; }
 .door .mark { display: block; width: 32px; height: 32px; margin: 0; }
 .door h1 { margin: 16px 0 8px; font-size: 18px; line-height: 24px; }
@@ -865,6 +868,8 @@ figcaption { color: var(--soft); font-size: 11px; }
 .door :is(.field, .field-error) + .actions { margin-top: 16px; }
 .door .field { gap: 4px; }
 .door .field + .field-error { margin-top: 8px; }
+.managed-signin { margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.managed-signin .button { width: 100%; min-height: 40px; height: auto; margin-top: 16px; padding-block: 8px; font-size: 14px; }
 .door .invite-terminal { margin-top: 20px; }
 .door .paste { padding: 8px; }
 .door .paste pre { padding: 5px 4px; }

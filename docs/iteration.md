@@ -20,6 +20,8 @@ The first step uses Bonito’s MCP server and separate test clients for Claude C
 
 The Go tests also check concurrent edits and local settings. When storage limits requests, the drive must still catch up. If one edit is unavailable, the drive must wait for it before applying later edits. A simulated mount process checks that a drive can be mounted again immediately after unmounting.
 
+For [personal drives and agent approval](managed.md), the tests use a local OpenID Connect provider with signed ID tokens. They check that a returning user gets the same private drive, even with registration closed. A real Go MCP client discovers the server, registers, obtains permission and reads the approved folder. Other checks cover concurrent code redemption, folder replacement, expiry and revocation.
+
 The command exits after the requested rounds or the first failing round. It creates no scheduled jobs and requires no model accounts or deployment.
 
 The optional report contains the round number, check name, outcome and elapsed seconds. The default example path is ignored by Git. Run times depend on the machine and the Go build cache.
@@ -37,6 +39,8 @@ python3 scripts/drivecheck.py --rounds 2 --browser
 ```
 
 To use an installed Chrome browser for the Chromium project, set `BONITO_CHROME_CHANNEL=chrome`. The browser checks start their own loopback servers. They cover owner setup, agent credentials, editing through two independent credentials, sign-out and invitations. They interrupt startup, reload the original sign-in link and check that it still works. They also check storage migration and simulate losing relay access while sharing a file or inviting someone. Every selected test must pass in both browsers. A skipped test or empty spec file fails the round. The browser uses a local TLS fixture. The CLI tests cover the HTTPS proxy path separately.
+
+The browser tests simulate a provider return and check that the requested page reopens. A separate HTTPS test uses the real consent screen, exchanges the code and lists MCP tools without a browser cookie. Only the desktop client's return page is simulated in that flow.
 
 ## Improve one outcome per pass
 
