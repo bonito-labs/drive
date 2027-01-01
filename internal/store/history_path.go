@@ -50,10 +50,10 @@ func (q *conn) everIn(spans []span, p, scope string, most int) (ids []string, ok
 		}
 		return found, nil
 	}
-	const below = `SELECT id FROM changes INDEXED BY changes_then WHERE drive = ? AND parent = ?`
+	const below = `SELECT id FROM changes INDEXED BY changes_then WHERE drive = ? AND parent`
 	at := []string{api.RootID}
 	for name := range strings.SplitSeq(p, "/") {
-		if at, err = look(below+` AND name = ?`, at, map[string]bool{}, name); err != nil {
+		if at, err = look(below+` = ? AND name = ?`, at, map[string]bool{}, name); err != nil {
 			return nil, false, err
 		}
 	}
@@ -65,7 +65,13 @@ func (q *conn) everIn(spans []span, p, scope string, most int) (ids []string, ok
 		all[id] = true
 	}
 	for len(at) > 0 {
-		if at, err = look(below, at, all); err != nil {
+		if len(at) == 1 {
+			at, err = look(below+` = ?`, at, all)
+		} else {
+			// Ask once per span, even when a wide folder has many leaves.
+			at, err = look(below+inList, []string{idList(at)}, all)
+		}
+		if err != nil {
 			return nil, false, err
 		}
 	}
@@ -91,6 +97,12 @@ func oneOf(ids []string) (string, any) {
 	if len(ids) == 1 { // then the index has them in order
 		return ` AND c.id = ?`, ids[0]
 	}
+	return ` AND c.id` + inList, idList(ids)
+}
+
+const inList = ` IN (SELECT value FROM json_each(?))`
+
+func idList(ids []string) string {
 	list, _ := json.Marshal(append([]string{}, ids...))
-	return ` AND c.id IN (SELECT value FROM json_each(?))`, string(list)
+	return string(list)
 }
