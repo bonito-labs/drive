@@ -122,17 +122,42 @@ function SharedStorage({ shared, onChange }) {
 export function StorageSettings() {
   const { data, error, reload, setData } = useLoad(() => account.storage(), []);
   const [changing, setChanging] = useState(false);
+  const version = useRef(0);
   const moving = Boolean(data?.moving || data?.blocks);
-  const wait = moving ? 1500 : data?.shared || data?.problem ? 5000 : 0;
+  const shared = Boolean(data?.shared);
+  const wait = moving ? 1500 : shared || data?.problem ? 5000 : 0;
   useEffect(() => {
     if (!wait) return;
-    let gone = false;
-    const timer = setInterval(() => account.storage().then((now) => gone || setData(now), () => {}), wait);
-    return () => { gone = true; clearInterval(timer); };
-  }, [wait]);
+    let timer;
+    const poll = () => {
+      const turn = version.current;
+      account.storage().then((now) => {
+        if (turn === version.current) setData(now);
+      }, () => {});
+    };
+    const stop = () => {
+      version.current++;
+      clearInterval(timer);
+    };
+    const start = (immediate) => {
+      if (shared && document.visibilityState !== "visible") return;
+      if (immediate) poll();
+      timer = setInterval(poll, wait);
+    };
+    const changed = () => { stop(); start(true); };
+    start(false);
+    if (shared) document.addEventListener("visibilitychange", changed);
+    return () => {
+      stop();
+      if (shared) document.removeEventListener("visibilitychange", changed);
+    };
+  }, [wait, shared]);
   if (error) return html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>${cause(error)}<//>`;
   if (!data) return html`<${Loading} label="Checking storage" />`;
-  if (data.shared) return html`<${SharedStorage} shared=${data.shared} onChange=${setData} />`;
+  if (data.shared) {
+    const saved = (now) => { version.current++; setData(now); };
+    return html`<${SharedStorage} shared=${data.shared} onChange=${saved} />`;
+  }
   if (!data.bucket) {
     return html`
       <p class="muted">Link a bucket and the large files of this computer’s drives go there. Your other computers still need this one on.</p>
