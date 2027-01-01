@@ -46,6 +46,7 @@ func serve(ctx context.Context, env Env, args []string) error {
 	data := fs.String("data", "", "`FOLDER` that holds the drives (default: the Bonito folder of this computer)")
 	listen := fs.String("listen", localAddress, "`ADDRESS` to listen on, on this computer only")
 	lan := fs.String("lan", "", "share with the local network on this `ADDRESS`, such as 0.0.0.0:7421")
+	tail := fs.Bool("tailscale", false, tailscaleHelp)
 	public := fs.String("url", "", "public `URL` of a proxy or tunnel in front, used in links")
 	proxied := fs.Bool("behind-proxy", false, "let --listen reach other computers without encryption, for a container or a proxy in front")
 	bucket := fs.String("bucket", "", "keep large files in this S3 `BUCKET`, such as s3://name?region=eu-west-1; the server remembers it")
@@ -54,6 +55,16 @@ func serve(ctx context.Context, env Env, args []string) error {
 	domain := fs.String("domain", "", domainHelp)
 	if _, ok, err := parse(env, fs, args, "serve [options]", 0); !ok {
 		return err
+	}
+	if *tail {
+		if *lan != "" || *public != "" || *proxied || *domain != "" {
+			return Usagef("--tailscale cannot be combined with --lan, --url, --behind-proxy or --domain.")
+		}
+		address, err := tailscaleAddress(ctx)
+		if err != nil {
+			return err
+		}
+		*lan = address
 	}
 	if *public != "" {
 		if u, err := url.Parse(*public); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -131,7 +142,7 @@ func serve(ctx context.Context, env Env, args []string) error {
 	}()
 	return s.Serve(ctx, server.Listen{
 		Local: *listen, LAN: cmp.Or(*lan, lanAddress), URL: *public, BehindProxy: *proxied, Instance: run.Instance,
-		Domain: *domain, HTTPS: httpsAddress, HTTP: httpAddress,
+		Domain: *domain, HTTPS: httpsAddress, HTTP: httpAddress, RequireLAN: *lan != "" && *domain == "",
 		ACME: server.ACME{URL: env.Getenv("BONITO_ACME_URL"), CA: env.Getenv("BONITO_ACME_CA")},
 		Ready: func(local string) error {
 			if err := signInHere(ctx, env, s, dir, local, *drive); err != nil {

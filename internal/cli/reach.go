@@ -72,6 +72,35 @@ var (
 	dnsName         = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 )
 
+const tailscaleHelp = "share over HTTPS on this computer's Tailscale IPv4 only (remembered until bonito share off)"
+
+type tailStatus struct {
+	BackendState string
+	Self         struct {
+		DNSName      string
+		TailscaleIPs []netip.Addr
+	}
+}
+
+// A 100.64/10 interface on its own could belong to an ISP. Require an
+// address reported by the running client and assigned on this host.
+var tailscaleAddress = func(ctx context.Context) (string, error) {
+	if _, err := lookPath("tailscale"); err != nil {
+		return "", fmt.Errorf("Install the Tailscale CLI on this computer and sign in before using --tailscale.")
+	}
+	raw, err := tailscaleStatus(ctx)
+	var status tailStatus
+	if err != nil || json.Unmarshal(raw, &status) != nil || status.BackendState != "Running" {
+		return "", fmt.Errorf("Tailscale is not ready. Check tailscale status and sign in before using --tailscale.")
+	}
+	for _, a := range netAddresses() {
+		if sharedAddresses.Contains(a.ip) && slices.Contains(status.Self.TailscaleIPs, a.ip) {
+			return net.JoinHostPort(a.ip.String(), "7421"), nil
+		}
+	}
+	return "", fmt.Errorf("No local Tailscale IPv4 address. Use --tailscale on a computer with a Tailscale network interface.")
+}
+
 func reach(ctx context.Context, env Env, args []string) error {
 	fs := flags("reach")
 	data := fs.String("data", "", "`FOLDER` of the server (default: the Bonito folder of this computer)")
@@ -136,12 +165,7 @@ func ways(ctx context.Context, local string, state shareState, problem string) [
 		out = append(out, way{Way: "lan", Say: "Local network: not shared. To share:", Commands: []string{"bonito share on"}})
 	}
 
-	var status struct {
-		Self struct {
-			DNSName      string
-			TailscaleIPs []netip.Addr
-		}
-	}
+	var status tailStatus
 	_, missing := lookPath("tailscale")
 	if missing == nil {
 		if data, err := tailscaleStatus(ctx); err == nil {
@@ -157,6 +181,14 @@ func ways(ctx context.Context, local string, state shareState, problem string) [
 		switch {
 		case !a.ip.Is4():
 		case sharedAddresses.Contains(a.ip):
+			if status.BackendState == "Running" && slices.Contains(status.Self.TailscaleIPs, a.ip) {
+				if u, err := url.Parse(state.URL); err == nil && state.Share && u.Hostname() == a.ip.String() && state.Fingerprint != "" {
+					return []way{{Way: "tailscale", Say: "Tailscale: shared at " + state.URL + ". Invite with:", Commands: []string{"bonito invite", "bonito invite --me"}}}
+				}
+				if !state.Share {
+					out = append(out, way{Way: "tailscale", Say: "To share only on Tailscale, restart the server after saving your work:", Commands: []string{"bonito down", "bonito up --tailscale"}})
+				}
+			}
 			tailscale = cmp.Or(tailscale, a.ip)
 		case a.ip.IsPrivate() && slices.ContainsFunc([]string{"wg", "zt", "tun", "utun", "nebula", "ppp"}, func(prefix string) bool { return strings.HasPrefix(a.name, prefix) }):
 			private = append(private, a)

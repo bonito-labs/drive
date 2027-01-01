@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# See packaging/render/README.md for the first owner sign-in.
+services:
+  - type: web
+    name: bonito-drive
+    runtime: go
+    plan: starter
+    numInstances: 1
+    autoDeployTrigger: "off"
+    buildCommand: CGO_ENABLED=0 go build -trimpath -o ./bin/bonito ./cmd/bonito
+    startCommand: >-
+      exec ./bin/bonito serve --name "Bonito Drive"
+      --listen "0.0.0.0:${PORT:?}" --behind-proxy --url "${RENDER_EXTERNAL_URL:?}"
+    healthCheckPath: /
+    envVars:
+      - key: GOTOOLCHAIN
+        value: auto
+      - key: BONITO_HOME
+        value: /var/data/bonito
+    disk:
+      name: bonito-data
+      mountPath: /var/data
+      sizeGB: 10

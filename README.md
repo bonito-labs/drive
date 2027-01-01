@@ -4,7 +4,7 @@
 
 Run one shared filesystem on your own machine or server. Claude Code can save a research brief, Codex can turn it into a report, and you can open both files on your laptop. The files stay on the drive when either agent shuts down.
 
-[Quickstart](#quickstart) · [Self-host with Docker](#run-it-on-a-server) · [Python SDK](sdk/python/README.md) · [Apache 2.0](LICENSE)
+[Quickstart](#quickstart) · [Private remote access](#connect-over-tailscale) · [Deploy on Render](packaging/render/README.md) · [Docker](#run-it-on-a-server) · [Benchmarks](#benchmark-agent-handoffs) · [Python SDK](sdk/python/README.md) · [Apache 2.0](LICENSE)
 
 - **One folder across machines.** Mount it on macOS or Linux. Connect agents over MCP and use the CLI, browser or Python SDK from Windows too.
 - **Hand off work between agents.** Give each agent access to the folder it needs. A worker can pick up another worker's output without a Git commit or a manual upload.
@@ -101,7 +101,7 @@ bonito invite         # someone else
 
 Bonito asks before it lets your local network reach the server, then prints a `bonito join` command. Install Bonito on the other computer as in step 1 and paste that command there. The drive then shows up as a folder on it too. Others see a new person under the name of their account on that computer; `--name` sets another. The link works once.
 
-Both computers have to be on the same network. For access from elsewhere, see [Run it on a server](#run-it-on-a-server).
+For computers on different networks, [connect over Tailscale](#connect-over-tailscale) or [run Bonito on a server](#run-it-on-a-server).
 
 ### Stop
 
@@ -485,7 +485,24 @@ bonito cloud connect "s3://NAME?region=REGION&endpoint=https://HOST"
 
 Scripts can set `BONITO_CLOUD_KEY`, or pass the key on the input with `--key-stdin`. For S3 they set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
 
+## Connect over Tailscale
+
+Use this when your drive lives on one computer and you want to reach it from another without a public domain. Both devices need to be online and signed into the same Tailscale network. The host needs the `tailscale` command on its PATH and a Tailscale IPv4 address on a local network interface.
+
+If Bonito is already running on the host, finish any writes and run `bonito down` first. Then run these commands on the host.
+
+```sh
+bonito up --tailscale
+bonito invite --me
+```
+
+Run the printed `bonito join` command on your other computer. For a teammate, use `bonito invite` instead of `--me`. Keep the one-time link private. Your Tailscale policy and host firewall must allow the other device to reach the printed port.
+
+Bonito keeps local access and binds its shared HTTPS listener to the host's Tailscale address. Run `bonito reach` to check the address. Sharing persists across restarts. Run `bonito share off` to stop sharing. For a foreground server, use `bonito serve --tailscale`.
+
 ## Run it on a server
+
+[Deploy on Render](packaging/render/README.md) for a hosted HTTPS address and a persistent disk. This option uses a paid service and disk. The guide covers owner sign-in and connecting agents. For a server you already have, use systemd or Docker below.
 
 On a Linux server with systemd and a domain that points to it, with ports 80 and 443 open:
 
@@ -575,6 +592,16 @@ Something else may suit you better:
 Bonito has no phone interface, no Windows mount, no single sign-on and no end-to-end encryption.
 
 If the process behind a mounted folder crashes on a Mac, a program can be told that its last save worked when it did not, so after `bonito mount` brings the folder back, check what you saved last.
+
+## Benchmark agent handoffs
+
+From a checkout with Go 1.26 or newer, start a temporary server and measure concurrent writes and verified reads.
+
+```sh
+go run ./bench/agents -agents 16 -rounds 10 -bytes 1024
+```
+
+Each client writes its own file, then reads a peer's file and checks the revision and contents. The [benchmark guide](bench/agents/README.md) explains the JSON output and workload limits. The [Agent benchmarks workflow](.github/workflows/agent-benchmarks.yml) runs 2 through 1,000 clients on one runner and saves the raw reports. These measurements cover local HTTP traffic. They do not establish capacity across remote machines.
 
 ## Develop
 

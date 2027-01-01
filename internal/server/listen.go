@@ -31,9 +31,10 @@ import (
 
 // Listen says where Serve takes connections.
 type Listen struct {
-	Local string // plain HTTP, on this computer only unless BehindProxy; "" means 127.0.0.1:7420
-	LAN   string // HTTPS while sharing; "" means port 7421 on all interfaces
-	URL   string // public address of a proxy or tunnel in front, used in links
+	Local      string // plain HTTP, on this computer only unless BehindProxy; "" means 127.0.0.1:7420
+	LAN        string // HTTPS while sharing; "" means port 7421 on all interfaces
+	RequireLAN bool   // an explicit --lan must not open a previously saved public domain
+	URL        string // public address of a proxy or tunnel in front, used in links
 	// BehindProxy lets Local reach further than this computer. Whatever is in
 	// front, such as a container's published port, has to keep others out.
 	BehindProxy bool
