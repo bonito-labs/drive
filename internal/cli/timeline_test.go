@@ -9,7 +9,9 @@ import (
 // Two file versions can have the same local clock reading an hour apart.
 // File details and diff headers should distinguish them just as history does.
 func TestFileTimesInRepeatedMinute(t *testing.T) {
-	inZone(t, "America/Chicago")
+	if !inZone(t, "America/Chicago") {
+		return
+	}
 	r := newRig(t)
 	const first = "2026-11-01T01:30:15.1234567-05:00"
 	const second = "2026-11-01T01:30:15.1234567-06:00"
@@ -44,7 +46,9 @@ func TestFileTimesInRepeatedMinute(t *testing.T) {
 // Rounding the rejected time to a minute would suggest a cutoff that
 // does contain the first save when passed back to export.
 func TestExportBeforeFirstSaveWithinMinute(t *testing.T) {
-	inZone(t, "America/Chicago")
+	if !inZone(t, "America/Chicago") {
+		return
+	}
 	r := newRig(t)
 	saveAt(t, r, "a.txt", "first\n", "2026-03-08T01:59:59.9999999-06:00")
 	const before = "2026-03-08T01:59:59.999999899-06:00"

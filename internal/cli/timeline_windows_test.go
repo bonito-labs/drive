@@ -10,7 +10,9 @@ import (
 // Applications can save different bytes at the same two-second timestamp,
 // or leave the bytes alone and change only the last FILETIME tick.
 func TestWindowsTimelineReimport(t *testing.T) {
-	inZone(t, "America/Chicago")
+	if !inZone(t, "America/Chicago") {
+		return
+	}
 	r := newRig(t)
 	const first = "2026-11-01T01:30:00-05:00"
 	const second = "2026-11-01T01:30:00-06:00"

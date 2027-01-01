@@ -20,7 +20,9 @@ async function roster(page, client, signIn, width) {
 for (const width of [640, 720, 1140]) {
   test(`resizing while reading Agents leaves Devices offscreen at ${width}px`, async ({ page, client, signIn, browserName }) => {
     const here = await roster(page, client, signIn, width);
-    const first = page.getByRole("button", { name: "Remove Writer 1", exact: true });
+    // Agents created in the same clock tick can appear in either order.
+    const first = page.getByRole("list", { name: "Agents" }).getByRole("button", { name: /^Remove Writer / }).first();
+    await expect(first).toBeVisible();
     const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
     await page.getByRole("button", { name: "Connect an agent" }).focus();
     await page.keyboard.press(tab);

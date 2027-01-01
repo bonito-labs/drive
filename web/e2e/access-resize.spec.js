@@ -23,9 +23,11 @@ test("the focused device and its action stay visible when agent rows wrap", asyn
     await expect(current.getByText("(this browser)")).toBeInViewport({ ratio: 1 });
   };
 
+  const first = page.getByRole("list", { name: "Agents" }).getByRole("button", { name: /^Remove Writer / }).first();
+  await expect(first).toBeVisible();
   await page.getByRole("button", { name: "Connect an agent" }).focus();
   await page.keyboard.press(tab);
-  await expect(page.getByRole("button", { name: "Remove Writer 1", exact: true })).toBeFocused();
+  await expect(first).toBeFocused();
   await page.keyboard.press(tab);
   await expect(page.getByRole("button", { name: "Sign in another browser" })).toBeFocused();
   await page.keyboard.press(tab);

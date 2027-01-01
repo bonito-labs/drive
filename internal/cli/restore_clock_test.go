@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
@@ -12,15 +14,39 @@ import (
 // exactTimes finds the choices in a message: each is a word of its own.
 var exactTimes = regexp.MustCompile(`\b\d{4}-\d\d-\d\dT[0-9:.]+(?:Z|[-+]\d\d:\d\d)\b`)
 
-func inZone(t *testing.T, name string) {
+func inZone(t *testing.T, name string) bool {
 	t.Helper()
 	loc, err := time.LoadLocation(name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := time.Local
-	t.Cleanup(func() { time.Local = old })
-	time.Local = loc
+	return withLocalTime(t, loc)
+}
+
+// Changing time.Local in the suite races with time.Now in background work
+// such as a previous test's HTTP transport closing an idle connection.
+// Run just this case in a fresh process. Only that process changes the clock.
+func withLocalTime(t *testing.T, loc *time.Location) bool {
+	t.Helper()
+	if os.Getenv("BONITO_TEST_LOCAL_CLOCK") == t.Name() {
+		time.Local = loc
+		return true
+	}
+	// Go matches each segment separately, including slashes in zone names.
+	parts := strings.Split(t.Name(), "/")
+	for i, part := range parts {
+		parts[i] = "^" + regexp.QuoteMeta(part) + "$"
+	}
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.v", "-test.run="+strings.Join(parts, "/"))
+	if testing.Short() {
+		cmd.Args = append(cmd.Args, "-test.short")
+	}
+	cmd.Env = append(os.Environ(), "BONITO_TEST_LOCAL_CLOCK="+t.Name())
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "--- PASS: "+t.Name()+" (") {
+		t.Fatalf("isolated local time test: %v\n%s", err, out)
+	}
+	return false
 }
 
 func saveAt(t *testing.T, r *rig, path, text, at string) {
@@ -73,7 +99,9 @@ func TestParseMomentWhenClocksChange(t *testing.T) {
 		{"UTC", "2028-12-31 12:00", "", []string{"2028-12-31T12:00:59.999999999Z"}},
 	} {
 		t.Run(tc.zone+" "+tc.text, func(t *testing.T) {
-			inZone(t, tc.zone)
+			if !inZone(t, tc.zone) {
+				return
+			}
 			got, err := parseMoment(tc.text)
 			if tc.problem == "" {
 				if err != nil || got.Local().Format(time.RFC3339Nano) != tc.want[0] {
@@ -94,7 +122,9 @@ func TestParseMomentWhenClocksChange(t *testing.T) {
 // When clocks go back, history distinguishes two saves in the same printed minute.
 // Restore changes nothing until it is told which, and each choice it prints works.
 func TestRestoreAtAMinuteThatComesTwice(t *testing.T) {
-	inZone(t, "America/Los_Angeles")
+	if !inZone(t, "America/Los_Angeles") {
+		return
+	}
 	r := newRig(t)
 	saveAt(t, r, "d/a.md", "first\n", "2026-11-01T01:30:59.75-07:00")
 	saveAt(t, r, "d/a.md", "between\n", "2026-11-01T01:50:00-07:00")
@@ -122,7 +152,9 @@ func TestRestoreAtAMinuteThatComesTwice(t *testing.T) {
 }
 
 func TestRestoreAtASkippedMinute(t *testing.T) {
-	inZone(t, "America/Los_Angeles")
+	if !inZone(t, "America/Los_Angeles") {
+		return
+	}
 	r := newRig(t)
 	saveAt(t, r, "d/a.md", "1\n", "2026-03-08T01:10:00-08:00")
 	saveAt(t, r, "d/a.md", "2\n", "2026-03-08T03:10:00-07:00")
@@ -135,7 +167,9 @@ func TestRestoreAtASkippedMinute(t *testing.T) {
 
 // The earliest time that works is one that restore accepts.
 func TestRestoreSuggestsATimeThatWorks(t *testing.T) {
-	inZone(t, "America/Los_Angeles")
+	if !inZone(t, "America/Los_Angeles") {
+		return
+	}
 	r := newRig(t)
 	saveAt(t, r, "d/a.md", "1\n", "2026-11-01T01:30:20.25-08:00")
 	saveAt(t, r, "d/a.md", "2\n", "2026-11-02T12:00:00-08:00")

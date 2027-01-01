@@ -690,9 +690,9 @@ func TestTerminalGetsNoControls(t *testing.T) {
 func TestTimesAreLocal(t *testing.T) {
 	r := newRig(t)
 	e := r.write("a.md", "x")
-	old := time.Local
-	t.Cleanup(func() { time.Local = old })
-	time.Local = time.FixedZone("far", 13*3600+45*60)
+	if !withLocalTime(t, time.FixedZone("far", 13*3600+45*60)) {
+		return
+	}
 	want := e.ModTime.In(time.Local).Format("2006-01-02 15:04")
 	for _, args := range [][]string{{"ls", "-l"}, {"stat", "a.md"}} {
 		if status, out, _ := r.cli("", args...); status != 0 || !strings.Contains(out, want) {

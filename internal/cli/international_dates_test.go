@@ -31,7 +31,9 @@ func TestInternationalSnapshots(t *testing.T) {
 		{"Europe/London", "2024-10-27T01:00:00Z", "2024-10-27T01:59:59+01:00", "2024-10-27T01:00:00Z", "Autumn £"},
 	} {
 		t.Run(tc.zone, func(t *testing.T) {
-			inZone(t, tc.zone)
+			if !inZone(t, tc.zone) {
+				return
+			}
 			boundary, err := time.Parse(time.RFC3339, tc.boundary)
 			if err != nil {
 				t.Fatal(err)
@@ -127,7 +129,9 @@ func checkSnapshotAt(t *testing.T, r *rig, word string, seq int64, at time.Time,
 }
 
 func TestHistorySinceClockCorrection(t *testing.T) {
-	inZone(t, "America/New_York")
+	if !inZone(t, "America/New_York") {
+		return
+	}
 	r := newRig(t)
 	saveAt(t, r, "a.md", "included", "2024-11-03T01:00:01-05:00")
 	saveAt(t, r, "a.md", "excluded", "2024-11-03T01:59:59-04:00")
@@ -142,7 +146,9 @@ func TestHistorySinceClockCorrection(t *testing.T) {
 
 // The only qualifying edit by Ann is on the page after a clock correction.
 func TestHistoryBySinceClockCorrection(t *testing.T) {
-	inZone(t, "America/New_York")
+	if !inZone(t, "America/New_York") {
+		return
+	}
 	r := newRig(t)
 	saveAt(t, r, "a.md", "earlier commit", "2024-11-03T06:00:01Z")
 	saveAt(t, r, "a.md", "clock corrected", "2024-11-03T05:59:59Z")

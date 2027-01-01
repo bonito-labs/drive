@@ -8,7 +8,9 @@ import (
 
 // export --at picks the same commit as restore --at for the same words.
 func TestExportAtReadsAMomentAsRestoreDoes(t *testing.T) {
-	inZone(t, "America/Los_Angeles")
+	if !inZone(t, "America/Los_Angeles") {
+		return
+	}
 	r := newRig(t)
 	saveAt(t, r, "d/a.md", "before\n", "2026-10-31T12:00:00-07:00")
 	saveAt(t, r, "d/a.md", "first\n", "2026-11-01T01:30:30-07:00")
@@ -45,7 +47,9 @@ func TestExportAtReadsAMomentAsRestoreDoes(t *testing.T) {
 
 func TestExportGitAtTheEndOfAMinute(t *testing.T) {
 	needGit(t)
-	inZone(t, "America/Los_Angeles")
+	if !inZone(t, "America/Los_Angeles") {
+		return
+	}
 	r := newRig(t)
 	saveAt(t, r, "a.md", "before\n", "2026-11-01T01:20:00-07:00")
 	saveAt(t, r, "a.md", "last\n", "2026-11-01T12:00:59.75-08:00")
@@ -64,7 +68,9 @@ func TestExportGitAtTheEndOfAMinute(t *testing.T) {
 }
 
 func TestExportAtAnExactTimeBeforeTheFirstSave(t *testing.T) {
-	inZone(t, "America/Los_Angeles")
+	if !inZone(t, "America/Los_Angeles") {
+		return
+	}
 	r := newRig(t)
 	saveAt(t, r, "a.md", "first\n", "2026-11-01T01:30:00-08:00")
 	const when = "2026-11-01T01:30:00-07:00"
