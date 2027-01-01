@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"time"
 
 	"github.com/bonito-labs/drive/internal/api"
@@ -63,6 +65,9 @@ func (c *commit) touch() error {
 	return nil
 }
 
+const latestTouch = `l.seq, k.time, k.user, k.name, k.label, k.kind, k.session
+	FROM latest l JOIN commits k ON k.drive = l.drive AND k.seq = l.seq WHERE l.drive = ?`
+
 // Latest says of each of these folders when something in it changed last. One
 // that the caller cannot see, or in which nothing changed, is left out.
 func (d *Drive) Latest(ctx context.Context, folders []string) (map[string]Touch, error) {
@@ -78,6 +83,12 @@ func (d *Drive) Latest(ctx context.Context, folders []string) (map[string]Touch,
 				return err
 			}
 		}
+		// A draft may need its parent, and folder access depends on where
+		// each folder was at the time of its last change.
+		var batch []string
+		if d.n >= 0 && a.folder == "" && len(folders) > 1 {
+			batch = make([]string, 0, len(folders))
+		}
 		for _, id := range folders {
 			p, alive, err := a.tree.path(id)
 			if err != nil {
@@ -86,11 +97,14 @@ func (d *Drive) Latest(ctx context.Context, folders []string) (map[string]Touch,
 			if !alive || !names.Within(p, a.path) {
 				continue
 			}
+			if batch != nil {
+				batch = append(batch, id)
+				continue
+			}
 			var t Touch
 			var at int64
 			read := func(drive, upTo int64) (bool, error) {
-				return q.get(`SELECT l.seq, k.time, k.user, k.name, k.label, k.kind, k.session FROM latest l JOIN commits k ON k.drive = l.drive AND k.seq = l.seq
-					WHERE l.drive = ? AND l.folder = ? AND l.seq <= ?`, []any{drive, id, upTo},
+				return q.get(`SELECT `+latestTouch+` AND l.folder = ? AND l.seq <= ?`, []any{drive, id, upTo},
 					&t.Seq, &at, &t.Actor.User, &t.Actor.Name, &t.Actor.Label, &t.Actor.Kind, &t.Actor.Session)
 			}
 			from := d.n
@@ -113,7 +127,21 @@ func (d *Drive) Latest(ctx context.Context, folders []string) (map[string]Touch,
 				found[id] = t
 			}
 		}
-		return nil
+		if len(batch) == 0 {
+			return nil
+		}
+		ids, _ := json.Marshal(batch)
+		return q.each(`SELECT l.folder, `+latestTouch+` AND l.folder IN (SELECT value FROM json_each(?))`, []any{d.n, string(ids)}, func(r *sql.Rows) (bool, error) {
+			var id string
+			var t Touch
+			var at int64
+			if err := r.Scan(&id, &t.Seq, &at, &t.Actor.User, &t.Actor.Name, &t.Actor.Label, &t.Actor.Kind, &t.Actor.Session); err != nil {
+				return false, err
+			}
+			t.Time = time.Unix(0, at).UTC()
+			found[id] = t
+			return true, nil
+		})
 	})
 	return found, err
 }
