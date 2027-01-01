@@ -60,6 +60,8 @@ WHEN is a time back such as 30m, 2h or 3d, or a date such as 2026-12-24 or
 				return Usagef("-n needs a number above 0.")
 			case *inputs && *stale:
 				return Usagef("use --inputs or --stale, not both.")
+			case *inputs && c.given("by"):
+				return Usagef("use --inputs without --by.")
 			case *inputs && len(args) == 0:
 				return Usagef("give the file.")
 			}

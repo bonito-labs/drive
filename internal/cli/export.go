@@ -728,7 +728,9 @@ func gitShortNames(ctx context.Context, dir string) ([]string, error) {
 }
 
 func writeGitLeftOut(w io.Writer, s gitio.Stats) {
-	if s.EmptyFolders > 0 {
+	if s.EmptyFolders == 1 {
+		fmt.Fprintln(w, "Left out: 1 empty folder, which git cannot keep.")
+	} else if s.EmptyFolders > 1 {
 		fmt.Fprintf(w, "Left out: %s empty folders, which git cannot keep.\n", count(s.EmptyFolders))
 	}
 	listSome(w, "Left out, as this access may not read them", s.Unreadable)

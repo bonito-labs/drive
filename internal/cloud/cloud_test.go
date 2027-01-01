@@ -121,6 +121,30 @@ func read(name string) string {
 	return string(data)
 }
 
+func TestFinishMissingStaging(t *testing.T) {
+	for _, phase := range []Step{Clearing, Filling, Cleaning} {
+		t.Run(string(phase), func(t *testing.T) {
+			data := filepath.Join(t.TempDir(), "data")
+			p := Place{ID: "log-1", From: data + ".leaving", Aside: filepath.Join(data, "leaving-old"), Leaving: true, Step: phase}
+			old := filepath.Join(p.Aside, "bonito.db")
+			write(t, old, "old")
+			if phase == Filling {
+				// The database moved, but the blocks may still be in staging.
+				write(t, filepath.Join(data, "bonito.db"), "new")
+			}
+			if err := p.Save(data); err != nil {
+				t.Fatal(err)
+			}
+			if err := Finish(data); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("missing staging or replacement database: %v", err)
+			}
+			if now, err := Of(data); err != nil || now == nil || *now != p || read(old) != "old" {
+				t.Fatalf("lost recovery state: %+v %v", now, err)
+			}
+		})
+	}
+}
+
 // A computer can go down at every point of an exchange.
 func TestExchangeCutShort(t *testing.T) {
 	defer func() { step = func() error { return nil } }()

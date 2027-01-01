@@ -81,7 +81,7 @@ func numbered(b *strings.Builder, n int, sign string, line string) {
 		line = cut(line, maxLine)
 	}
 	line = strings.Map(func(r rune) rune {
-		if strings.ContainsRune(breaks, r) {
+		if r == 0 || strings.ContainsRune(breaks, r) {
 			return '�'
 		}
 		return r

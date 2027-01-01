@@ -185,6 +185,13 @@ class DownloadBlocks(unittest.TestCase):
             f.write(data)
         return path, os.stat(path).st_ino
 
+    def test_negative_size_keeps_destination(self) -> None:
+        self.server.register_raw("negative", -1, [])
+        dest, _ = self._write_prior()
+        with self.assertRaises(Internal):
+            self.drive.download("negative", dest)
+        self.assertEqual(Path(dest).read_bytes(), b"prior-content")
+
     def test_repeated_blocks_fetched_once_per_download(self) -> None:
         expected = self.server.register("repeated", [BLOCK_A] * 5, executable=True)
         digest = hashlib.sha256(BLOCK_A).hexdigest()

@@ -120,7 +120,8 @@ func mountinfo(table string) []Point {
 	var out []Point
 	for line := range strings.Lines(table) {
 		before, after, ok := strings.Cut(line, " - ")
-		fields := strings.Fields(before)
+		// Only ASCII spaces separate fields. Other whitespace can be part of a path.
+		fields := strings.FieldsFunc(before, func(r rune) bool { return r == ' ' })
 		if !ok || len(fields) < 5 {
 			continue
 		}

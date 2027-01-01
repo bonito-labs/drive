@@ -20,7 +20,7 @@ function closing(text, from, delimiter) {
   return { ok: false, at: text.length };
 }
 
-function scan(text, delimiter, maxRows) {
+function scan(text, delimiter, maxRows, protectedDelimiters) {
   const rows = [];
   let row = [];
   let i = 0;
@@ -46,6 +46,10 @@ function scan(text, delimiter, maxRows) {
       const end = fieldEnd(text, i, delimiter);
       field = text.slice(i, end);
       i = end;
+    } else if (protectedDelimiters) {
+      for (const other of DELIMITERS) {
+        if (other !== delimiter && field.includes(other)) protectedDelimiters.add(other);
+      }
     }
     row.push(field);
     if (text[i] === delimiter) {
@@ -57,25 +61,30 @@ function scan(text, delimiter, maxRows) {
     }
     rows.push(row);
     row = [];
-    if (rows.length >= maxRows) return { rows, truncated: i < text.length };
+    if (rows.length >= maxRows) break;
   }
-  return { rows, truncated: false };
+  return { rows, truncated: i < text.length };
 }
 
 function sniff(text) {
   const sample = text.slice(0, SAMPLE);
-  let best = ",", bestScore = 0;
+  const candidates = [];
   for (const delimiter of DELIMITERS) {
-    const { rows } = scan(sample, delimiter, 20);
+    const protectedDelimiters = new Set();
+    const { rows } = scan(sample, delimiter, 20, protectedDelimiters);
     const widths = new Map();
     for (const row of rows) widths.set(row.length, (widths.get(row.length) ?? 0) + 1);
     let width = 1, hits = 0;
     for (const [w, n] of widths) if (w > 1 && n > hits) [width, hits] = [w, n];
     if (width === 1) continue;
-    const score = hits / rows.length + Math.min(width, 100) / 1000;
-    if (score > bestScore) [best, bestScore] = [delimiter, score];
+    candidates.push({ delimiter, consistency: hits / rows.length, width, protectedDelimiters });
   }
-  return best;
+  candidates.sort((a, b) => b.consistency - a.consistency || b.width - a.width);
+  const best = candidates[0];
+  if (!best) return ",";
+  // Only break a consistency tie if the extra columns split a quoted field.
+  return candidates.find(c => c.consistency === best.consistency &&
+    c.protectedDelimiters.has(best.delimiter))?.delimiter ?? best.delimiter;
 }
 
 /**

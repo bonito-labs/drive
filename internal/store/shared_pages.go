@@ -42,7 +42,7 @@ func (q *conn) rawPage(pgno uint32, size int) ([]byte, error) {
 		return nil, fmt.Errorf("page %d: %w", pgno, err)
 	}
 	if len(data) != size {
-		data = make([]byte, size)
+		return nil, fmt.Errorf("page %d has %d bytes, expected %d", pgno, len(data), size)
 	}
 	return data, nil
 }

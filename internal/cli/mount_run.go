@@ -49,20 +49,23 @@ func init() {
 // mountRecord is mount.json. It says what a private folder of a mount is for,
 // and how to reach the process while one runs.
 type mountRecord struct {
-	Server  string `json:"server"`
-	URL     string `json:"url"`
-	Drive   string `json:"drive"`
-	DriveID string `json:"drive_id"`
-	Prefix  string `json:"prefix,omitempty"`
-	As      string `json:"as,omitempty"`      // the agent whose access it uses, instead of the person's
-	Scope   string `json:"scope,omitempty"`   // the folder that agent was connected to
-	Token   string `json:"token,omitempty"`   // the sum of a token from the environment
-	Session string `json:"session,omitempty"` // of the agent that asked for it
-	Folder  string `json:"folder"`
-	Cache   int64  `json:"cache,omitempty"`
-	PID     int    `json:"pid,omitempty"`
-	Address string `json:"address,omitempty"`
-	Key     string `json:"key,omitempty"`
+	Server      string `json:"server"`
+	URL         string `json:"url"`
+	MountOrigin string `json:"mount_origin,omitempty"`
+	// Preserve an older name-based directory when resaving under an alias.
+	KeyAlias string `json:"key_alias,omitempty"`
+	Drive    string `json:"drive"`
+	DriveID  string `json:"drive_id"`
+	Prefix   string `json:"prefix,omitempty"`
+	As       string `json:"as,omitempty"`      // the agent whose access it uses, instead of the person's
+	Scope    string `json:"scope,omitempty"`   // the folder that agent was connected to
+	Token    string `json:"token,omitempty"`   // the sum of a token from the environment
+	Session  string `json:"session,omitempty"` // of the agent that asked for it
+	Folder   string `json:"folder"`
+	Cache    int64  `json:"cache,omitempty"`
+	PID      int    `json:"pid,omitempty"`
+	Address  string `json:"address,omitempty"`
+	Key      string `json:"key,omitempty"`
 
 	AppendLogs []string `json:"append_logs,omitempty"`
 
@@ -142,6 +145,29 @@ func asWords(as string) string {
 	return " as " + clean(as)
 }
 
+func (r mountRecord) matchesServer(s config.Server) bool {
+	address := strings.TrimRight(r.URL, "/")
+	return address != "" && (address == strings.TrimRight(s.URL, "/") ||
+		s.MountOrigin != "" && s.MountOrigin == cmp.Or(r.MountOrigin, address))
+}
+
+// Server names are local aliases and can be reassigned to another server.
+func (r mountRecord) stateKey() string {
+	return r.keyFor(cmp.Or(r.MountOrigin, strings.TrimRight(r.URL, "/")))
+}
+
+func (r mountRecord) keyFor(server string) string {
+	sum := sha256.Sum256([]byte(server + "\x00" + r.DriveID + "\x00" + r.Prefix + "\x00" + r.who()))
+	return "s-" + hex.EncodeToString(sum[:12])
+}
+
+func (r mountRecord) validStateKey() bool {
+	key := filepath.Base(r.state)
+	return key == r.stateKey() || key == mountKey(r.DriveID, r.Prefix, r.who()) ||
+		key == r.keyFor(cmp.Or(r.KeyAlias, r.Server, r.URL))
+}
+
+// mountKey is the original directory name, before mounts were separated by server.
 func mountKey(id, prefix, who string) string {
 	if !plainID.MatchString(id) || prefix != "" || who != "" {
 		text := id + "\x00" + prefix
@@ -277,13 +303,16 @@ func connectMount(env Env, r mountRecord) func(context.Context) (api.Drive, erro
 			if err != nil {
 				return nil, err
 			}
+			if r.URL != "" && !r.matchesServer(s) {
+				return nil, api.Errorf(api.CodeUnauthorized, "This mount belongs to a different server. Check the server address before reconnecting.")
+			}
 			// The journal supplies the session on each commit. A connection default
 			// would claim older saves whose session is unknown.
 			return client.New(client.Config{URL: s.URL, Token: s.Token, Fingerprint: s.Fingerprint, Patience: -1, Moved: savedMove(env.Getenv, s)}).Open(ctx, r.DriveID)
 		}
 		s, _, err := c.Pick(r.Server + "/" + r.DriveID)
-		if err != nil {
-			i := slices.IndexFunc(c.Servers, func(s config.Server) bool { return s.URL == r.URL })
+		if err != nil || !r.matchesServer(s) {
+			i := slices.IndexFunc(c.Servers, r.matchesServer)
 			if i < 0 {
 				return nil, api.Errorf(api.CodeUnauthorized, "This computer is signed out of %s. Run bonito login %s.", cmp.Or(r.Server, r.URL), r.URL)
 			}

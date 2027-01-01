@@ -51,13 +51,15 @@ func (e *AmbiguousError) Error() string {
 
 const maxLines = 20
 
+var errSameText = errors.New("The old and new text are the same.")
+
 // Apply makes the edits in order, each on the result of the one before. All of
 // them succeed or the text is not changed.
 func Apply(text string, edits []Edit) (string, error) {
 	for i, e := range edits {
 		switch {
 		case e.Old == e.New:
-			return "", errors.New("The old and new text are the same.")
+			return "", errSameText
 		case e.Old == "":
 			if text != "" {
 				return "", errors.New("The old text is empty. Give the text to replace.")
@@ -66,9 +68,13 @@ func Apply(text string, edits []Edit) (string, error) {
 			continue
 		}
 		old, replacement := e.Old, e.New
-		// Text typed with plain line ends must not mix them into a CRLF file.
-		if usesCRLF(text) && !strings.Contains(old+replacement, "\r") {
-			old, replacement = crlf(old), crlf(replacement)
+		// Match the whole CRLF even when only the replacement spells it out.
+		// Otherwise a leading LF matches halfway through a line ending.
+		if usesCRLF(text) && !strings.Contains(old, "\r") {
+			old = crlf(old)
+			if !strings.Contains(replacement, "\r") {
+				replacement = crlf(replacement)
+			}
 		}
 		at := strings.Index(text, old)
 		if at < 0 {
@@ -77,6 +83,9 @@ func Apply(text string, edits []Edit) (string, error) {
 		}
 		if at < 0 {
 			return "", &NotFoundError{Index: i, Hint: hint(text, e.Old)}
+		}
+		if old == replacement {
+			return "", errSameText
 		}
 		if e.All {
 			text = strings.ReplaceAll(text, old, replacement)

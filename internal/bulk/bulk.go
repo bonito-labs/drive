@@ -248,7 +248,7 @@ func (r *run) pack(ctx context.Context, queue, ready <-chan *job, batches chan<-
 	}
 	add := func(j *job) {
 		if j.err != nil {
-			r.refuse(j, j.err)
+			r.refuse(ctx, j, j.err)
 			r.budget.Release(j.weight)
 			return
 		}
@@ -448,7 +448,10 @@ func (r *run) commit(ctx context.Context, batch []*job) {
 		for _, j := range batch {
 			// JSON would turn bytes that are not UTF-8 into another name.
 			if _, err := names.Clean(j.file.Path); err != nil {
-				r.refuse(j, err)
+				r.refuse(ctx, j, err)
+				if ctx.Err() != nil {
+					return
+				}
 				continue
 			}
 			op := api.Op{Kind: api.OpPut, Path: j.file.Path, Base: j.file.Base, Content: j.content, Exec: j.file.Exec, OnConflict: r.opt.OnConflict}
@@ -494,7 +497,7 @@ func (r *run) commit(ctx context.Context, batch []*job) {
 					r.take(ctx, j)
 				}
 				if j.err != nil {
-					r.refuse(j, j.err)
+					r.refuse(ctx, j, j.err)
 				} else {
 					kept = append(kept, j)
 				}
@@ -507,7 +510,7 @@ func (r *run) commit(ctx context.Context, batch []*job) {
 			}
 			fallthrough
 		default:
-			r.refuse(batch[refusal.Op], refusal)
+			r.refuse(ctx, batch[refusal.Op], refusal)
 			batch = append(batch[:refusal.Op], batch[refusal.Op+1:]...)
 			key = api.NewKey()
 			// Many refusals would each send the whole batch once more.
@@ -541,8 +544,8 @@ func (r *run) confirm(batch []*job, result api.CommitResult) {
 	r.tell()
 }
 
-func (r *run) refuse(j *job, err error) {
-	if errors.Is(err, context.Canceled) {
+func (r *run) refuse(ctx context.Context, j *job, err error) {
+	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
 		return
 	}
 	r.mu.Lock()

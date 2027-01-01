@@ -5,6 +5,16 @@ import (
 	"testing"
 )
 
+func TestRestoreToRootDoesNotRestoreInPlace(t *testing.T) {
+	r := newRig(t)
+	r.write("a/note", "old")
+	r.write("a/note", "current")
+	for _, to := range []string{"/", ".", ""} {
+		r.expect(ExitUsage, "", "--to needs", "restore", "--rev", "1", "--to", to, "a/note")
+		r.expect(0, "current", "", "cat", "a/note")
+	}
+}
+
 func TestRestoreToATakenPlaceSaysSoBeforehand(t *testing.T) {
 	r := newRig(t)
 	r.write("a/Note.txt", "one")

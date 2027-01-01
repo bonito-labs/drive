@@ -67,7 +67,10 @@ export function useDropFolder(store, path, folderID) {
       event.preventDefault();
       event.stopPropagation();
       if (hasEntries(event)) dropEntries(store, path, folderID).catch(toastError);
-      else uploadTo(store, path, event.dataTransfer.items, folderID);
+      else {
+        const { items, files } = event.dataTransfer;
+        uploadTo(store, path, items?.length ? items : files, folderID);
+      }
     },
   }];
 }

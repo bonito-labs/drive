@@ -65,7 +65,7 @@ func (o office) part(name string, visit func(xml.Token)) error {
 	d.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) { return in, nil }
 	for depth := 0; ; {
 		o.step()
-		t, err := d.RawToken()
+		t, err := d.Token()
 		switch {
 		case limit.N <= 0:
 			return errFull
@@ -291,6 +291,7 @@ func (o office) shared() ([]string, error) {
 func (o office) sheet(part, name string, shared []string) error {
 	var kind, ref string
 	var value []byte
+	phonetic := 0
 	inValue, column, next := 0, 0, 0 // column is where the row has got to, next where a cell that names none goes
 	return o.part(part, func(t xml.Token) {
 		switch t := t.(type) {
@@ -302,11 +303,15 @@ func (o office) sheet(part, name string, shared []string) error {
 				kind, ref, value = attr(t, "t"), attr(t, "r"), value[:0]
 			case "v", "t":
 				inValue++
+			case "rPh":
+				phonetic++
 			}
 		case xml.EndElement:
 			switch t.Name.Local {
 			case "v", "t":
 				inValue--
+			case "rPh":
+				phonetic--
 			case "row":
 				o.sep('\n')
 			case "c":
@@ -342,7 +347,7 @@ func (o office) sheet(part, name string, shared []string) error {
 				o.write(strings.NewReplacer("\r", " ", "\n", " ", "\t", " ").Replace(s))
 			}
 		case xml.CharData:
-			if inValue > 0 && len(value) < maxOneOut {
+			if inValue > 0 && phonetic == 0 && len(value) < maxOneOut {
 				value = append(value, t...)
 			}
 		}

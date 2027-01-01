@@ -40,6 +40,11 @@ func (c *conn) AcceptDraft(ctx context.Context, draft string, req api.AcceptRequ
 	return post[api.Acceptance](ctx, c, drivePath(draft)+"/accept", req, true)
 }
 
+// Use a separate route so older servers cannot mistake this for an unconditional drop.
+func (c *conn) DropUnusedDraft(ctx context.Context, draft string) error {
+	return c.do(ctx, http.MethodPost, drivePath(draft)+"/drop-unused", nil)
+}
+
 func (c *conn) DropDraft(ctx context.Context, draft string) error {
 	return c.do(ctx, http.MethodPost, drivePath(draft)+"/drop", nil)
 }

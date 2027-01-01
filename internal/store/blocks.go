@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"sync/atomic"
@@ -111,7 +112,7 @@ func (d *Disk) replace(hash string, data []byte) error {
 }
 
 func (d *Disk) syncFolder(dir string) error {
-	if !d.early {
+	if !d.early || runtime.GOOS == "windows" {
 		return syncDir(dir)
 	}
 	folder, err := os.Open(dir)

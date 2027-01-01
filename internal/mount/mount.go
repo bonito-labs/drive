@@ -187,16 +187,15 @@ func Detach(ctx context.Context, dir string, force bool) error {
 }
 
 // prepare makes sure that there is an empty folder, and returns its real path.
-func prepare(ctx context.Context, dir, state string) (real string, made bool, err error) {
+func prepare(ctx context.Context, dir, state string) (path string, made bool, err error) {
 	if err := Clear(ctx, state); err != nil {
 		return "", false, fmt.Errorf("The last mount of this drive cannot be removed: %w", err)
 	}
 	if err := free(dir); err != nil {
 		return "", false, err
 	}
-	if real, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = real
-	}
+	// Keep cleanup independent of parent links even when the folder is new.
+	dir = real(dir)
 	list, err := os.ReadDir(dir)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):

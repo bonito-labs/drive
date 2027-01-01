@@ -65,12 +65,11 @@ func (j *job) clash(r region, took [3][]hunk) string {
 	}
 	noun := j.noun()
 	o, t := took[inOurs], took[inTheirs]
-	lo, hi := max(o[0].lo, t[0].lo), min(o[len(o)-1].hi, t[len(t)-1].hi)
 	mine, other := r.to[inOurs]-r.from[inOurs], r.to[inTheirs]-r.from[inTheirs]
 	switch {
 	case r.from[inBase] == r.to[inBase]:
 		return "Both added something " + after(noun, r.from[inOurs]) + "."
-	case lo >= hi:
+	case !overlap(o, t):
 		return mayDepend
 	case mine == 0 && other == 0:
 		return "Both removed some of the same " + noun + "s " + after(noun, r.from[inOurs]) + "."
@@ -82,6 +81,21 @@ func (j *job) clash(r region, took [3][]hunk) string {
 		return "One side deleted " + at + ", the other changed it."
 	}
 	return "Both changed " + at + "."
+}
+
+// Alternating edits can touch across a region without sharing a base line.
+func overlap(a, b []hunk) bool {
+	for len(a) > 0 && len(b) > 0 {
+		if max(a[0].lo, b[0].lo) < min(a[0].hi, b[0].hi) {
+			return true
+		}
+		if a[0].hi <= b[0].hi {
+			a = a[1:]
+		} else {
+			b = b[1:]
+		}
+	}
+	return false
 }
 
 // sameCell names a cell of a table with ids that both sides changed.
@@ -101,6 +115,8 @@ func (j *job) sameCell(r region) string {
 		t, inT := j.ids[inTheirs][id]
 		at := " (" + clean(header[c], 40) + " " + clean(id, 40) + ")"
 		switch {
+		case inO && inT && j.all[inOurs][o] == j.all[inTheirs][t]:
+			continue
 		case inO && !inT && j.all[inOurs][o] != j.all[inBase][i]:
 			return "One side deleted row " + strconv.Itoa(o+1) + at + " and the other changed it."
 		case !inO && inT && j.all[inTheirs][t] != j.all[inBase][i]:
@@ -108,7 +124,7 @@ func (j *job) sameCell(r region) string {
 		case inO && inT && j.all[inOurs][o] != j.all[inBase][i] && j.all[inTheirs][t] != j.all[inBase][i]:
 			mine, other := cells(j.all[inOurs][o], j.comma), cells(j.all[inTheirs][t], j.comma)
 			for k, name := range header {
-				if mine[k] != was[k] && other[k] != was[k] {
+				if mine[k] != was[k] && other[k] != was[k] && mine[k] != other[k] {
 					return "Both changed " + clean(name, 40) + " in row " + strconv.Itoa(o+1) + at + "."
 				}
 			}
@@ -118,7 +134,7 @@ func (j *job) sameCell(r region) string {
 	for i := r.from[inOurs]; i < r.to[inOurs]; i++ {
 		id := strings.TrimSpace(cells(j.all[inOurs][i], j.comma)[c])
 		if _, was := j.ids[inBase][id]; !was {
-			if _, both := j.ids[inTheirs][id]; both {
+			if t, both := j.ids[inTheirs][id]; both && j.all[inOurs][i] != j.all[inTheirs][t] {
 				return "Both added " + clean(header[c], 40) + " " + clean(id, 40) + "."
 			}
 		}

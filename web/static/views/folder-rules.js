@@ -71,6 +71,11 @@ function Rules({ rules, always = [], write }) {
 }
 
 export function FolderRules({ info }) {
+  // Keep the last response during a refresh only for the same drive.
+  return html`<${DriveRules} key=${info.id} info=${info} />`;
+}
+
+function DriveRules({ info }) {
   // Like People, refresh with the drive list. An invitation can change the built-in rule.
   const { data, error, reload } = useLoad((signal) => request("GET", `/v1/drives/${encodeURIComponent(info.id)}/rules`, { signal }), [info]);
   return html`<section class="folder-rules" aria-labelledby="folder-rules-title">

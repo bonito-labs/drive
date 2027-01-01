@@ -246,7 +246,11 @@ func (j *job) twice() string {
 	for _, i := range other {
 		for _, n := range names(i) {
 			if known[n] && !(j.kind.family == code && j.standing(n.text, i)) {
-				return "Both added \"" + clean(strings.TrimLeft(n.text, "@=0"), 40) + "\"."
+				label := n.text
+				if label[0] == '@' || label[0] == '=' || j.kind.family == code && label[0] == '0' {
+					label = label[1:]
+				}
+				return "Both added \"" + clean(label, 40) + "\"."
 			}
 		}
 	}

@@ -1,0 +1,28 @@
+.review-inbox {
+  overflow-y: auto;
+  padding: 24px var(--inset);
+  container-type: inline-size;
+}
+.review-inbox > * { max-width: 800px; margin-inline: auto; }
+.review-inbox > p, .review-inbox a :is(p, span, svg) { color: var(--soft); }
+.review-inbox h2 { margin: 24px 0 8px; font-size: 14px; }
+.review-inbox ul { list-style: none; }
+.review-inbox li { border-top: 1px solid var(--line); }
+.review-inbox a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 8px;
+  color: var(--text);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.review-inbox a:hover { background: var(--hover); text-decoration: none; }
+.review-inbox strong { font-size: 14px; font-weight: 550; }
+.review-inbox a p { margin-top: 4px; }
+@container (max-width: 380px) {
+  .review-inbox a { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+  .review-inbox a > span { grid-column: 1; }
+  .review-inbox a > svg { grid-column: 2; grid-row: 1 / 3; }
+}

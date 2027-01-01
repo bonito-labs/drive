@@ -264,3 +264,23 @@ func TestWatchSaysWhyItCannotStart(t *testing.T) {
 	_, err := d.Watch(t.Context(), 0)
 	clear(t, err, api.CodeForbidden)
 }
+
+func TestRefusalSizeLimit(t *testing.T) {
+	const reply = `{"error":{"code":"not_found","message":"missing"}}`
+	body := reply + strings.Repeat(" ", maxRefusal-len(reply))
+	for name, extra := range map[string]string{"at limit": "", "extra whitespace": " ", "trailing data": "!"} {
+		t.Run(name, func(t *testing.T) {
+			_, a := serve(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusBadRequest)
+				io.WriteString(w, body+extra)
+			})
+			_, err := a.Me(t.Context())
+			if extra == "" {
+				clear(t, err, api.CodeNotFound, "missing")
+			} else {
+				clear(t, err, api.CodeInvalid, "not as a Bonito server")
+			}
+		})
+	}
+}

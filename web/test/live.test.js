@@ -4,7 +4,7 @@ import { follow } from "../static/lib/live.js";
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-function world({ random = () => 1 } = {}) {
+function world({ random = () => 1, onState } = {}) {
   let now = 0;
   let nextTimer = 1;
   const timers = new Map();
@@ -91,7 +91,7 @@ function world({ random = () => 1 } = {}) {
   w.stop = follow(drive, 0, {
     onChanges: (changes) => w.got.push(...changes.map((c) => c.seq)),
     onHolds: () => w.states.push("holds"),
-    onState: (state) => w.states.push(state),
+    onState: onState ?? ((state) => w.states.push(state)),
     onClosed: () => w.states.push("closed"),
     signal: w.controller.signal,
     EventSource: Source,
@@ -251,6 +251,25 @@ test("stopping closes everything and calls nothing more", async () => {
   await w.advance(60000);
   assert.deepEqual([w.sources.length, w.asked.length, w.got.length, w.timerCount()], [1, 1, 0, 0]);
   assert.deepEqual(w.states, ["live"]);
+});
+
+test("stopping from the reconnecting callback leaves no retry timers", async () => {
+  for (const failure of ["stream", "fetch"]) {
+    const w = world({
+      onState(state) {
+        if (state === "reconnecting") w.stop();
+      },
+    });
+    if (failure === "stream") {
+      w.source().onerror();
+    } else {
+      w.broken = 500;
+      w.source().open();
+    }
+    await tick();
+    assert.equal(w.source().readyState, 2, failure);
+    assert.equal(w.timerCount(), 0, failure);
+  }
 });
 
 test("a drive that is gone or closed to this person ends it", async () => {

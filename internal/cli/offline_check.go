@@ -164,7 +164,7 @@ func offlineMount(dir, mount string) (mountRecord, error) {
 		return found, errors.New("This mount has not closed cleanly. Unmount it before checking.")
 	}
 	if found.DriveID == "" || found.who() != "" || found.Scope != "" || found.Prefix != "" ||
-		filepath.Base(found.state) != mountKey(found.DriveID, "", "") {
+		!found.validStateKey() {
 		return found, errors.New("Cannot verify a personal, full-drive mount at that path.")
 	}
 	return found, nil

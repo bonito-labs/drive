@@ -72,6 +72,7 @@ main() {
 		/*) ;;
 		*) dir=$(pwd)/$dir ;;
 	esac
+	while [ "$dir" != / ] && [ "${dir%/}" != "$dir" ]; do dir=${dir%/}; done
 
 	version=${BONITO_VERSION:-}
 	version=${version#v}
@@ -133,6 +134,8 @@ main() {
 
 	mkdir -p "$dir" || die "cannot create $dir. Set BONITO_INSTALL_DIR to a folder you can write."
 	[ ! -d "$dir/bonito" ] || die "$dir/bonito is a folder. Move it, or set BONITO_INSTALL_DIR."
+	next=up
+	if [ -f "$dir/bonito" ]; then next=help; fi
 	staged=$dir/.bonito.new.$$
 	cp "$work/files/bonito" "$staged" || die "cannot write to $dir. Set BONITO_INSTALL_DIR to a folder you can write."
 	chmod 755 "$staged"
@@ -140,25 +143,33 @@ main() {
 	mkdir -p "$docs" || die "cannot create $docs for the licenses. Nothing was installed. Set BONITO_INSTALL_DIR to a folder you can write."
 	for file in LICENSE THIRD_PARTY_NOTICES NOTICE; do
 		[ -f "$work/files/$file" ] || continue
-		cp "$work/files/$file" "$docs/$file" && chmod 644 "$docs/$file" ||
+		[ ! -d "$docs/$file" ] && cp "$work/files/$file" "$docs/$file" && chmod 644 "$docs/$file" ||
 			die "cannot write the licenses to $docs. The program was not changed."
 	done
-	mv -f "$staged" "$dir/bonito" || die "cannot replace $dir/bonito. Nothing was changed."
+	mv -f "$staged" "$dir/bonito" || die "cannot replace $dir/bonito. The program was not changed."
 	staged=""
 
 	say "Installed bonito $version to $dir/bonito"
 	say "Licenses are in $docs"
-	case ":${PATH:-}:" in
-		*":$dir:"*) say "Run: bonito help" ;;
+	case $(command -v bonito || true) in
+		"$dir/bonito") say "Run: bonito $next" ;;
 		*)
 			# The line to run has to work as pasted, without the PATH.
 			program=$dir/bonito
 			case $program in
 				*[!A-Za-z0-9/._-]*) program="'$(printf '%s' "$program" | sed "s/'/'\\\\''/g")'" ;;
 			esac
-			say "Run: $program up"
-			say "$dir is not on your PATH. To type just bonito in this terminal, paste:"
-			say "  export PATH=\"$dir:\$PATH\""
+			say "Run: $program $next"
+			case $dir in
+				*:*) say "A folder containing ':' cannot be added to PATH. Use the full path above."; return 0 ;;
+			esac
+			case ":${PATH:-}:" in
+				*":$dir:"*) say "Another bonito takes precedence on your PATH." ;;
+				*) say "$dir is not on your PATH." ;;
+			esac
+			say "To type just bonito in this terminal, paste:"
+			escaped=$(printf '%s' "$dir" | sed 's/["$`\\]/\\&/g')
+			say "  export PATH=\"$escaped:\$PATH\""
 			say "To keep that, add the same line to your shell's startup file."
 			;;
 	esac

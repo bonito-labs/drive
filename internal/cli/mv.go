@@ -60,7 +60,7 @@ retry. If FROM no longer names that file, mv exits 4 without moving it.
 					return about(to, err)
 				}
 				into = err == nil && e.Kind == api.Folder
-				if fileID != "" && into {
+				if into {
 					folder = e.ID
 				}
 			}
@@ -68,7 +68,7 @@ retry. If FROM no longer names that file, mv exits 4 without moving it.
 				return Usagef("to move several things, TO must be a folder. End it in \"/\" to make one.")
 			}
 			var ops []api.Op
-			if fileID != "" && folder == "" {
+			if folder == "" {
 				parent := to
 				if !into {
 					parent, _ = names.Split(to)
@@ -121,8 +121,8 @@ retry. If FROM no longer names that file, mv exits 4 without moving it.
 	})
 }
 
-// moveFolder finds the nearest existing folder to pin during a guarded
-// move. The top of the drive cannot move and needs no check.
+// moveFolder finds the nearest existing folder to pin during the move.
+// The top of the drive cannot move and needs no check.
 func moveFolder(ctx context.Context, d api.Drive, path string) (api.Entry, error) {
 	for ; path != ""; path, _ = names.Split(path) {
 		e, err := d.Stat(ctx, path)

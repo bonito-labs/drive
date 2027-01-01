@@ -109,11 +109,11 @@ func (c *cutter) cut(text []byte, yield func(wordAt)) {
 			i++
 		case joiner:
 			if len(c.word) > 0 && i+1 < len(text) && wordStarts(text[i+1:]) {
-				if c.digits && asciiClass[text[i+1]] == digit {
+				c.endPart(yield)
+				if c.digits && asciiClass[text[i+1]] == digit && len(c.name) < maxWord {
 					// 3.14 keeps its point, so that it is not 314.
 					c.name = append(c.name, text[i])
 				}
-				c.endPart(yield)
 			} else {
 				c.endName(yield)
 			}
@@ -190,6 +190,7 @@ func (c *cutter) addRune(at, end int, r rune) {
 	c.begin(at)
 	if len(c.word) < maxWord {
 		c.word = appendFolded(c.word, r)
+		c.word = c.word[:min(len(c.word), maxWord)]
 	}
 	c.digits = c.digits && unicode.IsNumber(r)
 	c.nameEnd = end
@@ -241,9 +242,7 @@ func (c *cutter) endPart(yield func(wordAt)) {
 	if len(c.word) == 0 {
 		return
 	}
-	if len(c.name)+len(c.word) <= maxWord {
-		c.name = append(c.name, c.word...)
-	}
+	c.name = append(c.name, c.word[:min(len(c.word), maxWord-len(c.name))]...)
 	yield(wordAt{hashWord(stem(c.word)), c.partStart, c.nameEnd, c.pos, part})
 	c.pos++
 	c.parts++

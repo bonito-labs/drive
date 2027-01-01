@@ -5,10 +5,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/bonito-labs/drive/internal/api"
 )
+
+func TestHelpAndVersionReportOutputFailure(t *testing.T) {
+	for _, args := range [][]string{nil, {"help"}, {"-h"}, {"--help"}, {"version"}} {
+		var stderr bytes.Buffer
+		env := Env{Getenv: func(string) string { return "" }, Stdout: closedOutput{}, Stderr: &stderr}
+		if status := run(t.Context(), env, args); status != ExitFailed || !strings.Contains(stderr.String(), "closed") {
+			t.Errorf("%v: status %d, stderr %q", args, status, stderr.String())
+		}
+	}
+}
 
 func TestExitStatus(t *testing.T) {
 	stale := api.Errorf(api.CodeStale, "a.md changed since you read it.")

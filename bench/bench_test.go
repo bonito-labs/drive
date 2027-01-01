@@ -54,6 +54,43 @@ func report(metrics map[string]Metric) *Report {
 	}
 }
 
+func TestGetReportFields(t *testing.T) {
+	r := report(map[string]Metric{
+		"time":  distribution("ms", []float64{1, 2}),
+		"zero":  distribution("ms", []float64{0}),
+		"empty": distribution("ms", nil),
+		"rate":  rate("ops/s", 0, 2),
+	})
+	r.Scenarios = append([]*Result{nil}, r.Scenarios...)
+	data, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "report.json")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		metric, field, want string
+		status              int
+	}{
+		{"time", "mean", "1.5\n", 0},
+		{"time", "samples", "2\n", 0},
+		{"time", "value", "", 2},
+		{"zero", "p95", "0\n", 0},
+		{"empty", "p95", "", 2},
+		{"rate", "value", "0\n", 0},
+		{"rate", "p95", "", 2},
+		{"params", "n", "1\n", 0},
+	} {
+		var out, diagnostic bytes.Buffer
+		status := getCommand([]string{path, "s", c.metric, c.field}, &out, &diagnostic)
+		if status != c.status || out.String() != c.want {
+			t.Errorf("get %s %s returned %d, %q, want %d, %q (%s)", c.metric, c.field, status, out.String(), c.status, c.want, diagnostic.String())
+		}
+	}
+}
+
 func TestCompare(t *testing.T) {
 	latency := func(p50, p95 float64) Metric {
 		return Metric{Unit: "ms", Better: "lower", Samples: 50, P50: p50, P95: p95, P99: p95}

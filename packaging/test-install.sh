@@ -102,6 +102,17 @@ done
 grep -qF '"spdxVersion": "SPDX-2.3"' "$site/0.0.1/bonito_0.0.1.spdx.json" || fail "no SBOM"
 ok "every archive holds the licenses, and there is an SBOM"
 
+for stale in bonito_0.0.2.spdx.json bonito_0.0.2_windows_amd64.zip bonito_0.0.2_linux_arm64.tar.gz; do
+	mkdir "$site/$stale.dir"
+	echo original >"$site/$stale.dir/$stale"
+	if bash "$root/scripts/release.sh" 0.0.1 "$site/$stale.dir" >"$work/log" 2>&1; then
+		fail "release accepted a directory containing $stale"
+	fi
+	grep -qF "belongs to another release" "$work/log" || fail "unexpected failure for $stale"
+	grep -qx original "$site/$stale.dir/$stale" || fail "previous release changed"
+done
+ok "a release refuses to mix versions and leaves previous files intact"
+
 bash "$root/scripts/release.sh" 0.0.1 "$site/again" >"$work/log" 2>&1 || fail "release.sh again"
 cmp "$site/0.0.1/SHA256SUMS" "$site/again/SHA256SUMS" || fail "two builds of one version differ"
 ok "a second build gives the same bytes"
@@ -249,6 +260,22 @@ said "Run: bonito help"
 no_leftovers
 ok "upgrade over an existing binary"
 
+install "$url/0.0.2" || fail "upgrade outside PATH"
+said "Run: '$bin/bonito' help"
+said "export PATH=\"$bin:\$PATH\""
+ok "upgrade outside PATH prints the installed command"
+
+other="$work/other \$build/bin"
+install "$url/0.0.1" BONITO_INSTALL_DIR="$other/" PATH="$other:$path" || fail "clean install on PATH"
+said "Run: bonito up"
+install "$url/0.0.2" BONITO_INSTALL_DIR="$other" PATH="$bin:$other:$path" || fail "shadowed upgrade"
+said "Run: '$other/bonito' help"
+said "Another bonito takes precedence"
+advice=$(sed -n 's/^  export PATH=/export PATH=/p' "$work/log")
+[ "$(env -i PATH="$bin:$other:$path" sh -c "$advice
+command -v bonito")" = "$other/bonito" ] || fail "PATH advice selects the wrong program"
+ok "PATH advice selects the new copy even when another comes first"
+
 install "$url/0.0.1" BONITO_VERSION=v0.0.1 || fail "BONITO_VERSION"
 is_version "$bin" 0.0.1
 if install "$url/0.0.1" BONITO_VERSION=9.9.9; then fail "unknown version installed"; fi
@@ -271,6 +298,13 @@ said "for the licenses. Nothing was installed."
 [ -z "$(ls -A "$work/blocked/bin")" ] || fail "a program was installed without its licenses"
 no_leftovers
 ok "no program without its licenses"
+
+mv "$docs/LICENSE" "$docs/LICENSE.tmp"
+mkdir "$docs/LICENSE"
+refused "license destination is a directory" "$url/0.0.2" "cannot write the licenses"
+[ ! -e "$docs/LICENSE/LICENSE" ] || fail "license copied into a directory"
+rmdir "$docs/LICENSE"
+mv "$docs/LICENSE.tmp" "$docs/LICENSE"
 
 cp -R "$site/0.0.2" "$site/tampered"
 for f in "$site/tampered/"*.tar.gz; do printf x >>"$f"; done

@@ -107,38 +107,49 @@ function useTrash(store, wanted) {
 function useMatches(store, text) {
   const [state, setState] = useState({ text: "" });
   const [turn, setTurn] = useState(0);
+  const pending = useRef(null);
   useEffect(() => {
     if (!text) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
+      // Restores can arrive while the search is reading an older snapshot.
+      const missed = pending.current = [];
       store.api.listAll({ ...EVERY, glob: globForSearch(text) }, { signal: controller.signal }).then(
-        ({ entries }) => setState({ text, entries: new Map(entries.map((entry) => [entry.id, entry])) }),
-        (error) => controller.signal.aborted || setState({ text, error }),
+        ({ entries }) => {
+          if (controller.signal.aborted) return;
+          pending.current = null;
+          const matches = new Map(entries.map((entry) => [entry.id, entry]));
+          for (const change of missed) applyChange(matches, change);
+          setState({ text, entries: matches });
+        },
+        (error) => {
+          if (controller.signal.aborted) return;
+          pending.current = null;
+          setState({ text, error });
+        },
       );
     }, 150);
     return () => {
       clearTimeout(timer);
       controller.abort();
+      pending.current = null;
     };
   }, [store, text, turn]);
-  useChanges(store, (changes) => {
-    if (!text) return;
-    if (changes.some((change) => change.kind === "delete")) return setTurn((n) => n + 1);
+  const update = (changes) => {
+    for (const change of changes) pending.current?.push(change);
     setState((old) => {
       if (!old.entries) return old;
       const entries = new Map(old.entries);
       for (const change of changes) applyChange(entries, change);
-      return { ...old, entries };
-    });
-  });
-  const retire = (restored) => {
-    setState((old) => {
-      if (!old.entries) return old;
-      const entries = new Map(old.entries);
-      for (const entry of restored) applyChange(entries, { kind: "restore", entry });
       return entries.size === old.entries.size ? old : { ...old, entries };
     });
   };
+  useChanges(store, (changes) => {
+    if (!text) return;
+    if (changes.some((change) => change.kind === "delete")) return setTurn((n) => n + 1);
+    update(changes);
+  });
+  const retire = (restored) => update(restored.map((entry) => ({ kind: "restore", entry })));
   return state.text === text ? { entries: state.entries ?? null, error: state.error, retire, reload: () => setTurn((n) => n + 1) } : { entries: null, retire };
 }
 

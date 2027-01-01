@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -109,7 +110,12 @@ func run(ctx context.Context, env Env, args []string) int {
 		args = append(slices.Clone(args[1:]), "--help")
 	}
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
-		help(env.Stdout)
+		out := bufio.NewWriter(env.Stdout)
+		help(out)
+		if err := out.Flush(); err != nil {
+			fmt.Fprintf(env.Stderr, "bonito help: %v\n", err)
+			return ExitFailed
+		}
 		return 0
 	}
 	command, rest, ok := find(args)

@@ -270,7 +270,7 @@ func reviewMount(w io.Writer, dir, id string, undo bool) error {
 			return unsafe
 		}
 		r, err := readMount(state)
-		if err != nil || r.Folder == "" || r.DriveID == "" || entry.Name() != mountKey(r.DriveID, r.Prefix, r.who()) {
+		if err != nil || r.Folder == "" || r.DriveID == "" || !r.validStateKey() {
 			return unsafe
 		}
 		change, folder = found, clean(r.Folder)

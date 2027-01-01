@@ -20,6 +20,10 @@ func lockFile(name string) (*os.File, error) {
 	return f, nil
 }
 
+func lockShared(f *os.File) error {
+	return windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &windows.Overlapped{})
+}
+
 func unlock(f *os.File) error { return f.Close() }
 
 func sharingViolation(err error) bool { return errors.Is(err, windows.ERROR_SHARING_VIOLATION) }

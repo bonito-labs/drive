@@ -99,6 +99,13 @@ func TestPermissions(t *testing.T) {
 }
 
 func TestDamagedFileIsKept(t *testing.T) {
+	for _, data := range []string{"{not json", "null\n"} {
+		t.Run(data, func(t *testing.T) { testDamagedFileIsKept(t, data) })
+	}
+}
+
+func testDamagedFileIsKept(t *testing.T, damaged string) {
+	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, fileName)
 	save(t, dir, "", Server{Name: "a"})
@@ -106,7 +113,7 @@ func TestDamagedFileIsKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(damaged), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, loadErr := Load(env("BONITO_HOME", dir))
@@ -116,7 +123,7 @@ func TestDamagedFileIsKept(t *testing.T) {
 			t.Errorf("got %v", err)
 		}
 	}
-	if data, _ := os.ReadFile(path); string(data) != "{not json" {
+	if data, _ := os.ReadFile(path); string(data) != damaged {
 		t.Errorf("file is now %q", data)
 	}
 }
@@ -252,6 +259,7 @@ func TestPick(t *testing.T) {
 		{name: "stale default", servers: []Server{a}, def: "gone/x", server: "a", drive: "docs", token: "ta"},
 		{name: "cannot decide", servers: []Server{a, b}, errHas: "a (drive docs), b. Add --server a"},
 		{name: "unknown server", servers: []Server{a}, ask: "z/", errHas: "You have: a"},
+		{name: "draft on unknown server with a default", servers: []Server{a, b}, def: "a/docs", ask: "z/docs/x", errHas: "There is no server called z."},
 		{name: "unknown server or a draft", servers: []Server{a, b}, ask: "z/x", errHas: "There is no server called z. You have: a (drive docs), b. If that is a drive, put its server in front: a/z/x."},
 		{name: "draft", servers: []Server{a}, ask: "docs/my draft", server: "a", drive: "docs/my draft", token: "ta"},
 		{name: "draft on a server", servers: []Server{a, b}, ask: "b/docs/x", server: "b", drive: "docs/x", token: "tb"},

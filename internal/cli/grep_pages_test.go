@@ -139,7 +139,7 @@ func TestGrepTotalsOnTheWire(t *testing.T) {
 	}
 	d.at("team", "a/binary", "k\x00")
 	d.at("team", "a/empty.txt", "")
-	const skipped = "1 files are not text or are too large and were not searched.\n"
+	const skipped = "1 file is not text or is too large and was not searched.\n"
 
 	for _, c := range []struct {
 		args            []string

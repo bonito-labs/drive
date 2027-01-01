@@ -144,7 +144,7 @@ func TestHoldsOfALimitedChild(t *testing.T) {
 	}
 	// It still cannot go on deleting in place of its parent.
 	_, err := narrow.Commit(bg, api.CommitRequest{Key: "one", Ops: mine[:1]})
-	if api.CodeOf(err) != api.CodeHeld || !strings.Contains(err.Error(), "Deleting 1 files") {
+	if api.CodeOf(err) != api.CodeHeld || !strings.Contains(err.Error(), "Deleting 1 file needs") {
 		t.Fatal(err)
 	}
 	holds, err := narrow.Holds(bg)

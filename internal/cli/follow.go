@@ -490,13 +490,16 @@ func use(ctx context.Context, env Env, args []string) error {
 // it here. The client only says so after the new server has answered.
 func savedMove(getenv func(string) string, from config.Server) func(url, fingerprint string) {
 	return func(url, fingerprint string) {
-		same := func(s config.Server) bool { return s.URL == from.URL && s.Fingerprint == from.Fingerprint }
+		same := func(s config.Server) bool {
+			return strings.TrimRight(s.URL, "/") == strings.TrimRight(from.URL, "/") && s.Fingerprint == from.Fingerprint
+		}
 		var dir string
 		config.Update(getenv, func(c *config.Config) error {
 			dir = c.Dir()
 			for i, s := range c.Servers {
 				if same(s) {
-					c.Servers[i].URL, c.Servers[i].Fingerprint = url, fingerprint
+					c.Servers[i].MoveTo(url)
+					c.Servers[i].Fingerprint = fingerprint
 				}
 			}
 			return nil
@@ -509,7 +512,8 @@ func savedMove(getenv func(string) string, from config.Server) func(url, fingerp
 			}
 			name := strings.TrimSuffix(filepath.Base(path), ".json")
 			if a, err := loadAccess(c, name); err == nil && same(a.Server) {
-				a.Server.URL, a.Server.Fingerprint = url, fingerprint
+				a.Server.MoveTo(url)
+				a.Server.Fingerprint = fingerprint
 				a.save(c, name)
 			}
 		}

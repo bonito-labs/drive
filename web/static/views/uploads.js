@@ -33,7 +33,7 @@ function tellApp() {
 export function reportUploads(uploader) {
   if (reported.has(uploader)) return;
   reported.add(uploader);
-  uploader.subscribe((batches) => {
+  const report = (batches) => {
     if (!batches.length) minimized.delete(uploader);
     const busy = batches.filter(ongoing);
     if (busy.length) {
@@ -43,7 +43,9 @@ export function reportUploads(uploader) {
       globalThis.removeEventListener?.("beforeunload", warn);
     }
     tellApp();
-  });
+  };
+  uploader.subscribe(report);
+  report(uploader.batches);
 }
 
 /** A running transfer can coexist with an earlier failure. Count only the active bytes. */

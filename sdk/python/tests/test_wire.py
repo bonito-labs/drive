@@ -24,7 +24,7 @@ from bonito_drive._types import Entry, parse, parse_time
 class Fake:
     """A server that gives every request the same answer and remembers who asked."""
 
-    def __init__(self, test: unittest.TestCase, status: int, headers: dict[str, str]) -> None:
+    def __init__(self, test: unittest.TestCase, status: int, headers: dict[str, str], body: bytes = b"") -> None:
         self.tokens: list[str] = []
         fake = self
 
@@ -38,6 +38,9 @@ class Fake:
                 for name, value in headers.items():
                     self.send_header(name, value)
                 self.end_headers()
+                self.wfile.write(body)
+
+            do_POST = do_GET
 
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{server.server_address[1]}"
@@ -107,6 +110,21 @@ class ProxyConnections(Case):
 
 
 class Wire(unittest.TestCase):
+    @mock.patch("bonito_drive._http.MAX_REPLY", 4)
+    def test_reply_limit_without_content_length(self) -> None:
+        for body in (b"abcd", b"abcdef"):
+            with self.subTest(body=body):
+                server = Fake(self, 200, {}, body)
+                account = bonito_drive.connect_account(server.url, "t", patience=0)
+                self.addCleanup(account.close)
+                if len(body) == 4:
+                    self.assertEqual(account._client.send("GET", "/")[0], body)
+                else:
+                    with self.assertRaises(bonito_drive.TooLarge):
+                        account._client.send("GET", "/")
+                    with self.assertRaisesRegex(Unavailable, "may have been saved"):
+                        account._client.send("POST", "/", writes=True)
+
     def test_watch_close_does_not_wait_for_the_server(self) -> None:
         info = {"id": "d", "name": "d", "seq": 0, "epoch": "e", "write": True, "limits": {}}
         with socket.socket() as server, ThreadPoolExecutor(1) as pool:

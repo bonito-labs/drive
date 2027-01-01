@@ -126,7 +126,7 @@ export function Crumbs({ path, parent }) {
 export const Modes = ({ label, modes, value, onChange }) => html`<div class="modes" role="group" aria-label=${label}>
   ${modes.map(([id, name]) => html`<button type="button" key=${id} aria-pressed=${value === id} onClick=${() => onChange(id)}>${name}</button>`)}</div>`;
 
-const PLACES = [["files", "folder", "Files"], ["activity", "activity", "Activity"], ["needs", "needs", "Needs you"], ["trash", "trash", "Trash"]];
+const PLACES = [["files", "folder", "Files"], ["activity", "activity", "Activity"], ["inbox", "versions", "Review inbox"], ["needs", "needs", "Needs you"], ["trash", "trash", "Trash"]];
 const SHARING = [["people", "people", "People"], ["access", "devices", "Agents and devices"]];
 
 const waiting = (count) => count > 0 && html`<b aria-label=${`${count} waiting`}>${count}</b>`;

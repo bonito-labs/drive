@@ -33,7 +33,7 @@ import (
 
 const (
 	magic     = "bonitosg"
-	version   = 5
+	version   = 6
 	headSize  = 16
 	docSize   = 37
 	entrySize = 16
@@ -59,10 +59,10 @@ type segment struct {
 	wordDict     int64 // length
 	blocks       []wordBlock
 	state        []byte
-	words        []uint32        // how many each document has
-	keys         map[key]uint32  // the number of each document
-	seen         []atomic.Uint32 // when each document was last looked up
-	refs         int             // readers; guarded by Index.mu
+	words        []uint32         // how many each document has
+	keys         map[key]uint32   // the number of each document
+	seen         []*atomic.Uint32 // when each document was last looked up
+	refs         int              // readers; guarded by Index.mu
 	retired      bool
 	removeOnDrop bool
 }
@@ -159,7 +159,7 @@ func (s *segment) load(ctx context.Context) ([]byte, error) {
 	wordDict := binary.LittleEndian.Uint64(foot[20:])
 	words := int64(binary.LittleEndian.Uint32(foot[28:]))
 	v := binary.LittleEndian.Uint32(head[8:])
-	if string(head[:8]) != magic || (v != 4 && v != version) ||
+	if string(head[:8]) != magic || v < 4 || v > version ||
 		postings > uint64(s.size) || wordPostings > uint64(s.size) || wordDict > uint64(s.size) || words > int64(wordDict) ||
 		headSize+docs*docSize+int64(postings)+trigrams*entrySize+int64(wordPostings+wordDict)+footSize != s.size {
 		return nil, errDamaged
@@ -209,15 +209,17 @@ func (s *segment) load(ctx context.Context) ([]byte, error) {
 	}
 	s.blocks = blocks
 	s.state, s.words = make([]byte, s.docs), make([]uint32, s.docs)
-	s.seen = make([]atomic.Uint32, s.docs)
+	s.seen = make([]*atomic.Uint32, s.docs)
 	s.keys = make(map[key]uint32, s.docs)
 	for i := range s.docs {
+		s.seen[i] = new(atomic.Uint32)
 		if s.state[i] = table[i*docSize+32]; s.state[i] >= 2*stateUnread {
 			return nil, errDamaged
 		}
 		// Version 4 could give non-UTF-8 text the state of a binary copy.
-		// Only these entries need another read after an upgrade.
-		if v == 4 && s.state[i] == 0 {
+		// Version 6 changed the hashes of joined numbers and long words.
+		// Rebuild old word postings on demand, retaining non-word entries.
+		if (v == 4 && s.state[i] == 0) || (v < 6 && s.state[i]&stateWords != 0) {
 			continue
 		}
 		s.keys[tableKey(table, i)] = uint32(i)
@@ -536,7 +538,7 @@ func (x *Index) mergeSegments(picked []*segment) error {
 
 	var inputs []*source
 	var table []byte
-	var seen []uint32
+	var seen []*atomic.Uint32
 	var dropped []key
 	now := x.now()
 	for _, s := range picked {
@@ -557,7 +559,7 @@ func (x *Index) mergeSegments(picked []*segment) error {
 			at, doc, ok := latest.find(tableKey(docs, d))
 			if last := s.seen[d].Load(); ok && latest.segs[at] == s && int(doc) == d && int(now)-int(last) <= x.limits.idle {
 				in.renumber[d] = len(seen)
-				seen = append(seen, last)
+				seen = append(seen, s.seen[d])
 				table = append(table, docs[d*docSize:(d+1)*docSize]...)
 			} else {
 				dropped = append(dropped, tableKey(docs, d))
@@ -642,9 +644,8 @@ func (x *Index) mergeSegments(picked []*segment) error {
 		os.Remove(w.path)
 		return err
 	}
-	for d, last := range seen {
-		merged.seen[d].Store(last)
-	}
+	// Searches using the old segments can still touch retained documents.
+	merged.seen = seen
 	x.replace(picked, merged)
 	x.dropText(dropped)
 	return nil

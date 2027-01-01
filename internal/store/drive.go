@@ -306,12 +306,16 @@ func (a access) trash(opt api.ListOptions, glob *regexp.Regexp, add func(node, s
 			key := ""
 			if seen {
 				key = n.Path + "\x00" + n.ID
-				p, err := a.lastPath(n.ID, n.Path, n.Rev)
-				if err != nil {
-					return false, err
-				}
-				if p != n.Path { // the key must not tell the other one
-					key, n.Path = "\x00"+n.ID, p
+				if a.folder != "" {
+					// This row is itself the deletion. Its current ancestor
+					// may have changed since then, including by a restore.
+					st, err := a.story(n.Rev)
+					if err != nil {
+						return false, err
+					}
+					if st != nil && st.gone[n.ID] != "" && st.gone[n.ID] != n.Path {
+						key, n.Path = "\x00"+n.ID, st.gone[n.ID]
+					}
 				}
 			}
 			return add(n, key, seen && names.Within(n.Path, opt.Folder) && (glob == nil || glob.MatchString(n.Path)))

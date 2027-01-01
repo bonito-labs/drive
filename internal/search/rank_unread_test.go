@@ -32,11 +32,35 @@ func TestUnreadFollowsTheNameOfEachCopy(t *testing.T) {
 	}
 }
 
+func TestVersionFiveWordPostingsRebuilt(t *testing.T) {
+	_, src := drive(t, "number.txt", "3.14")
+	dir := t.TempDir()
+	x := openSmall(t, dir, search.Limits{})
+	addAll(t, x, src)
+	x.Close()
+	name := segmentFiles(t, dir)[0]
+	data, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary.LittleEndian.PutUint32(data[8:], 5)
+	end := len(data) - 4
+	binary.LittleEndian.PutUint32(data[end:], crc32.Checksum(data[:end], crc32.MakeTable(crc32.Castagnoli)))
+	write(t, name, data)
+	x = openSmall(t, dir, search.Limits{})
+	counted := &countingSource{Source: src}
+	ranked(t, x, counted, api.SearchOptions{Query: "missing"})
+	if n := counted.reads.Load(); n != 1 {
+		t.Fatalf("got %d reads, want old word postings rebuilt", n)
+	}
+}
+
 // A v4 segment could remember a .bin file as binary even when it held Latin-1.
-// The rest of the segment should still save reads after an upgrade.
+// Old word postings need rebuilding, but known unread entries still save reads.
 func TestUnreadAfterIndexUpgrade(t *testing.T) {
 	const latin1 = "caf\xe9"
-	_, src := drive(t, "a.bin", latin1, "b.txt", "ordinary text")
+	const other = "cr\xe8me"
+	_, src := drive(t, "a.bin", latin1, "b.txt", "ordinary text", "c.bin", other)
 	dir := t.TempDir()
 	x := openSmall(t, dir, search.Limits{})
 	addAll(t, x, src)
@@ -54,10 +78,10 @@ func TestUnreadAfterIndexUpgrade(t *testing.T) {
 	write(t, name, data)
 
 	x = openSmall(t, dir, search.Limits{WarmFiles: 10, WarmBytes: 1024})
-	_, renamed := drive(t, "a.txt", latin1, "b.txt", "ordinary text")
+	_, renamed := drive(t, "a.txt", latin1, "b.txt", "ordinary text", "c.bin", other)
 	counted := &countingSource{Source: renamed}
 	page := ranked(t, x, counted, api.SearchOptions{Query: "missing"})
-	if n := counted.reads.Load(); page.Unread != 1 || n != 1 {
-		t.Errorf("got %d unread and %d reads, want one of each", page.Unread, n)
+	if n := counted.reads.Load(); page.Unread != 1 || n != 2 {
+		t.Errorf("got %d unread and %d reads, want 1 unread and 2 reads", page.Unread, n)
 	}
 }

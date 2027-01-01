@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -120,7 +121,7 @@ func contract(t *testing.T, o Objects) {
 		for _, c := range []struct {
 			offset, length int64
 			want           string
-		}{{0, -1, "0123456789"}, {0, 3, "012"}, {4, 2, "45"}, {4, -1, "456789"}, {8, 100, "89"}, {0, 100, "0123456789"}, {9, 1, "9"}, {10, 1, ""}, {10, -1, ""}, {50, 5, ""}, {3, 0, ""}} {
+		}{{0, -1, "0123456789"}, {0, 3, "012"}, {4, 2, "45"}, {4, -1, "456789"}, {4, math.MaxInt64, "456789"}, {8, 100, "89"}, {0, 100, "0123456789"}, {9, 1, "9"}, {10, 1, ""}, {10, -1, ""}, {50, 5, ""}, {3, 0, ""}} {
 			if got, err := part(o, ctx, name, c.offset, c.length); err != nil || string(got) != c.want {
 				t.Errorf("Get %d %d: %q %v", c.offset, c.length, got, err)
 			}

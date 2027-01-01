@@ -115,9 +115,15 @@ func (s *Server) open(h []byte) (fsys.Ino, bool) {
 }
 
 func nfsTime(e *enc, t time.Time) {
-	sec := min(max(t.Unix(), 0), 1<<32-1)
+	const maxSec = 1<<32 - 1
+	sec, nsec := t.Unix(), t.Nanosecond()
+	if sec < 0 {
+		sec, nsec = 0, 0
+	} else if sec > maxSec {
+		sec, nsec = maxSec, 999999999
+	}
 	e.u32(uint32(sec))
-	e.u32(uint32(t.Nanosecond()))
+	e.u32(uint32(nsec))
 }
 
 func (s *Server) fattr(e *enc, a fsys.Attr) {

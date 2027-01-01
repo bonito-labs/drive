@@ -70,6 +70,9 @@ the plan shown. If it changes, run the command again to review it.
 			if m.To, err = drivePath(*to); err != nil {
 				return err
 			}
+			if m.To == "" && c.given("to") {
+				return Usagef("--to needs a file or folder name below the drive root.")
+			}
 			if m.Path == "" && *at == "" {
 				return Usagef("say what to restore, or add --at for the whole drive.")
 			}

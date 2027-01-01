@@ -118,8 +118,8 @@ func (b *batch) read(e api.Entry) ([]byte, error) {
 					return nil, err
 				}
 				// ReadFile asks again for what is missing and says what is wrong.
-				for i, data := range got {
-					b.small[ask[i]] = data
+				for i := range min(len(got), len(ask)) {
+					b.small[ask[i]] = got[i]
 				}
 			}
 		}

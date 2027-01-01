@@ -415,6 +415,7 @@ test("names that differ only in case are kept apart, and folders reuse their cas
   const { batch } = await upload([file("photos/a.txt", "1"), file("photos/A.txt", "2")]);
   assert.equal(batch.status, "done", batch.error);
   assert.deepEqual(server.files(), ["Photos/A 2.txt", "Photos/a.txt", "Photos/x.txt"]);
+  assert.deepEqual(batch.files.map((item) => item.path), ["Photos/a.txt", "Photos/A 2.txt"]);
 });
 
 test("a refused name fails alone", async () => {

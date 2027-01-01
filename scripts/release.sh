@@ -19,6 +19,15 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 cd "$root"
 
+# The workflow uploads the whole directory. Keep previous builds intact.
+for artifact in "$out"/bonito_*; do
+	[[ -f $artifact ]] || continue
+	if [[ ${artifact##*/} =~ ^bonito_([0-9][0-9A-Za-z.+-]*)(_(darwin|linux)_(amd64|arm64)\.tar\.gz|_windows_amd64\.zip|\.spdx\.json)$ ]] &&
+		[[ ${BASH_REMATCH[1]} != "$version" ]]; then
+		die "$artifact belongs to another release. Choose a separate output directory."
+	fi
+done
+
 epoch=${SOURCE_DATE_EPOCH:-}
 if [ -z "$epoch" ]; then
 	epoch=$(git log -1 --format=%ct 2>/dev/null) || die "cannot read the commit date. Set SOURCE_DATE_EPOCH."

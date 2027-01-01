@@ -73,6 +73,9 @@ func reviewDraft(c *call, in reviewInput) (*sdk.CallToolResult, error) {
 			fmt.Fprintf(&b, "%s → ", quoted(change.Was.Path))
 		}
 		b.WriteString(quoted(change.Entry.Path))
+		if change.Files > 0 {
+			fmt.Fprintf(&b, " with %s", plural(change.Files, "file", "files"))
+		}
 		if change.Conflict != nil {
 			fmt.Fprintf(&b, " conflicts with %s", quoted(change.Conflict.Path))
 		}

@@ -149,8 +149,19 @@ func DiffCommit(ctx context.Context, d api.Drive, seq int64) ([]FileDiff, error)
 func diffChange(ctx context.Context, d api.Drive, c api.Change, movedFrom string) (FileDiff, error) {
 	f := FileDiff{ID: c.Entry.ID, Path: c.Entry.Path, Kind: SameDiff, To: &c.Entry}
 	if c.Entry.Kind == api.Folder {
-		f.Summary = map[api.OpKind]string{api.OpMkdir: "New folder.", api.OpMove: "Folder moved from " + c.From + ".",
-			api.OpDelete: "Folder deleted.", api.OpRestore: "Folder brought back."}[c.Kind]
+		switch c.Kind {
+		case api.OpMkdir:
+			f.Summary = "New folder."
+		case api.OpMove:
+			f.Summary = "Folder path unchanged."
+			if movedFrom != f.Path {
+				f.Summary = "Folder moved from " + movedFrom + "."
+			}
+		case api.OpDelete:
+			f.Summary = "Folder deleted."
+		case api.OpRestore:
+			f.Summary = "Folder brought back."
+		}
 		return f, nil
 	}
 	before, err := previous(ctx, d, c)

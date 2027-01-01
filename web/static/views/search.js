@@ -75,7 +75,20 @@ export function plainly(text, query, name = "") {
   const words = MARKUP.test(name) ? text.replace(/<[^>]*(>|$)|^[^<]*>/g, " ").trim()
     : MARKDOWN.test(name) ? text.replace(/!?\[([^\]]+)\]\([^)\s]+\)/g, "$1").replace(/\*\*(\S|\S.*?\S)\*\*/g, "$1") : text;
   const plain = words.replace(/^\s*\|(.*)$/, (_, cells) => cells.replace(/\s*\|\s*$/, "").replace(/\s*\|\s*/g, ", ")).replace(/^(?:[\s#>*+-]|\[[ x]\] )+/, "");
-  return placesOf(plain, query).length ? plain : text;
+  if (plain === text) return text;
+  // A word in the cleaned line can still match after the literal query was removed.
+  const literal = query.toLowerCase();
+  if (plain.toLowerCase().includes(literal)) return plain;
+  if (text.toLowerCase().includes(literal)) return text;
+  const [cleaned] = placesOf(plain, query);
+  if (!cleaned) return text;
+  // Only a whole match can span punctuation, including after accent folding.
+  const separator = /[^\p{L}\p{N}]/u;
+  if (separator.test(query) && !separator.test(plain.slice(cleaned.at, cleaned.at + cleaned.length))) {
+    const [original] = placesOf(text, query);
+    if (original && separator.test(text.slice(original.at, original.at + original.length))) return text;
+  }
+  return plain;
 }
 
 function Marked({ parts: [before, match, after], snippet = false }) {

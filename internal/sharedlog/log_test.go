@@ -370,6 +370,24 @@ func save(t *testing.T, l *Log, seq int64, seeds ...uint64) []byte {
 	return data
 }
 
+func TestOversizedSnapshotChunk(t *testing.T) {
+	b := remote.NewMemory()
+	l := connect(t, b, Options{})
+	save(t, l, 1, 1)
+	save(t, l, 2, 2)
+	s, err := l.Latest(t.Context())
+	must(t, err)
+	m, err := l.manifest(t.Context(), s.Name)
+	must(t, err)
+	must(t, b.Put(t.Context(), m.chunks[0].name(), make([]byte, maxObject+1)))
+	want(t, l.Restore(t.Context(), s, filepath.Join(t.TempDir(), "new.db")), ErrDamaged)
+	s, err = l.Latest(t.Context())
+	must(t, err)
+	if s.Seq != 1 {
+		t.Fatalf("Latest selected snapshot %d after its oversized chunk failed to restore", s.Seq)
+	}
+}
+
 func TestSnapshots(t *testing.T) {
 	b := newCounted()
 	l := connect(t, b, Options{})

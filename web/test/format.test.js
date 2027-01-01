@@ -23,6 +23,7 @@ test("times", () => {
   assert.equal(at(2026, 11, 3), "3 Dec");
   assert.equal(at(2025, 11, 3), "3 Dec 2025");
   assert.equal(when("nonsense", now), "");
+  assert.equal(whenClock("nonsense", now), "");
   assert.match(whenExact(now, "en-GB"), /25 December 2026.*15:00:00/);
   assert.equal(whenClock(new Date(2026, 11, 25, 9, 5, 7), now, "en-GB"), "9:05:07");
   assert.equal(whenClock(new Date(2026, 11, 24, 9, 5, 7), now, "en-GB"), "24 Dec, 9:05:07");

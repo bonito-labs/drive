@@ -8,23 +8,53 @@ import (
 )
 
 // rows turns the lines of a table into rows, since a quoted cell may hold line
-// ends, and finds what separates the cells. If the rows have different numbers of
-// cells, the lines stay as they are and there is no separator.
+// ends, and finds what separates the cells. Uneven rows leave j.comma unset.
 func (j *job) rows() {
 	width, single := 1, true
 	var ends [3][]int
 	for i := range len(j.kind.commas) {
 		comma := j.kind.commas[i]
-		at, n := j.even(comma)
+		at, n := j.rowEnds(comma, true)
 		// A title alone on the first row can hide a whole table below it. Treat it
 		// as one column only if every separator agrees.
 		if single = single && n == 1; n > width && n <= 1000 || single && i == len(j.kind.commas)-1 {
 			j.comma, width, ends = comma, n, at
 		}
 	}
-	if j.comma == 0 || slices.ContainsFunc(j.all[:], func(all []string) bool { return len(all) == 0 }) {
+	if slices.ContainsFunc(j.all[:], func(all []string) bool { return len(all) == 0 }) {
 		j.comma = 0
 		return
+	}
+	if j.comma == 0 {
+		// A short row doesn't make the lines inside a quoted cell independent.
+		// A title or multiline header may hide the delimiter. Only split
+		// where every plausible delimiter ends a complete record.
+		for i := range len(j.kind.commas) {
+			at, n := j.rowEnds(j.kind.commas[i], false)
+			if n == 0 {
+				continue
+			}
+			for s, rows := range at {
+				if ends[s] == nil {
+					ends[s] = rows
+					continue
+				}
+				k := 0
+				for _, end := range ends[s] {
+					for rows[0] < end {
+						rows = rows[1:]
+					}
+					if rows[0] == end {
+						ends[s][k] = end
+						k++
+					}
+				}
+				ends[s] = ends[s][:k]
+			}
+		}
+		if ends[inBase] == nil {
+			return
+		}
 	}
 	for s, all := range j.all {
 		rows, start := make([]string, len(ends[s])), 0
@@ -35,8 +65,9 @@ func (j *job) rows() {
 	}
 }
 
-// even returns where the rows of all versions end and how many cells each has, or 0.
-func (j *job) even(comma byte) (ends [3][]int, width int) {
+// rowEnds returns the row boundaries and first row's width, or zero for
+// unclosed quotes or a width mismatch when uniform rows are required.
+func (j *job) rowEnds(comma byte, uniform bool) (ends [3][]int, width int) {
 	for s, all := range j.all {
 		j.spend(2 * size(all))
 		n, open := 1, false
@@ -49,7 +80,7 @@ func (j *job) even(comma byte) (ends [3][]int, width int) {
 			if width == 0 {
 				width = n
 			}
-			if n != width && !(n == 1 && line == "") {
+			if uniform && n != width && !(n == 1 && line == "") {
 				return ends, 0
 			}
 			ends[s], n = append(ends[s], i+1), 1
@@ -227,15 +258,18 @@ func (j *job) checkTable() string {
 	return ""
 }
 
-// unevenIDs keeps the ids of a table apart whose rows differ in length.
-func (j *job) unevenIDs(merged []string) string {
-	var header []string
-	var comma byte
+func (j *job) unevenHeader(row string) (header []string, comma byte) {
 	for i := range len(j.kind.commas) {
-		if all := cells(merged[0], j.kind.commas[i]); len(all) > len(header) {
+		if all := cells(row, j.kind.commas[i]); len(all) > len(header) {
 			header, comma = all, j.kind.commas[i]
 		}
 	}
+	return header, comma
+}
+
+// unevenIDs keeps the ids of a table apart whose rows differ in length.
+func (j *job) unevenIDs(merged []string) string {
+	header, comma := j.unevenHeader(merged[0])
 	key := slices.IndexFunc(header, idColumn)
 	if key < 0 && len(header) > 1 && rowID(header[0]) {
 		key = 0

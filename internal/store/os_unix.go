@@ -22,6 +22,10 @@ func lockFile(name string) (*os.File, error) {
 	return f, nil
 }
 
+func lockShared(f *os.File) error {
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB)
+}
+
 // unlock also frees the copies of f that programs starting at this moment hold.
 func unlock(f *os.File) error {
 	return errors.Join(syscall.Flock(int(f.Fd()), syscall.LOCK_UN), f.Close())

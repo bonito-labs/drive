@@ -526,6 +526,7 @@ func (s *Store) readOnce(ctx context.Context, fn func(q *conn) error) error {
 }
 
 type job struct {
+	ctx     context.Context // checked before retrying a split batch
 	run     func(t *txn) error
 	control bool // runs also while a move keeps others from writing
 	upgrade bool // only changes the tables of shared data
@@ -560,6 +561,7 @@ func (s *Store) control(ctx context.Context, fn func(t *txn) error) error {
 }
 
 func (s *Store) queue(ctx context.Context, want job) error {
+	want.ctx = ctx
 	for {
 		j := want
 		j.done = make(chan struct{})

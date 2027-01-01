@@ -85,7 +85,11 @@ func (e *Error) Status() int {
 
 // Held is the answer to a commit that waits for a person.
 func Held(id string, files int) *Error {
-	e := Errorf(CodeHeld, "Deleting %d files needs a person's approval, so nothing was deleted yet. A person who may change this drive can let it go ahead or refuse it: bonito approve %s, or bonito open to do it in a browser.", files, id)
+	noun := "files"
+	if files == 1 {
+		noun = "file"
+	}
+	e := Errorf(CodeHeld, "Deleting %d %s needs a person's approval, so nothing was deleted yet. A person who may change this drive can let it go ahead or refuse it: bonito approve %s, or bonito open to do it in a browser.", files, noun, id)
 	e.Hold = id
 	return e
 }

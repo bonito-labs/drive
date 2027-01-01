@@ -210,13 +210,38 @@ func (j *job) weave() string {
 // a count or a total, and each side counted only its own changes.
 func (j *job) sameNumber(r region) string {
 	was, is := j.part(r, inBase), j.part(r, inOurs)
+	// A heading and a separator can shift a count away from both ends.
+	// Compare numeric lines in order as well as aligning the two ends.
 	if len(was) != len(is) {
-		return ""
+		old := 0
+		for now, line := range is {
+			if !strings.ContainsAny(line, "0123456789") {
+				continue
+			}
+			for old < len(was) && !strings.ContainsAny(was[old], "0123456789") {
+				old++
+			}
+			if old == len(was) {
+				break
+			}
+			j.spend(20 * (len(was[old]) + len(line)))
+			if countedLine(was[old], line) {
+				return "Both changed the number on " + span(j.noun(), r.from[inOurs]+now+1, 0) + " in the same way."
+			}
+			old++
+		}
 	}
-	for i := range was {
-		j.spend(20 * (len(was[i]) + len(is[i])))
-		if countedLine(was[i], is[i]) {
-			return "Both changed the number on " + span(j.noun(), r.from[inOurs]+i+1, 0) + " in the same way."
+	n := min(len(was), len(is))
+	for _, offset := range [2]int{0, len(is) - len(was)} {
+		for i := range n {
+			old, now := i+max(0, -offset), i+max(0, offset)
+			j.spend(20 * (len(was[old]) + len(is[now])))
+			if countedLine(was[old], is[now]) {
+				return "Both changed the number on " + span(j.noun(), r.from[inOurs]+now+1, 0) + " in the same way."
+			}
+		}
+		if len(was) == len(is) {
+			break
 		}
 	}
 	return ""

@@ -367,11 +367,11 @@ func (c *conn) refusal(resp *http.Response) error {
 	var body struct {
 		Error *api.Error `json:"error"`
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxRefusal))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxRefusal+1))
 	if err != nil {
 		return dropped{err}
 	}
-	if json.Unmarshal(data, &body) != nil || body.Error == nil || body.Error.Code == "" {
+	if len(data) > maxRefusal || json.Unmarshal(data, &body) != nil || body.Error == nil || body.Error.Code == "" {
 		return c.foreign(resp.StatusCode)
 	}
 	return body.Error

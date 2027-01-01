@@ -14,8 +14,8 @@ func init() {
 		Name:    "version",
 		Summary: "Show which build this is",
 		Run: func(_ context.Context, env Env, _ []string) error {
-			fmt.Fprintf(env.Stdout, "bonito %s %s/%s\n", Version, runtime.GOOS, runtime.GOARCH)
-			return nil
+			_, err := fmt.Fprintf(env.Stdout, "bonito %s %s/%s\n", Version, runtime.GOOS, runtime.GOARCH)
+			return err
 		},
 	})
 }

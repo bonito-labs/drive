@@ -17,6 +17,24 @@ test("finds the delimiter", () => {
   assert.equal(parseCSV("one column\nstill one\n").delimiter, ",");
 });
 
+test("consistent punctuation inside quoted fields does not win delimiter detection", () => {
+  const got = parseCSV('"a,b,c";1\n"d,e,f";2\n');
+  assert.equal(got.delimiter, ";");
+  assert.deepEqual(got.rows, [["a,b,c", "1"], ["d,e,f", "2"]]);
+  assert.deepEqual(parseCSV('a;"x,y,z"\nb;"r,s,t"\n').rows, [["a", "x,y,z"], ["b", "r,s,t"]]);
+  const long = "d".repeat(65536);
+  assert.deepEqual(parseCSV('a;b,c,"' + long + '"\n').rows, [["a;b", "c", long]]);
+});
+
+test("incidental quotes do not outweigh a wider or more consistent table", () => {
+  const got = parseCSV('id,name,note;tag\n1,Ada,ok;"new"\n2,Bo,ok;old\n');
+  assert.equal(got.delimiter, ",");
+  assert.deepEqual(got.rows[1], ["1", "Ada", 'ok;"new"']);
+
+  const rows = Array.from({ length: 19 }, (_, i) => i + ',ok;"x,y"');
+  assert.equal(parseCSV(["id,note,tag", ...rows].join("\n")).delimiter, ",");
+});
+
 test("a stray quote does not take the rest of the file", () => {
   assert.deepEqual(parseCSV('a,"b\nc,d\ne,"f",g\n').rows, [["a", '"b'], ["c", "d"], ["e", "f", "g"]]);
   assert.deepEqual(parseCSV('"a\nb,c').rows, [['"a'], ["b", "c"]]);

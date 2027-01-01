@@ -1,7 +1,15 @@
 # Bonito Drive for Python
 
 The Python client requires Python 3.10 or later and uses only the standard library.
-Set `BONITO_URL`, `BONITO_TOKEN` and `BONITO_DRIVE`, or pass them to `connect()`.
+Install it from the repository root.
+
+```sh
+python -m pip install ./sdk/python
+```
+
+Set `BONITO_URL` and `BONITO_TOKEN`, or pass `url=` and `token=` to `connect()`.
+If the account has more than one drive, set `BONITO_DRIVE` or pass `drive=`
+with the drive name or ID.
 
 [Run the Python migration guide](MIGRATION.md) to try 12 workflows on a
 temporary local server, including approval, recovery after a lost reply
@@ -29,8 +37,11 @@ restores, and see why some edits appear only with `bonito stale --all`.
 Keep the `Entry` to retry the same revision, even if someone updates the file.
 
 ```python
-entry = drive.stat("press/proof.pdf")
-drive.download(entry, "Proof for review.pdf")
+from bonito_drive import connect
+
+with connect() as drive:
+    entry = drive.stat("press/proof.pdf")
+    drive.download(entry, "Proof for review.pdf")
 ```
 
 The SDK checks each distinct block once and writes it at every position.
@@ -38,7 +49,8 @@ It replaces the destination only after the download completes. If Windows
 raises `PermissionError`, close any app using the file and check whether it
 is read-only. To keep the original, choose an unused name in a writable folder.
 
-After an interrupted transfer, run the `drive.download` line again.
+After an interrupted transfer, retry `drive.download` with the same `entry`
+inside a `with connect() as drive:` block. Skip `drive.stat` on retry.
 Each call starts a fresh download. If another app prevented cleanup, the
 chained error names the leftover `.bonito-*.tmp` file. After closing the app,
 delete only that temporary file. It may be incomplete.
@@ -49,18 +61,23 @@ Keep the `Entry` objects from your review. With an entry, `change.edit` finds
 the latest text by ID, even if someone moved the file and reused its name.
 
 ```python
-order = drive.stat("live/order.txt")
-job = drive.stat("press/job.txt")
+from bonito_drive import connect
 
-with drive.change("Increase the print run") as change:
-    change.record_reads(order, job)
-    for entry in (order, job):
-        change.edit(entry, "\nquantity: 400\n", "\nquantity: 1400\n")
+with connect() as drive:
+    order = drive.stat("live/order.txt")
+    job = drive.stat("press/job.txt")
+
+    with drive.change("Increase the print run") as change:
+        change.record_reads(order, job)
+        for entry in (order, job):
+            change.edit(entry, "\nquantity: 400\n", "\nquantity: 1400\n")
 ```
 
-Each line must match exactly once. Catch edit errors outside the block so
-neither file is saved on failure. On `Stale`, review both files again.
-After a lost reply or approval, call `change.commit()` on the same change.
+The example matches `quantity: 400` with a newline before and after it.
+That text must occur exactly once in each file. Catch edit errors outside
+the `change` block so neither file is saved on failure. On `Stale`, review
+both files again. After a lost reply or approval, call `change.commit()` on
+the same change before leaving the outer `connect()` block.
 
 For `drive.write` and `drive.upload`, pass the `Entry` you read. A path
 and `base` can match a replacement with the same revision. If a move leaves

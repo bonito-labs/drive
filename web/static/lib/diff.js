@@ -249,8 +249,8 @@ function segments(tokens, kept) {
   return out;
 }
 
-// Keep emoji whole so a highlight cannot leave a joiner on its own.
-const WORD = new RegExp(EMOJI.source + "|" + /[\p{L}\p{M}\p{N}_]+|\s+|[^]/u.source, "gu");
+// Stop a word before a digit keycap so the emoji alternative can match it whole.
+const WORD = new RegExp(EMOJI.source + "|" + /(?:(?![0-9]\uFE0F\u20E3)[\p{L}\p{M}\p{N}_])+|\s+|[^]/u.source, "gu");
 
 /**
  * @param {string} oldLine

@@ -66,6 +66,9 @@ func ReadLog(r io.Reader, fn func(LogCommit) error) error {
 				return errors.Join(bad, io.ErrUnexpectedEOF)
 			}
 		}
+		if head[4] != "" {
+			return fmt.Errorf("git log printed something unexpected")
+		}
 		c.Author = Ident{Name: head[0], Email: head[1], Time: rawTime(head[2])}
 		c.Message = head[3]
 		for next, more = field(); more; next, more = field() {

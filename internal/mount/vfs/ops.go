@@ -775,7 +775,7 @@ func (f *FS) rename(ctx context.Context, dir fsys.Ino, name string, toDir fsys.I
 	case src.n == nil:
 		return f.bringIn(ctx, src, dst, now)
 	case dst.dir == nil:
-		return f.takeOut(ctx, src, dst, now)
+		return f.takeOut(ctx, src, dst, noReplace, now)
 	}
 	return f.renameNode(ctx, src, dst, stays, now)
 }
@@ -856,7 +856,7 @@ func (f *FS) bringIn(ctx context.Context, src, dst spot, now time.Time) error {
 }
 
 // takeOut moves a file into a local-only folder.
-func (f *FS) takeOut(ctx context.Context, src, dst spot, now time.Time) error {
+func (f *FS) takeOut(ctx context.Context, src, dst spot, noReplace bool, now time.Time) error {
 	n := src.n
 	if n.Folder || n.size() > maxCopy {
 		return syscall.EXDEV
@@ -877,7 +877,7 @@ func (f *FS) takeOut(ctx context.Context, src, dst spot, now time.Time) error {
 	if err == nil {
 		mtime := stamp(n.MTime)
 		f.local.Setattr(ctx, a.Ino, fsys.SetAttr{ModTime: &mtime})
-		err = f.local.Rename(ctx, dst.sub, tmp, dst.sub, dst.name, false)
+		err = f.local.Rename(ctx, dst.sub, tmp, dst.sub, dst.name, noReplace)
 	}
 	if err != nil {
 		f.local.Remove(ctx, dst.sub, tmp)

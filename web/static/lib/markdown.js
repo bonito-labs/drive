@@ -180,7 +180,12 @@ function inline(tokens, ctx) {
 }
 
 function plainText(tokens) {
-  return tokens.map((t) => (t.tokens ? plainText(t.tokens) : t.type === "html" ? "" : decode(t.text ?? ""))).join("");
+  return tokens.map((t) => {
+    if (t.tokens) return plainText(t.tokens);
+    if (t.type === "html") return "";
+    if (t.type === "codespan") return t.text;
+    return decode(t.text ?? "");
+  }).join("");
 }
 
 function slug(text, ctx) {

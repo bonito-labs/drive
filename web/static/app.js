@@ -11,6 +11,7 @@ import { Needs } from "./lib/needs.js";
 import { Bar, Crumbs, Nav, PlainSidebar, Sidebar, WindowStrip, inApp } from "./lib/page.js";
 import { Button, Empty, Loading, Name, ask, cause, closeOverlays, undoLast } from "./lib/ui.js";
 import { NeedsView, useNeeds, useNeedsElsewhere } from "./views/needs.js";
+import { InboxView } from "./views/inbox.js";
 import { UploadPanel } from "./views/uploads.js";
 import { FolderView } from "./views/files.js";
 import { FileView } from "./views/file.js";
@@ -20,7 +21,7 @@ import { TrashView } from "./views/trash.js";
 import { Settings } from "./views/settings.js";
 import { DeviceView, JoinView, SignInView, openAsked, readOnReturn } from "./views/signin.js";
 
-const VIEWS = { search: SearchView, activity: ActivityView, trash: TrashView, needs: NeedsView };
+const VIEWS = { search: SearchView, activity: ActivityView, inbox: InboxView, trash: TrashView, needs: NeedsView };
 // Addresses of earlier versions, which links in messages may still have.
 const MOVED = { conflicts: "needs", drafts: "needs" };
 const ROLE_CHECK = 15_000;

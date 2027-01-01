@@ -47,6 +47,7 @@ func connectAgent(ctx context.Context, env Env, args []string) error {
 	drive := set.String("drive", "", "the `drive` it may use")
 	folder := set.String("folder", "", "limit it to this `folder` of the drive")
 	readOnly := set.Bool("read-only", false, "let it read but not change files")
+	autoDraft := set.Bool("auto-draft", false, "start a fresh draft on the first tool call of each MCP process")
 	name := set.String("name", defaultEntry, "`name` of the entry; use another one for a second drive")
 	noSkill := set.Bool("no-skill", false, "do not add the short guide on how to use the drive")
 	address := set.String("url", "", "`address` of the server, with --token, instead of your own sign-in")
@@ -96,6 +97,9 @@ func connectAgent(ctx context.Context, env Env, args []string) error {
 		return err
 	}
 	known := err == nil
+	if !asked["auto-draft"] {
+		*autoDraft = had.AutoDraft
+	}
 	connected := known && had.Server.Token != ""
 	if asked["folder"] {
 		p := &drivePicker{env: env, command: "connect", drive: drive}
@@ -181,6 +185,15 @@ func connectAgent(ctx context.Context, env Env, args []string) error {
 			fmt.Fprintf(env.Stderr, "This limits its Bonito tools, not what it does in a folder that shows the drive on this computer. For a folder of its own, with the same limits: bonito mount --as %s\n", key)
 		}
 	}
+	access.AutoDraft = *autoDraft
+	if access.AutoDraft {
+		if !access.Write || strings.HasPrefix(access.Server.Drive, "dft_") {
+			return Usagef("--auto-draft needs write access to a drive or folder. Use --auto-draft=false for read-only access or an existing draft.")
+		}
+		fmt.Fprintln(env.Stderr, "Each new MCP process starts a separate draft at its first tool call. Restart the agent for each task. This only routes MCP tools. The token and mounted folders keep their usual access.")
+	} else if had.AutoDraft {
+		fmt.Fprintln(env.Stderr, "New MCP sessions will use the selected drive directly.")
+	}
 	same := connected && grant == nil && access == had
 	if len(plan.Changes) == 0 && same {
 		fmt.Fprintf(env.Stdout, "%s is already connected.\n", client.Name)
@@ -209,7 +222,10 @@ func connectAgent(ctx context.Context, env Env, args []string) error {
 		}
 	}
 	if err := access.save(c, key); err != nil {
-		return errors.Join(err, access.end(ctx, env, c))
+		if grant != nil {
+			return errors.Join(err, access.end(ctx, env, c))
+		}
+		return err
 	}
 	if err := plan.Apply(); err != nil {
 		if known {

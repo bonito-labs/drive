@@ -230,6 +230,10 @@ func (l *Log) chunk(ctx context.Context, c chunk, size int) ([]byte, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, damaged("%s is missing", c.name())
 		}
+		if errors.Is(err, ErrDamaged) {
+			bad = err
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

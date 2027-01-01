@@ -9,10 +9,13 @@ import http.client
 import json
 import os
 import random
+import re
 import socket
 import ssl
 import threading
 import time
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
@@ -22,6 +25,26 @@ from ._types import Entry, parse
 MAX_REPLY = 256 << 20
 _RETRY_STATUS = (429, 502, 503, 504)
 _thread = threading.local()
+
+
+def _retry_after(value: str) -> float:
+    value = value.strip()
+    if value.isascii() and value.isdecimal():
+        digits = value.lstrip("0") or "0"
+        return 3600.0 if len(digits) > 4 else min(float(digits), 3600.0)
+    # The email parser also accepts trailing junk and non-HTTP time zones.
+    if not re.fullmatch(
+        r"(?:[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4}|[A-Za-z]+, \d{2}-[A-Za-z]{3}-\d{2}) \d{2}:\d{2}:\d{2} GMT"
+        r"|[A-Za-z]{3} [A-Za-z]{3} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}", value, re.ASCII
+    ):
+        return 0.0
+    try:
+        at = parsedate_to_datetime(value)
+        if at.tzinfo is None:  # The obsolete asctime HTTP format is also UTC.
+            at = at.replace(tzinfo=timezone.utc)
+        return max(0.0, at.timestamp() - time.time())
+    except (ValueError, OverflowError, OSError):
+        return 0.0
 
 
 def _der(data: bytes, at: int) -> tuple[int, int]:
@@ -228,6 +251,10 @@ class Client:
                     cut = True  # a server that refuses early stops reading, but its answer may be here
                 response = connection.getresponse()
                 reply = response.read(MAX_REPLY + 1)
+                if len(reply) > MAX_REPLY:
+                    if writes:
+                        raise Unavailable("The server reply was too large. The change may have been saved. Check before you try again.")
+                    raise TooLarge(f"The server reply exceeds the {MAX_REPLY} byte limit.")
                 if response.length:  # read(n) does not raise when the reply is cut short
                     raise http.client.IncompleteRead(reply, response.length)
             except ssl.SSLCertVerificationError:
@@ -244,8 +271,7 @@ class Client:
                 error = self.refusal(status, response.headers, reply)
                 again = repeatable and (status in _RETRY_STATUS or isinstance(error, Unavailable))
                 if status in _RETRY_STATUS:
-                    after = response.headers.get("Retry-After", "")
-                    wait = float(min(int(after), 3600)) if after.isdigit() else 0.0
+                    wait = _retry_after(response.headers.get("Retry-After", ""))
             finally:
                 if group is not None and sock is not None:
                     group.remove(sock)

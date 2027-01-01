@@ -143,7 +143,7 @@ func TestSpreadsheet(t *testing.T) {
 		"xl/sharedStrings.xml", `<sst><si><t>Marketing</t></si><si><r><t>Trav</t></r><r><t>el</t></r><rPh><t>no</t></rPh></si></sst>`,
 		"xl/worksheets/sheet1.xml", `<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><v>1200</v></c></row><row r="7"><c r="B7" t="s"><v>1</v></c><c r="C7" t="s"><v>99</v></c></row></sheetData></worksheet>`,
 		"xl/worksheets/sheet2.xml", `<worksheet><sheetData><row><c r="A1" t="inlineStr"><is><t>two
-lines</t></is></c><c r="B1" t="b"><v>1</v></c></row><row><c><v>7</v></c><c><v/></c><c><v>9</v></c><c r="F3"><v>11</v></c><c><v>12</v></c></row></sheetData></worksheet>`,
+lines</t><rPh sb="0" eb="3"><t>phonetic guide</t></rPh></is></c><c r="B1" t="b"><v>1</v></c></row><row><c><v>7</v></c><c><v/></c><c><v>9</v></c><c r="F3"><v>11</v></c><c><v>12</v></c></row></sheetData></worksheet>`,
 	))
 	if err != nil {
 		t.Fatal(err)
@@ -263,6 +263,15 @@ func seeds(t testing.TB) map[string][]byte {
 		out["b"+filepath.Ext(name)] = data
 	}
 	return out
+}
+
+func TestMismatchedWordTags(t *testing.T) {
+	_, err := Text("broken.docx", zipped(t,
+		"word/document.xml", `<document><p><t>Hello</p></t></document>`,
+	))
+	if err != ErrDamaged {
+		t.Fatalf("got %v, want ErrDamaged", err)
+	}
 }
 
 // Damage of every kind is an error or some text, never a crash.

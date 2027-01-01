@@ -320,13 +320,15 @@ with drive.watch(after=seq) as resumed:
 
 with drive.watch(after=drive.info().seq + 1) as ahead:
     with expect(bd.DriveReset, "reset",
-                "The server was restored from a backup. List the drive again, then watch from its seq."):
+                "The resume seq is ahead or the drive history changed. Open the drive again and list it."):
         read_one(ahead)
 ```
 
-An ahead cursor alone produces that backup message. On `DriveReset` or an
-epoch mismatch, reopen the drive, rebuild from a listing and start a fresh
-checkpoint. An [older server without page stamps](tests/test_watch_pages.py)
+A nonzero resume sequence must be at or below the current drive sequence,
+and the epoch must still match the one from when you opened the drive.
+The first read raises `DriveReset` if either check fails. On `DriveReset`
+or an epoch mismatch, reopen the drive, rebuild from a listing and start
+a fresh checkpoint. An [older server without page stamps](tests/test_watch_pages.py)
 may only reveal a restore on reconnect. Losing stamps mid-watch raises
 `DriveReset`. An in-flight page read can wait for the network timeout after
 `close()`.

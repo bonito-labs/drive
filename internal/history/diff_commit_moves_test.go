@@ -48,3 +48,21 @@ func TestDiffCommitCombinesMovesAndWrites(t *testing.T) {
 		})
 	}
 }
+
+func TestDiffCommitFolderMovedTwice(t *testing.T) {
+	for path, want := range map[string]string{"final": "Folder moved from start.", "start": "Folder path unchanged."} {
+		t.Run(path, func(t *testing.T) {
+			d := newDrive(t)
+			base := d.commit(api.Op{Kind: api.OpMkdir, Path: "start"})
+			id := d.entry("start").ID
+			seq := d.commit(
+				api.Op{Kind: api.OpMove, ID: id, Base: base, To: "tmp"},
+				api.Op{Kind: api.OpMove, ID: id, Base: base, To: path},
+			)
+			got, err := DiffCommit(t.Context(), d, seq)
+			if err != nil || len(got) != 1 || got[0].Path != path || got[0].Summary != want {
+				t.Fatalf("commit: %v %+v", err, got)
+			}
+		})
+	}
+}

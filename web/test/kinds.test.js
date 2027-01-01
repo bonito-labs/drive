@@ -6,7 +6,7 @@ test("kinds by name", () => {
   const cases = {
     "a.MD": "markdown", "a.csv": "table", "a.ts": "code", "Makefile": "code", "README": "text", ".gitignore": "text",
     "a.PNG": "image", "a.svg": "svg", "a.html": "html", "a.pdf": "pdf", "a.m4a": "audio", "a.mov": "video",
-    "a.tar.gz": "archive", "a.bin": "other", "noext": "other", "a.constructor": "other",
+    "a.OGV": "video", "a.ogg": "audio", "a.tar.gz": "archive", "a.bin": "other", "noext": "other", "a.constructor": "other",
   };
   for (const [name, want] of Object.entries(cases)) assert.equal(kindOf({ name, kind: "file" }), want, name);
   assert.equal(kindOf({ name: "a.md", kind: "folder" }), "folder");

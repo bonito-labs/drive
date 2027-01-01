@@ -51,6 +51,35 @@ test.describe("agents and devices", () => {
     await dialog(page).getByRole("combobox", { name: "Agent" }).selectOption({ label: "Claude Code" });
     await dialog(page).getByRole("button", { name: "Continue" }).click();
     await expect(dialog(page)).toContainText(/Then start a new Claude Code session\. If Terminal says bonito already exists/);
+    await dialog(page).getByText("Try a first edit").click();
+    await expect(dialog(page).getByText(/Open Activity to review/)).toBeVisible();
+  });
+
+  test("the Bonito command can route writes to a fresh draft", async ({ page }) => {
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} } }));
+    await page.getByRole("button", { name: "Connect an agent" }).click();
+    const box = dialog(page);
+    await chooseFolder(page, "shared");
+    await box.getByRole("button", { name: "Continue" }).click();
+    await box.getByRole("button", { name: "Use the bonito command" }).click();
+    const command = box.getByRole("group", { name: "Command" });
+    const option = box.getByRole("checkbox", { name: "Start each MCP process in a new draft" });
+    await expect(option).not.toBeChecked();
+    await expect(command).toContainText("--auto-draft=false");
+    const copy = box.getByRole("button", { name: "Copy the command" });
+    await copy.click();
+    await expect(copy).toHaveText("Copied");
+    await option.check();
+    await expect(copy).toHaveText("Copy");
+    await expect(option).toBeFocused();
+    await expect(command).toHaveText(/ --auto-draft$/);
+    await box.getByText("Try a first edit").click();
+    await expect(box).toContainText("shared/launch-test.md");
+    await expect(box).toContainText("Open Review inbox");
+    await box.getByRole("button", { name: "Use direct setup" }).click();
+    await expect(command).not.toContainText("--auto-draft");
+    await expect(box).toContainText("Direct setup writes to the drive");
+    await expect(box).toContainText("Open Activity");
   });
 
   test("one folder only", async ({ page }) => {

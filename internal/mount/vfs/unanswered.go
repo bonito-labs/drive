@@ -130,18 +130,30 @@ func (f *FS) rememberDelete(n *node) {
 		// Only a visible unlink counts. A rename has already unhooked
 		// its target. Use the sent content even after an edit or move.
 		c, ok := u.Tree[n.Ino]
-		if !ok || c.Index <= 0 || n.Folder || !n.shown() || n.Private || !api.ValidHash(n.Sent) ||
-			n.SentTime.IsZero() || !c.Changed && !u.samePlace(n, c) {
+		if !ok || !n.shown() || n.Private {
 			return
 		}
-		if !c.Changed && f.path(n) != c.Path {
-			// Only an ancestor moved. samePlace checked the name and
-			// original parent path. Check the parent inode's stamp too.
-			if p := f.nodes[n.Parent]; p == nil || !p.SentTime.Equal(stamp(u.Sent)) {
+		if n.Folder {
+			// A mkdir can be the first operation. Its send stamp ties
+			// this inode to the receipt even after a local rename.
+			if !n.SentTime.Equal(stamp(u.Sent)) {
 				return
 			}
+			gone = deletedCreate{Index: c.Index, Path: c.Path, Folder: true}
+		} else {
+			if c.Index <= 0 || !api.ValidHash(n.Sent) ||
+				n.SentTime.IsZero() || !c.Changed && !u.samePlace(n, c) {
+				return
+			}
+			if !c.Changed && f.path(n) != c.Path {
+				// Only an ancestor moved. samePlace checked the name and
+				// original parent path. Check the parent inode's stamp too.
+				if p := f.nodes[n.Parent]; p == nil || !p.SentTime.Equal(stamp(u.Sent)) {
+					return
+				}
+			}
+			gone = deletedCreate{Index: c.Index, Path: c.Path, CID: n.Sent, ModTime: n.SentTime}
 		}
-		gone = deletedCreate{Index: c.Index, Path: c.Path, CID: n.Sent, ModTime: n.SentTime}
 	} else {
 		i := slices.IndexFunc(u.items, func(it item) bool {
 			return it.n == n && it.op.ID == "" && it.op.Base == 0 && (it.op.Kind == api.OpMkdir || it.op.Kind == api.OpPut)

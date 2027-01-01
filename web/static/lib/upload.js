@@ -426,6 +426,7 @@ export class Uploader {
         item.dest = this.freePath(run, item.dest);
         item.renamed = true;
       }
+      if (item.shown) item.shown.path = item.dest;
       claimed.add(foldPath(item.dest));
       run.taken.add(foldPath(item.dest));
       item.status = undefined;

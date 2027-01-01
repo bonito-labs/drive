@@ -192,11 +192,13 @@ func Conflict(name, who, day string, n int) string {
 		ext = ""
 	}
 	who = strings.TrimSpace(strings.Map(func(r rune) rune {
-		if r == '/' || r == ':' || unicode.IsControl(r) {
+		if r == '/' || r == ':' || unicode.IsControl(r) || misleading(r) {
 			return -1
 		}
 		return r
 	}, who))
+	// Removing a mark can bring a base letter and a combining accent together.
+	who = norm.NFC.String(who)
 	for len(who) > 100 {
 		_, size := utf8.DecodeLastRuneInString(who)
 		who = who[:len(who)-size]

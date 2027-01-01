@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,7 +52,7 @@ func mountCommand(ctx context.Context, env Env, args []string) error {
 		}
 		return err
 	}
-	if len(rest) > 2 || slices.Contains(rest, "") || *cache < 0 {
+	if len(rest) > 2 || slices.Contains(rest, "") || *cache < 0 || int64(*cache) > math.MaxInt64>>30 {
 		return Usagef("type it as: bonito %s", usage)
 	}
 	if err := login.check(); err != nil {
@@ -251,12 +252,15 @@ func planMountAs(ctx context.Context, env Env, as, name, folder string) (mountRe
 		return none, err
 	}
 	known := everyMount(c.Dir())
-	r := mountRecord{Server: server.Name, URL: server.URL, As: as, Scope: access.Folder}
+	r := mountRecord{Server: server.Name, URL: server.URL, MountOrigin: server.MountOrigin, As: as, Scope: access.Folder}
 	if token := env.Getenv("BONITO_TOKEN"); as == "" && token != "" {
 		r.Token = tokenSum(token)
 	}
 	if r.As != "" || r.Token != "" {
 		r.Session = session(env)
+	}
+	sameServer := func(k mountRecord) bool {
+		return k.matchesServer(server) && k.validStateKey()
 	}
 
 	look, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -275,7 +279,7 @@ func planMountAs(ctx context.Context, env Env, as, name, folder string) (mountRe
 		return none, ctx.Err()
 	case api.CodeOf(err) == api.CodeUnavailable:
 		same := func(k mountRecord) bool {
-			return k.who() == r.who() && (k.Server == server.Name || k.URL == server.URL) && (want == "" || k.Drive == want || k.DriveID == want)
+			return k.who() == r.who() && sameServer(k) && (want == "" || k.Drive == want || k.DriveID == want)
 		}
 		i := slices.IndexFunc(known, same)
 		if i >= 0 && want != "" && slices.ContainsFunc(known, func(k mountRecord) bool { return same(k) && k.DriveID != known[i].DriveID }) {
@@ -288,9 +292,28 @@ func planMountAs(ctx context.Context, env Env, as, name, folder string) (mountRe
 	default:
 		return none, err
 	}
-	r.state = filepath.Join(c.Dir(), mountsFolder, mountKey(r.DriveID, r.Prefix, r.who()))
-	if i := slices.IndexFunc(known, func(k mountRecord) bool { return k.state == r.state }); i >= 0 {
+	r.state = filepath.Join(c.Dir(), mountsFolder, r.stateKey())
+	i := slices.IndexFunc(known, func(k mountRecord) bool {
+		return k.state == r.state
+	})
+	if i >= 0 && !sameServer(known[i]) {
+		return none, errors.New("The saved mount belongs to another server. Check the server address before mounting.")
+	}
+	if i < 0 {
+		i = slices.IndexFunc(known, func(k mountRecord) bool {
+			return sameServer(k) && k.DriveID == r.DriveID && k.Prefix == r.Prefix && k.who() == r.who()
+		})
+	}
+	if i >= 0 {
 		k := known[i]
+		r.state = k.state
+		if !r.validStateKey() {
+			if filepath.Base(k.state) == k.stateKey() {
+				r.MountOrigin = cmp.Or(k.MountOrigin, strings.TrimRight(k.URL, "/"))
+			} else {
+				r.KeyAlias = cmp.Or(k.KeyAlias, k.Server, k.URL)
+			}
+		}
 		r.Folder, r.Cache, r.PID, r.Address, r.Key = k.Folder, k.Cache, k.PID, k.Address, k.Key
 	}
 

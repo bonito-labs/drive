@@ -7,7 +7,8 @@ from contextlib import closing
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parents[1] / "tests")]
 from support import Server
 from bonito_drive import BonitoError, Drive, Stale, connect, connect_account
 from jobs import Job, Recording, review

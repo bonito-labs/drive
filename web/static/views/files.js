@@ -57,6 +57,25 @@ function useSettled(value, key) {
 
 const NONE = new Set();
 
+function EmptyFolder({ path, upload }) {
+  const store = useStore();
+  const { write } = store.info;
+  const add = write && html`<${Button} onClick=${upload}>Upload files…<//>`;
+  if (path || !write) {
+    return html`<${Empty} icon=${path ? "folder" : "drive"} title=${path ? "This folder is empty" : "This drive is empty"}
+      action=${add}>${write && "Drop files or folders here."}<//>`;
+  }
+  return html`<div class="empty drive-start">
+    <span class="empty-icon"><${Icon} name="drive" /></span>
+    <h2>Review and undo an agent’s work</h2>
+    <p>Try undoing six price changes while keeping a teammate’s new launch date. The demo uses sample files.</p>
+    <a class="button primary" href=${`/demo/#${encodeURIComponent(store.info.id)}`}>Try the demo</a>
+    <h3>This drive is empty</h3>
+    <p>Drop files or folders here. An agent you connect can add files too.</p>
+    <div class="actions">${add}<${Button} onClick=${() => connectDialog(store)}>Connect an agent<//></div>
+  </div>`;
+}
+
 /** @param {{path: string, entry?: object, moved?: (error: Error|null, signal: AbortSignal) => Promise<boolean>}} props entry is the folder itself, which the top one has not */
 export function FolderView({ path, entry: self, moved }) {
   const store = useStore();
@@ -289,9 +308,7 @@ export function FolderView({ path, entry: self, moved }) {
     <//>
     ${error && html`<${Notice} tone="error" action=${html`<${Button} onClick=${reload}>Try again<//>`}>Some files may be missing from this list. ${cause(error)}<//>`}
     ${!rows.length ? loading ? html`<${Loading} label="Opening the folder" />`
-      : html`<${Empty} icon=${path ? "folder" : "drive"} title=${path ? "This folder is empty" : "This drive is empty"} action=${write && html`<${Button} onClick=${() => files.current.click()}>Upload files…<//>
-          ${!path && html`<${Button} onClick=${() => connectDialog(store)}>Connect an agent<//>`}`}>
-        ${write && ["Drop files or folders here.", !path && "An agent you connect can add files too."].filter(Boolean).join(" ")}<//>`
+      : html`<${EmptyFolder} path=${path} upload=${() => files.current.click()} />`
       : html`<${List} label="Files" class="files" rows=${rows} columns=${columns} picked=${picked} onPick=${setPicked} nameOf=${(entry) => entry.name} place=${spot} handle=${list}
         sort=${sort} onSort=${(next) => choose("sort", next)} onWindow=${timed ? undefined : askWindow} onOpen=${(entry) => open(entry)} onLook=${look} onMenu=${menu} onRename=${write ? rename : undefined} useRow=${useRow}
         editing=${renaming} />`}

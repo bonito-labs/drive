@@ -130,7 +130,7 @@ func status(ctx context.Context, env Env, args []string) error {
 			entry.Error = err.Error()
 			if ctx.Err() != nil {
 				entry.Error = "It did not answer in time."
-				if onThisComputer(s.URL) {
+				if onThisComputer(s.URL) && s.URL != report.URL {
 					entry.Error = "It is not running. Start it with bonito up."
 				}
 			}

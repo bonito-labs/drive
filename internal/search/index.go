@@ -296,9 +296,13 @@ func (f *filter) verdict(file File) verdict {
 	return mayMatch
 }
 
-func touch(seen []atomic.Uint32, doc, now uint32) {
-	if seen[doc].Load() != now {
-		seen[doc].Store(now)
+func touch(seen []*atomic.Uint32, doc, now uint32) {
+	// An older search may reach this document after a newer one.
+	last := seen[doc]
+	for prev := last.Load(); prev < now; prev = last.Load() {
+		if last.CompareAndSwap(prev, now) {
+			return
+		}
 	}
 }
 

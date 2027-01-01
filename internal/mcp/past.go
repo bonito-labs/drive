@@ -16,7 +16,7 @@ import (
 type historyInput struct {
 	Path    string `json:"path,omitempty" jsonschema:"file or folder tree"`
 	Session string `json:"session,omitempty" jsonschema:"session ID or 'me'"`
-	Stale   bool   `json:"stale,omitempty" jsonschema:"folder input changes (filtered)"`
+	Stale   bool   `json:"stale,omitempty" jsonschema:"folder input changes (filtered). Use only with an optional folder path."`
 	Inputs  bool   `json:"inputs,omitempty" jsonschema:"compare one file's recorded inputs with now"`
 	Before  int64  `json:"before,omitempty" jsonschema:"below this seq"`
 	Limit   int    `json:"limit,omitempty" jsonschema:"default 20"`
@@ -54,6 +54,9 @@ func past(c *call, in historyInput) (*sdk.CallToolResult, error) {
 		return c.recordedInputs(p)
 	}
 	if in.Stale {
+		if in.Session != "" || in.Before != 0 || in.Limit != 0 {
+			return nil, failf("Give only stale and an optional folder path. Omit session, before and limit.")
+		}
 		return c.stale(p)
 	}
 	if in.Limit <= 0 {

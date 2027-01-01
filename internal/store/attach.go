@@ -9,7 +9,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -217,10 +219,21 @@ func Restore(ctx context.Context, from, to string, opt RestoreOptions) (lost int
 	if err := follows(to); err != nil {
 		return 0, fmt.Errorf("%s holds a copy of a server. Choose a new folder", to)
 	}
-	source, err := lockFile(filepath.Join(from, "lock"))
-	if err == nil {
+	sourceName := filepath.Join(from, "lock")
+	source, err := lockFile(sourceName)
+	if err != nil && readOnlyBackupLock(err) {
+		// A server may still hold the lock even if we cannot write it.
+		source, err = os.Open(sourceName)
+		if errors.Is(err, fs.ErrNotExist) {
+			err = nil // a read-only backup without a lock file
+		} else if err == nil {
+			err = lockShared(source)
+		}
+	}
+	if source != nil {
 		defer source.Close()
-	} else if lockBusy(err) {
+	}
+	if err != nil {
 		return 0, lockError(err, from)
 	}
 
@@ -268,7 +281,7 @@ func Restore(ctx context.Context, from, to string, opt RestoreOptions) (lost int
 	group.SetLimit(4)
 	var missing atomic.Int64
 	var gone lostBlocks
-	for hash := range hashes {
+	for hash, size := range hashes {
 		group.Go(func() error {
 			data, err := large(inner, old, hash)
 			if err != nil && opt.Apart {
@@ -287,8 +300,11 @@ func Restore(ctx context.Context, from, to string, opt RestoreOptions) (lost int
 				}
 				return nil
 			}
+			if int64(len(data)) != size {
+				return fmt.Errorf("block %s has %d bytes instead of %d", hash, len(data), size)
+			}
 			if onDisk {
-				if there, err := copiedBlock(disk, hash, int64(len(data)), true); err != nil || there {
+				if there, err := copiedBlock(disk, hash, size, true); err != nil || there {
 					return err
 				}
 				return disk.replace(hash, data)
@@ -345,6 +361,23 @@ func Restore(ctx context.Context, from, to string, opt RestoreOptions) (lost int
 		err = errors.Join(err, removeAll(filepath.Join(to, claimFile)))
 	}
 	return lost, err
+}
+
+// A read-only backup may prevent opening or creating the lock file.
+// Never ignore a failure to lock a file that was successfully opened.
+func readOnlyBackupLock(err error) bool {
+	var path *os.PathError
+	if !errors.As(err, &path) || path.Op != "open" {
+		return false
+	}
+	const writeProtect = syscall.Errno(19) // Windows ERROR_WRITE_PROTECT
+	if !errors.Is(err, fs.ErrPermission) && !errors.Is(err, syscall.EROFS) &&
+		!(runtime.GOOS == "windows" && errors.Is(err, writeProtect)) {
+		return false
+	}
+	// Windows also reports access denied when the lock is a directory.
+	info, err := os.Lstat(path.Path)
+	return errors.Is(err, fs.ErrNotExist) || err == nil && info.Mode().IsRegular()
 }
 
 func lockError(err error, dir string) error {

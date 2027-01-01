@@ -1,7 +1,7 @@
 # Bonito Drive cookbook for Windows PowerShell 5.1
 
-Run twelve checked examples on a new, disposable Drive. Each example creates its
-own files, so you can run one by itself. Read the corresponding script to see
+Run twelve checked examples on a new, disposable Drive. You can run any
+example by itself. Read the corresponding script to see
 the commands, the values they return and the checks that follow each change.
 
 ## Run the examples
@@ -45,7 +45,7 @@ The runner still stops its child server and cleans up its temporary files.
 | [05](recipes/05-atomic.ps1) | Transfer inventory between two bins | A bad second match leaves both files untouched. The corrected batch gives them the same revision. |
 | [06](recipes/06-append.ps1) | Append a batch of JSON Lines | Find the batch in history and compare the exact UTF-8 rows and final LF at that revision. |
 | [07](recipes/07-history.ps1) | Look up a session | The session filter selects one task's saves. `prev_rev` links to the previous file revision across sessions. |
-| [08](recipes/08-source.ps1) | Check a report's sources | `history --inputs` records the read. `stale` flags the old report after a recount. |
+| [08](recipes/08-source.ps1) | Check a report's sources | `history --inputs` shows which source revision the report writer read. `stale` flags the old report after a recount. |
 | [09](recipes/09-undo.ps1) | Undo one session | Review the quantity change and apply the saved preview. The order returns to 400 copies. The foil finish and a later save from the selected session survive. |
 | [10](recipes/10-draft.ps1) | Review a draft | A stale JSON review exits 4. Accepting a fresh review changes the live note in one commit. |
 | [11](recipes/11-restore.ps1) | Restore a folder | Preview and restore an earlier commit. A file added later stays in place. |

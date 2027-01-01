@@ -208,6 +208,8 @@ func (c *files) open(name string) (*os.File, func(), error) {
 			return nil, nil, bare(err)
 		}
 		el = c.keep(f)
+	} else if el.Value.(*openFile).gone {
+		return nil, nil, syscall.ENOENT
 	}
 	return c.use(el)
 }
@@ -230,7 +232,16 @@ func (c *files) use(el *list.Element) (*os.File, func(), error) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if o.refs--; o.refs == 0 && o.gone {
+			if c.at[o.name] != el {
+				o.f.Close()
+				return
+			}
+			delete(c.at, o.name)
+			held, err := o.f.Stat()
 			o.f.Close()
+			if current, e := os.Stat(o.f.Name()); err == nil && e == nil && os.SameFile(held, current) {
+				os.Remove(o.f.Name())
+			}
 		}
 	}, nil
 }
@@ -263,7 +274,21 @@ func (c *files) remove(name string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if el, ok := c.at[name]; ok {
-		c.forget(el, el.Value.(*openFile))
+		o := el.Value.(*openFile)
+		if o.gone {
+			return
+		}
+		if o.refs != 0 {
+			// Windows can refuse removal while readers hold the file. Keep
+			// the name reserved so another open cannot block the final retry.
+			o.gone = true
+			c.lru.Remove(el)
+			if err := os.Remove(c.path(name)); err == nil || errors.Is(err, os.ErrNotExist) {
+				delete(c.at, name)
+			}
+			return
+		}
+		c.forget(el, o)
 	}
 	os.Remove(c.path(name))
 }

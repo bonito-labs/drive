@@ -283,8 +283,12 @@ func textual(head []byte, whole bool) bool {
 	if bytes.IndexByte(head, 0) >= 0 {
 		return false
 	}
-	for i := 0; !whole && i < utf8.UTFMax-1 && len(head) > 0 && !utf8.Valid(head); i++ {
-		head = head[:len(head)-1]
+	if !whole {
+		// wholeRunes keeps a lone incomplete rune so byte reads make progress.
+		if !utf8.FullRune(head) {
+			return true
+		}
+		head = wholeRunes(head)
 	}
 	return utf8.Valid(head)
 }

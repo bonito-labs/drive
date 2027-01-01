@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/BurntSushi/toml"
 	"go.yaml.in/yaml/v3"
@@ -173,19 +172,72 @@ func (p *jsonParser) value(depth int) (*node, bool) {
 // quoted reads a string and returns it written in one fixed way.
 func (p *jsonParser) quoted() string {
 	start, plain := p.at, true
+	replacements := 0
 	for p.at++; p.text[p.at] != '"'; p.at++ {
 		if p.text[p.at] == '\\' {
 			p.at++
+			plain = false
+			if p.text[p.at] == 'u' && strings.EqualFold(p.text[p.at+1:p.at+5], "fffd") {
+				replacements++
+			}
+		} else if p.text[p.at] >= 0x7f {
 			plain = false
 		}
 	}
 	p.at++
 	raw := p.text[start:p.at]
 	var said string
-	if plain || json.Unmarshal([]byte(raw), &said) != nil || strings.ContainsRune(said, utf8.RuneError) {
+	if plain || json.Unmarshal([]byte(raw), &said) != nil {
 		return raw
 	}
+	// Unmarshal replaces lone surrogates with U+FFFD. Keep the original
+	// code units distinct while normalizing equivalent escape spellings.
+	if strings.Count(said, "\uFFFD") != replacements+strings.Count(raw, "\uFFFD") {
+		return quoteSurrogates(raw)
+	}
 	return strconv.Quote(said)
+}
+
+// quoteSurrogates normalizes the text between unpaired UTF-16 escapes.
+// A literal backslash is doubled by strconv.Quote, so it stays distinct.
+func quoteSurrogates(raw string) string {
+	var out strings.Builder
+	out.WriteByte('"')
+	start := 1
+	write := func(end int) {
+		var text string
+		_ = json.Unmarshal([]byte("\""+raw[start:end]+"\""), &text)
+		q := strconv.Quote(text)
+		out.WriteString(q[1 : len(q)-1])
+	}
+	for i := 1; i < len(raw)-1; i++ {
+		if raw[i] != '\\' {
+			continue
+		}
+		if raw[i+1] != 'u' {
+			i++
+			continue
+		}
+		code, _ := strconv.ParseUint(raw[i+2:i+6], 16, 16)
+		if code < 0xd800 || code > 0xdfff {
+			i += 5
+			continue
+		}
+		if code < 0xdc00 && i+12 < len(raw) && raw[i+6:i+8] == "\\u" {
+			next, _ := strconv.ParseUint(raw[i+8:i+12], 16, 16)
+			if next >= 0xdc00 && next <= 0xdfff {
+				i += 11
+				continue
+			}
+		}
+		write(i)
+		out.WriteString(strings.ToLower(raw[i : i+6]))
+		start = i + 6
+		i += 5
+	}
+	write(len(raw) - 1)
+	out.WriteByte('"')
+	return out.String()
 }
 
 func (p *jsonParser) container(depth int) (*node, bool) {

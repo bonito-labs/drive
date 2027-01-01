@@ -79,7 +79,20 @@ func TestGlob(t *testing.T) {
 	}
 }
 
+func TestConflictNormalizesAfterRemovingDirectionalMarks(t *testing.T) {
+	got := Conflict("plan.md", "Jose\u202e\u0301", "2026-12-25", 1)
+	if got != "plan (conflict Jos\u00e9 2026-12-25).md" {
+		t.Errorf("Conflict = %+q", got)
+	}
+}
+
 func TestConflict(t *testing.T) {
+	for _, who := range []string{"A\u2028da", "A\u2029da", "A\u202eda", "A\u2066da"} {
+		got := Conflict("plan.md", who, "2026-12-25", 1)
+		if _, err := Clean(got); err != nil || got != "plan (conflict Ada 2026-12-25).md" {
+			t.Errorf("conflict copy for %q: %q, %v", who, got, err)
+		}
+	}
 	for _, name := range []string{"a." + strings.Repeat("x", 250), strings.Repeat("é", 120) + "." + strings.Repeat("x", 12), "." + strings.Repeat("y", 254)} {
 		got := Conflict(name, strings.Repeat("ö", 200), "2026-12-25", 12)
 		if _, err := Clean(got); err != nil || got == name {

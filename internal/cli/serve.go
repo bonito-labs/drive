@@ -221,7 +221,7 @@ func signInHere(ctx context.Context, env Env, s *server.Server, dir, local, driv
 		return config.Update(env.Getenv, func(c *config.Config) error {
 			for i, saved := range c.Servers {
 				if _, err := s.Store.Account(saved.Token, ""); err == nil && onThisComputer(saved.URL) {
-					c.Servers[i].URL = local
+					c.Servers[i].MoveTo(local)
 				}
 			}
 			return nil

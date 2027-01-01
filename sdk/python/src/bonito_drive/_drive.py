@@ -62,6 +62,11 @@ def _source(data: str | bytes) -> Source:
     return Source(raw, len(raw))
 
 
+def _nfc(path: str) -> str:
+    """Compare names as the server does, preserving wire spelling for retries."""
+    return unicodedata.normalize("NFC", path)
+
+
 def _text(data: bytes, path: str) -> str:
     try:
         return data.decode()
@@ -97,7 +102,7 @@ def _draft_selection(review: DraftReview, paths: Sequence[str | Entry]) -> list[
         if isinstance(item, Entry):
             exact.add(item)
         elif isinstance(item, str) and item.strip():
-            names.add(unicodedata.normalize("NFC", item))
+            names.add(_nfc(item))
         else:
             raise Invalid("Choose a nonempty path or an Entry from the review.")
 
@@ -315,6 +320,7 @@ class Drive:
         if "gone" in page:
             gone = [parse(Gone, one) for one in page["gone"]]
         else:  # an older server cannot say what went with a folder
+            path = _nfc(path)
             trash = list(self.list(recursive=True, deleted=True))
             here = sorted((e for e in trash if e.path == path), key=lambda e: -e.rev)
             above = max((e for e in trash if path.startswith(e.path + "/")), key=lambda e: e.rev, default=None)
@@ -391,11 +397,14 @@ class Drive:
         query: dict[str, Any] = {"path": path, "id": id, "user": user, "session": session}
         while True:
             page = self._get("/history", query)
+            before = page.get("next")
+            if page["more"] and (type(before) is not int or not 0 < before < query.get("before", 1 << 63)):
+                raise Invalid("The server returned an invalid history cursor.")
             for change in page["changes"] or []:
                 yield parse(Event, change)
             if not page["more"]:
                 return
-            query["before"] = page["next"]
+            query["before"] = before
 
     def inputs(self, file: str | Entry, *, rev: int | None = None) -> Origin:
         """What a file version was made from, and whether any recorded input changed.
@@ -497,6 +506,7 @@ class Drive:
 
         To resume later, save the epoch with the last Commit's seq. Compare
         it with info().epoch before passing that seq to a new watch.
+        A nonzero resume seq also requires the epoch from opening this drive.
         """
         return Watcher(self, after)
 
@@ -538,7 +548,8 @@ class Drive:
         is still writing it, wait for the save to finish or upload a stable
         copy. Both reads could see the same unfinished file.
         """
-        with open(local_path, "rb", opener=_nonblocking) as file:
+        file = open(local_path, "rb", opener=_nonblocking)
+        try:
             status = os.fstat(file.fileno())
             if not stat.S_ISREG(status.st_mode):  # a pipe has no size, so it would be saved as empty
                 raise Invalid(f"{os.fspath(local_path)} is not a regular file. Read it and use write.")
@@ -547,6 +558,10 @@ class Drive:
             change = self.change(message)
             change._put(path, Source(file, status.st_size), base, on_conflict, bool(status.st_mode & 0o100))
             return change.commit().results[0]
+        finally:
+            # Closing a read-only source cannot undo a confirmed commit.
+            with contextlib.suppress(OSError):
+                file.close()
 
     def edit(self, path: str | Entry, old: str, new: str, *, all: bool = False, message: str = "") -> Written:
         """Replace exact text, which must occur once unless all is set.
@@ -799,13 +814,24 @@ class Drive:
             raise Unavailable(uncertain, completed=error.completed, commits=error.commits) from error
         try:
             done = parse(Acceptance, reply)
-            # A successful HTTP status alone cannot confirm a save. The
-            # count may include new folders above the selected entries.
+            # The server also picks new folders above non-deleted selections.
+            picked = set(only)
+            parents = {c.entry.path: c.entry.id for c in review.changed
+                       if c.was is None and c.entry.kind == "folder"}
+            for change in review.changed:
+                if change.entry.id in picked and change.kind != "delete":
+                    folder = change.entry.path.rpartition("/")[0]
+                    while folder:
+                        if folder in parents:
+                            picked.add(parents[folder])
+                        folder = folder.rpartition("/")[0]
+            left = {c.entry.id for c in done.left}
             if (type(done.seq) is not int or type(done.accepted) is not int or done.accepted < 0
                     or (done.seq <= review.base if done.accepted else done.seq != 0)
                     or not isinstance(reply["left"], list)
-                    or not len(only) <= done.accepted + len(done.left) <= len(review.changed)
-                    or any(not c.entry.id or not c.reason for c in done.left)):
+                    or len(left) != len(done.left) or not left <= picked
+                    or done.accepted != len(picked - left)
+                    or any(not c.entry.id or not isinstance(c.reason, str) or not c.reason.strip() for c in done.left)):
                 raise Unavailable(uncertain)
             return done
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
@@ -924,10 +950,11 @@ class Change:
             self.commit()
 
     def _current(self, path: str) -> Entry:
-        return self._moved.get(path) or self._drive.stat(path)
+        return self._moved.get(_nfc(path)) or self._drive.stat(path)
 
     def _id(self, path: str, entry: Entry) -> str:
         """The id of entry, or none if this change may have put another one at path."""
+        path = _nfc(path)
         folder = path
         while folder:
             if folder in self._named and not (folder == path and self._named[path]):
@@ -957,6 +984,7 @@ class Change:
 
     def _add(self, path: str, op: dict[str, Any], source: Source | None = None) -> None:
         self._ensure_open()
+        path = _nfc(path)
         if source is None:
             self._staged.pop(path, None)
         else:
@@ -1012,7 +1040,7 @@ class Change:
                 self._edit_entry(target, current, old, new, all)
                 return
         else:
-            at = self._staged.get(path)
+            at = self._staged.get(_nfc(path))
             if at is None:
                 self._edit_entry(path, self._current(path), old, new, all)
                 return
@@ -1020,13 +1048,12 @@ class Change:
         # Only an Entry can follow a staged put after its name is reused.
         op, source = self._ops[at]
         assert source is not None
-        original = unicodedata.normalize("NFC", op["path"])
-        if op.get("on_conflict", "refuse") == "refuse":
-            target = self._edit_path(original, at + 1, entry_id)
-            if not entry_id and target != original:
-                raise Invalid(f"This change moves {original}. Commit it, then edit in another one.")
-        elif entry_id:
+        original = _nfc(op["path"])
+        if entry_id and op.get("on_conflict", "refuse") != "refuse":
             raise Invalid("This write may merge or make a copy. Commit it, then edit in another change.")
+        target = self._edit_path(original, at + 1, entry_id)
+        if not entry_id and target != original:
+            raise Invalid(f"This change moves {original}. Commit it, then edit in another one.")
         self._ops[at] = (op, _source(replace(_text(source.whole(), op["path"]), old, new, all)))
 
     def _edit_path(self, path: str, first: int, entry_id: str) -> str:
@@ -1037,11 +1064,11 @@ class Change:
                 if entry_id and op["id"] == entry_id:
                     raise Invalid(f"This change restores {path}. Commit it, then edit in another one.")
                 continue
-            start = unicodedata.normalize("NFC", op["path"])
+            start = _nfc(op["path"])
             if path != start and not path.startswith(start + "/"):
                 continue
             if op["kind"] == "move":
-                path = unicodedata.normalize("NFC", op["to"]) + path[len(start):]
+                path = _nfc(op["to"]) + path[len(start):]
             elif entry_id and op["kind"] in ("put", "delete"):
                 raise Invalid(f"This change already writes or deletes {path}. Commit it, then edit in another one.")
         return path
@@ -1084,10 +1111,11 @@ class Change:
         if base is None:
             assert entry is not None
             base = entry.rev
-        at = self._staged.get(path)
+        at = self._staged.get(_nfc(path))
         if entry and at is not None and self._ops[at][0]["base"]:
             self._rewritten.add(entry.id)
         self._add(path, {"kind": "move", "id": sent, "path": path, "to": to, "base": base})
+        to = _nfc(to)
         self._named[to] = entry if id else None
         if entry:
             self._moved[to] = entry
@@ -1120,6 +1148,7 @@ class Change:
             self._keep_folder(entry, op, bool(id))
         self._add(entry.path, op)
         if to and entry.deleted:  # the server ignores to for one that is not deleted
+            to = _nfc(to)
             self._named[to] = self._moved[to] = entry
         if rev:
             self._rewritten.add(entry.id)
@@ -1127,7 +1156,7 @@ class Change:
     def _keep_folder(self, entry: Entry, op: dict[str, Any], named: bool) -> None:
         """A restore in place must not make a deleted folder again, as on the command line."""
         folder = entry.path.rpartition("/")[0]
-        above = folder
+        above = _nfc(folder)
         while above:
             if above in self._named:  # an earlier op of this change may bring it back
                 return
@@ -1231,6 +1260,7 @@ class Watcher:
         self._seen_seq = info.seq
         self._stamped = False
         self.seq = info.seq if after is None else after
+        self._invalid_resume = bool(after and (after > info.seq or info.epoch != drive._epoch))
         self._closed = threading.Event()
         self._socket: socket.socket | None = None
         self._commits = self._run()
@@ -1255,6 +1285,8 @@ class Watcher:
 
     def _run(self) -> Iterator[Commit]:
         pause = 0.05
+        if self._invalid_resume and not self._closed.is_set():
+            raise DriveReset("The resume seq is ahead or the drive history changed. Open the drive again and list it.")
         while not self._closed.is_set():
             try:
                 info = self._drive.info()

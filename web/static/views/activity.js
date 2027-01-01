@@ -48,9 +48,18 @@ function commitsOf(changes) {
 }
 
 function groupOf({ seq, seqs = [seq], changes, actor, time, undo, draft }) {
+  // Keep each note at its last occurrence so the latest one titles the group.
+  const messages = new Set();
+  if (!undo) {
+    for (const { message } of changes) {
+      if (!message) continue;
+      messages.delete(message);
+      messages.add(message);
+    }
+  }
   return {
     key: seqs.at(-1), seqs, changes, actor, time, undo, draft,
-    messages: undo ? [] : [...new Set(changes.map((change) => change.message).filter(Boolean))],
+    messages: [...messages],
   };
 }
 

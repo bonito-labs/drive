@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -27,7 +28,8 @@ func serveMCP(ctx context.Context, env Env, args []string) error {
 	fs := flags("mcp")
 	agent := fs.String("agent", "", "use the access bonito connect made for this `agent`")
 	drive := fs.String("drive", "", "the `drive` to serve")
-	if _, ok, err := parse(env, fs, args, "mcp [--agent NAME | --drive DRIVE]", 0); !ok {
+	autoDraft := fs.Bool("auto-draft", false, "work in a fresh draft for this MCP process")
+	if _, ok, err := parse(env, fs, args, "mcp [--agent NAME | --drive DRIVE] [--auto-draft]", 0); !ok {
 		return err
 	}
 	if *agent != "" && *drive != "" {
@@ -37,6 +39,27 @@ func serveMCP(ctx context.Context, env Env, args []string) error {
 		fmt.Fprintln(env.Stderr, "This is for agents, which start it themselves. Run bonito connect to set one up. Ctrl-C stops it.")
 	}
 	mcp.Version = Version
+	var task *mcpTask
+	if *agent != "" {
+		// Read the local preference without contacting the server. If access
+		// changes after startup, openFor must never silently switch to live edits.
+		if c, err := config.Load(savedOnly(env)); err == nil {
+			if access, err := loadAccess(c, *agent); err == nil && access.AutoDraft {
+				*autoDraft = true
+			}
+		}
+	} else if _, access, _, err := connectedAgent(env); err == nil && access.AutoDraft {
+		// A plain "bonito mcp" inside a connected agent's shell uses
+		// that agent's access too, including its draft preference.
+		*autoDraft = true
+	}
+	if *autoDraft {
+		label := *agent
+		if label == "" {
+			label = "Agent"
+		}
+		task = &mcpTask{name: label[:min(len(label), 32)] + " " + time.Now().Format("Jan 02 15-04") + " " + rand.Text()[:8]}
+	}
 	var mu sync.Mutex
 	var opened api.Drive
 	var log readLog
@@ -51,7 +74,7 @@ func serveMCP(ctx context.Context, env Env, args []string) error {
 		return log
 	}
 	open := func(ctx context.Context) (api.Drive, error) {
-		d, err := openFor(ctx, env, *agent, *drive)
+		d, err := openFor(ctx, env, *agent, *drive, task)
 		var refused *api.Error
 		if err != nil && !errors.As(err, &refused) {
 			// The agent only sees errors that are meant to be read.
@@ -64,13 +87,81 @@ func serveMCP(ctx context.Context, env Env, args []string) error {
 		}
 		return d, err
 	}
-	return mcp.Serve(ctx, nil, env.Stdin, env.Stdout, mcp.WithOpen(open), mcp.WithSession(session(env)),
+	option := mcp.WithOpen(open)
+	if task != nil {
+		option = mcp.WithTaskDraft(open)
+		defer task.finish(ctx)
+	}
+	return mcp.Serve(ctx, nil, env.Stdin, env.Stdout, option, mcp.WithSession(session(env)),
 		mcp.WithReads(func(r ...api.Read) { keepReads(reads().path, r...) }, func() []api.Read { return reads().all() }))
 }
 
-func openFor(ctx context.Context, env Env, agent, drive string) (api.Drive, error) {
+// Serve serializes opens. Keep the generated name across uncertain failures
+// and the exact draft ID across reconnects. Never resume a draft by name.
+type mcpTask struct {
+	name, id, parent string
+	cleaner          api.DraftCleaner
+}
+
+// Only the account that created this draft may clean it up. The server
+// checks for edits atomically. Older or unreachable servers keep the draft.
+func (task *mcpTask) finish(ctx context.Context) {
+	if task.cleaner == nil || task.id == "" {
+		return
+	}
+	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer stop()
+	_ = task.cleaner.DropUnusedDraft(ctx, task.id)
+}
+
+func (task *mcpTask) open(ctx context.Context, account api.Account, parent string) (api.Drive, error) {
+	if task == nil {
+		return account.Open(ctx, parent)
+	}
+	if task.id == "" {
+		drafts, err := draftsOf(account)
+		if err != nil {
+			return nil, err
+		}
+		made, err := drafts.CreateDraft(ctx, parent, api.DraftRequest{Name: task.name})
+		if err != nil {
+			return nil, err
+		}
+		task.id, task.parent = made.ID, parent
+		task.cleaner, _ = account.(api.DraftCleaner)
+	}
+	if parent != task.parent || task.id == "" {
+		return nil, errors.New("The task drive changed. Start a new MCP process.")
+	}
+	d, err := account.Open(ctx, task.id)
+	if err != nil {
+		return nil, err
+	}
+	info, err := d.Info(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if info.ID != task.id || info.Draft != parent {
+		return nil, errors.New("Cannot open the task draft. Start a new MCP process.")
+	}
+	return d, nil
+}
+
+func openFor(ctx context.Context, env Env, agent, drive string, task *mcpTask) (api.Drive, error) {
 	if agent == "" {
-		return openDrive(ctx, env, drive)
+		if task == nil {
+			if _, access, _, err := connectedAgent(env); err != nil {
+				return nil, err
+			} else if access.AutoDraft {
+				return nil, errors.New("This agent now uses automatic drafts. Start a new MCP process.")
+			}
+			return openDrive(ctx, env, drive)
+		}
+		account, info, err := findAsCaller(ctx, env, drive)
+		if err != nil {
+			return nil, err
+		}
+		return task.open(ctx, account, info.ID)
 	}
 	c, err := config.Load(savedOnly(env))
 	if err != nil {
@@ -86,9 +177,12 @@ func openFor(ctx context.Context, env Env, agent, drive string) (api.Drive, erro
 	if a.Server.Token == "" {
 		return nil, fmt.Errorf("This agent was disconnected. %s", reconnectHint(agent))
 	}
+	if a.AutoDraft && task == nil {
+		return nil, errors.New("This agent now uses automatic drafts. Start a new MCP process.")
+	}
 	account := dial(a.current(c), session(env))
 	if a.Server.Drive != "" {
-		return account.Open(ctx, a.Server.Drive)
+		return task.open(ctx, account, a.Server.Drive)
 	}
 	drives, err := account.Drives(ctx)
 	if err != nil {
@@ -97,7 +191,7 @@ func openFor(ctx context.Context, env Env, agent, drive string) (api.Drive, erro
 	if len(drives) != 1 {
 		return nil, errors.New("This access covers no drive or several. Connect the agent again with --drive NAME.")
 	}
-	return account.Open(ctx, drives[0].ID)
+	return task.open(ctx, account, drives[0].ID)
 }
 
 // A named access is stored as client.name, but connect takes two arguments.
@@ -129,12 +223,13 @@ func tokenSum(token string) string {
 // agentAccess is what one connected agent may use. It is kept here, readable
 // only by this user, so that no token is in the agent's own settings.
 type agentAccess struct {
-	Server  config.Server `json:"server"` // Drive is an id
-	TokenID string        `json:"token_id,omitempty"`
-	Given   bool          `json:"given,omitempty"` // the person brought the token, so it is theirs to end
-	Owner   string        `json:"owner,omitempty"` // sum of the person's own token for the server
-	Folder  string        `json:"folder,omitempty"`
-	Write   bool          `json:"write,omitempty"`
+	Server    config.Server `json:"server"` // Drive is an id
+	TokenID   string        `json:"token_id,omitempty"`
+	Given     bool          `json:"given,omitempty"` // the person brought the token, so it is theirs to end
+	Owner     string        `json:"owner,omitempty"` // sum of the person's own token for the server
+	Folder    string        `json:"folder,omitempty"`
+	Write     bool          `json:"write,omitempty"`
+	AutoDraft bool          `json:"auto_draft,omitempty"`
 }
 
 var errDamaged = errors.New("damaged")
@@ -213,7 +308,7 @@ func (a agentAccess) current(c *config.Config) config.Server {
 			same = strings.EqualFold(o.Fingerprint, s.Fingerprint)
 		}
 		if same {
-			s.URL = o.URL
+			s.MoveTo(o.URL)
 			break
 		}
 	}

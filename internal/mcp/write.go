@@ -467,13 +467,23 @@ func (b *batch) add(i int, item changeItem) error {
 		text, from = b.files[p].text, b.files[p].entry
 	}
 	var edit []textedit.Edit
+	replace := -1
 	if item.Action == "edit" {
 		edit = []textedit.Edit{{Old: item.OldText, New: *item.NewText, All: item.ReplaceAll}}
 		// Further edits of a file go into its one put, so that it can be merged.
 		if j := b.lastOn(op.Path); j >= 0 && b.edits[j] != nil {
-			b.ops[j].Content, b.texts[j], b.edits[j] = op.Content, text, append(b.edits[j], edit...)
-			return nil
+			replace = j
+			b.inline -= len(b.ops[j].Content.Inline)
 		}
+	}
+	if op.Kind == api.OpPut {
+		if b.inline += len(op.Content.Inline); b.inline > maxInline {
+			return failf("These changes hold more than %d MB together. Make them in smaller groups.", maxInline>>20)
+		}
+	}
+	if j := replace; j >= 0 {
+		b.ops[j].Content, b.texts[j], b.edits[j] = op.Content, text, append(b.edits[j], edit...)
+		return nil
 	}
 	b.ops, b.item, b.texts, b.from, b.edits = append(b.ops, op), append(b.item, i), append(b.texts, text), append(b.from, from), append(b.edits, edit)
 	return nil
@@ -607,9 +617,6 @@ func (b *batch) put(p string, s *staged, text string, how api.OnConflict, base i
 	content, err := api.Upload(b, b.d, strings.NewReader(text))
 	if err != nil {
 		return api.Op{}, err
-	}
-	if b.inline += len(content.Inline); b.inline > maxInline {
-		return api.Op{}, failf("These changes hold more than %d MB together. Make them in smaller groups.", maxInline>>20)
 	}
 	s.entry.Path, s.entry.Kind = cmp.Or(s.entry.Path, p), api.File
 	s.text = &text

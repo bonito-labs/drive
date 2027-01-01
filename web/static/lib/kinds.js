@@ -9,7 +9,7 @@ const KINDS = table({
   html: "html htm",
   pdf: "pdf",
   audio: "mp3 wav m4a aac ogg oga flac opus",
-  video: "mp4 m4v mov webm mkv",
+  video: "mp4 m4v mov webm mkv ogv",
   archive: "zip tar gz tgz bz2 xz zst 7z rar jar dmg iso",
 });
 

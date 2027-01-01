@@ -43,11 +43,11 @@ type clause struct {
 // sought is a parsed query.
 type sought struct {
 	terms   []uint64 // of single words and joined names
+	longest int      // longest accepted phrase, including excluded names
 	phrases [][]int  // indexes in terms
 	wanted  []clause
 	left    []clause // a file with one of these is left out
-	// scored are the terms that add to a score; filler and the words of a
-	// phrase or of an excluded clause do not.
+	// scored marks terms used by at least one non-spare wanted clause.
 	scored []bool
 	// asked are the phrases that are wanted, not only excluded.
 	asked []bool
@@ -79,6 +79,7 @@ func (s *sought) phrase(words []int) int {
 	if len(s.phrases) >= maxPhrases {
 		return -1
 	}
+	s.longest = max(s.longest, len(words))
 	s.phrases = append(s.phrases, words)
 	s.asked = append(s.asked, false)
 	return len(s.phrases) - 1
@@ -165,11 +166,17 @@ func parse(query string) (*sought, error) {
 		return nil, api.Errorf(api.CodeInvalid, "Type a word to search for.")
 	}
 	said := func(cl clause) bool { return cl.must || len(cl.words) > 1 || !filler[s.terms[cl.words[0]]] }
-	if slices.ContainsFunc(s.wanted, said) {
-		for i, cl := range s.wanted {
-			if s.wanted[i].spare = !said(cl); s.wanted[i].spare {
-				s.scored[cl.words[0]] = false
-			}
+	hasContent := slices.ContainsFunc(s.wanted, said)
+	for i, cl := range s.wanted {
+		if hasContent && !said(cl) {
+			s.wanted[i].spare = true
+			continue
+		}
+		for _, k := range cl.words {
+			s.scored[k] = true
+		}
+		if cl.whole >= 0 {
+			s.scored[cl.whole] = true
 		}
 	}
 	for i, yes := range s.scored {
@@ -183,21 +190,30 @@ func parse(query string) (*sought, error) {
 // add makes a clause of a name. Quoted words and an excluded name must follow
 // one another; the parts of a wanted name may be anywhere.
 func (s *sought) add(n name, quoted, without bool) {
+	// Only accepted clauses should use up the term budget.
+	start := len(s.terms)
+	discard := func() {
+		s.terms = s.terms[:start]
+		s.scored = s.scored[:start]
+	}
 	cl := clause{whole: -1, phrase: -1, must: quoted}
 	for _, t := range n.words {
 		i := s.term(t)
 		if i < 0 {
+			discard()
 			return
 		}
 		cl.words = append(cl.words, i)
 	}
 	if n.whole != 0 {
 		if cl.whole = s.term(n.whole); cl.whole < 0 {
+			discard()
 			return
 		}
 	}
 	if len(cl.words) > 1 && (quoted || without) {
 		if cl.phrase = s.phrase(cl.words); cl.phrase < 0 {
+			discard()
 			return
 		}
 	}
@@ -208,12 +224,6 @@ func (s *sought) add(n name, quoted, without bool) {
 	s.wanted = append(s.wanted, cl)
 	if cl.phrase >= 0 {
 		s.asked[cl.phrase] = true
-	}
-	for _, i := range cl.words {
-		s.scored[i] = true
-	}
-	if cl.whole >= 0 {
-		s.scored[cl.whole] = true
 	}
 }
 

@@ -61,6 +61,9 @@ func init() {
 				}
 				p = info.Prefix
 			}
+			if *asOf != 0 {
+				d = historicalListing{Drive: d, seq: *asOf}
+			}
 			out := c.buffered()
 			defer out.Flush()
 			encoder := jsonLines(out)
@@ -129,6 +132,40 @@ func init() {
 			return err
 		}
 	})
+}
+
+// eachEntry checks spelling with Stat and List when a folder is missing.
+// Keep both checks at the requested commit, including for parent folders.
+type historicalListing struct {
+	api.Drive
+	seq int64
+}
+
+func (d historicalListing) List(ctx context.Context, opt api.ListOptions) (api.EntryPage, error) {
+	if opt.AsOf == 0 {
+		opt.AsOf = d.seq
+	}
+	return d.Drive.List(ctx, opt)
+}
+
+// Stat has no revision parameter, so find the entry in its parent's listing.
+func (d historicalListing) Stat(ctx context.Context, path string) (api.Entry, error) {
+	parent, _ := names.Split(path)
+	opt := api.ListOptions{Folder: parent, AsOf: d.seq}
+	for {
+		page, err := d.Drive.List(ctx, opt)
+		if err != nil {
+			return api.Entry{}, err
+		}
+		for _, e := range page.Entries {
+			if e.Path == path {
+				return e, nil
+			}
+		}
+		if opt.Cursor = page.Cursor; opt.Cursor == "" {
+			return api.Entry{}, api.Errorf(api.CodeNotFound, "There is nothing there.")
+		}
+	}
 }
 
 func lsLine(w io.Writer, e api.Entry, name string, long bool) error {

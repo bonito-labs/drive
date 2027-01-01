@@ -166,9 +166,9 @@ func (q *sought) lines(text []byte, places []doctext.Place, weight []float64) []
 	var out []api.HitLine
 	for _, l := range picked {
 		line := trimCR(text[l.start:l.end])
-		from, to := window(line, l, marks, q)
+		from, to, match := window(line, l, marks, q)
 		h := api.HitLine{Line: l.number, Text: string(line[from:to])}
-		if i := sort.Search(len(places), func(i int) bool { return places[i].At > l.first }); i > 0 {
+		if i := sort.Search(len(places), func(i int) bool { return places[i].At > l.start+match }); i > 0 {
 			h.Place = places[i-1].Name
 		}
 		out = append(out, h)
@@ -177,15 +177,17 @@ func (q *sought) lines(text []byte, places []doctext.Place, weight []float64) []
 }
 
 // window shows a matched phrase or the most different words of the query.
-func window(line []byte, l lineMark, marks []uint64, q *sought) (from, to int) {
-	if len(line) <= maxShown {
-		return 0, len(line)
-	}
+// All three offsets are relative to the start of the line.
+func window(line []byte, l lineMark, marks []uint64, q *sought) (from, to, match int) {
 	first := l.first - l.start
+	if len(line) <= maxShown {
+		return 0, len(line), first
+	}
 	if l.phraseEnd != 0 {
 		// Keep the actual phrase, even if its words occur separately elsewhere.
 		room := max(0, maxShown-(l.phraseEnd-l.first))
-		return clip(line, first-room/2, first)
+		from, to = clip(line, first-room/2, first)
+		return from, to, first
 	}
 	type hit struct {
 		at   int
@@ -194,13 +196,20 @@ func window(line []byte, l lineMark, marks []uint64, q *sought) (from, to int) {
 	var hits []hit
 	var c cutter
 	// A line can be megabytes long; a stretch after the first word is enough.
-	from = max(0, first-maxShown)
-	for from > 0 && !utf8.RuneStart(line[from]) {
-		from--
+	// Start at a known match so a partial word cannot count as an earlier hit.
+	end := min(len(line), first+16<<10)
+	// A clipped name can invent a joined suffix or a final partial word.
+	if end < len(line) {
+		for end > first && asciiClass[line[end]] != other {
+			end--
+		}
 	}
-	c.cut(line[from:min(len(line), from+16<<10)], func(w wordAt) {
+	c.cut(line[first:end], func(w wordAt) {
+		if w.kind == joined && w.start == 0 && first > 0 && asciiClass[line[first-1]] != other {
+			return
+		}
 		if i := slices.Index(q.terms, w.term); i >= 0 && marks[i] != 0 && len(hits) < 256 {
-			hits = append(hits, hit{from + w.start, marks[i]})
+			hits = append(hits, hit{first + w.start, marks[i]})
 		}
 	})
 	best, most := max(0, first-maxShown/3), 0
@@ -217,7 +226,8 @@ func window(line []byte, l lineMark, marks []uint64, q *sought) (from, to int) {
 			best, most, first = start, n, h.at
 		}
 	}
-	return clip(line, best, first)
+	from, to = clip(line, best, first)
+	return from, to, first
 }
 
 func clip(line []byte, best, first int) (from, to int) {

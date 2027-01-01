@@ -4,12 +4,15 @@ import { counts, diffLines, diffNotes, foldSame } from "../lib/diff.js";
 import { plural, size, visibleName } from "../lib/format.js";
 import { decodeText, kindOf } from "../lib/kinds.js";
 import { follow } from "../lib/live.js";
+import { useSharedNeeds } from "../lib/needs.js";
 import { EntryIcon, LastChange } from "../lib/entry.js";
 import { Bar } from "../lib/page.js";
 import { navigate, urlFor } from "../lib/router.js";
 import { useChanges, useNow, useStore } from "../lib/store.js";
-import { Button, Empty, Icon, Loading, Name, Notice, cause, toast, toastError, useOpening } from "../lib/ui.js";
+import { Button, Empty, Icon, Loading, Name, Notice, cause, openDialog, toast, toastError, useOpening } from "../lib/ui.js";
+import { LinkWarnings, Paste } from "./people.js";
 import { folderOf } from "./activity.js";
+import { compareDrafts } from "./comparison.js";
 import { Diff, isProse } from "./file.js";
 
 const ASK_EVERY = 5000;
@@ -74,8 +77,8 @@ function retryKey(pending, body) {
   return pending.current.key;
 }
 
-const versionOf = ({ kind, entry, was, conflict, reason }) =>
-  JSON.stringify([kind, entry.id, entry.path, entry.rev, was?.path, was?.rev, conflict?.rev, reason]);
+const versionOf = ({ kind, entry, was, conflict, reason, files }) =>
+  JSON.stringify([kind, entry.id, entry.path, entry.rev, was?.path, was?.rev, conflict?.rev, reason, files ?? 0]);
 
 // Even Choose all applies only to the versions shown. Resolving a conflict chooses one exact result.
 export function mergeChoice(chosen, before, after, resolved) {
@@ -195,9 +198,22 @@ async function fetchReview(id, write, signal) {
   }
 }
 
+function shareReview(drive, id, name) {
+  const link = new URL(urlFor("needs", drive, `draft/${id}`), location.origin).href;
+  const label = "Share review";
+  return openDialog(({ close }) => html`
+    <h2>${label}</h2>
+    <p>Anyone who already has access to <strong><${Name}>${name}<//></strong> can open the latest draft. Your filters and selections stay private.</p>
+    <${Paste} text=${link} label="Review link" focus />
+    <${LinkWarnings} link=${link} />
+    <div class="actions"><${Button} onClick=${() => close()}>Done<//></div>
+  `, { label });
+}
+
 /** @param {{id: string, summary?: object, resting: boolean, reload: function, onDone: () => void}} props */
 export function Review({ id, summary, resting, reload, onDone }) {
   const store = useStore();
+  const alternatives = useSharedNeeds().drafts.filter((draft) => draft.id !== id);
   const now = useNow();
   const { write } = store.info;
   const draft = useMemo(() => openDrive(id), [id]);
@@ -554,11 +570,14 @@ export function Review({ id, summary, resting, reload, onDone }) {
     <${Bar} class="review-bar"><div class="bar-about"><h2 class="bar-title"><${Name}>${review.name}<//></h2>
         <p role=${asked ? "status" : undefined}><${LastChange} actor=${asked?.by ?? review.creator} time=${asked?.time ?? review.worked}
           me=${store.me} now=${now} verb=${asked ? "asked for a review" : "wrote it"} /></p></div>
+      ${changes.length > 0 && html`<${Button} tone="quiet" onClick=${() => shareReview(store.info.id, id, review.name)}>Share review<//>`}
       ${choice && html`<div class="review-actions">${choice}</div>`}<//>
     ${changes.length > 0 && html`<div class="review-tools">
       ${write && changes.length > 1 ? html`<label class="choose-all"><input type="checkbox" aria-label="Choose all" checked=${sum.every} indeterminate=${sum.some}
           disabled=${Boolean(query) || !acceptable(changes).length} onChange=${() => setChosen(sum.every ? new Set() : null)} />${count}</label>`
         : html`<div class="choose-all">${count}</div>`}
+      ${alternatives.length > 0 && html`<${Button} tone="quiet" disabled=${Boolean(busy)}
+        onClick=${() => compareDrafts(store, id, alternatives, Change, () => { if (alive.current) load(); })}>Compare drafts<//>`}
       ${current && !asked && myDraft(review, store.me) && html`<${Button} tone="quiet" busy=${busy === "ask"} disabled=${Boolean(busy || query)} onClick=${ask}
         title="Ask other editors and owners to review the whole draft">Ask for review${sum.count < sum.total && sum.total > 1 && ` of all ${sum.total}`}<//>`}
       ${query && write && html`<span class="muted review-hint">Clear the filter to accept or discard.</span>`}

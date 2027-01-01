@@ -125,7 +125,8 @@ type update struct {
 	plan    *tree
 	name    string // of the draft, for names of files that were in the way
 	open    map[string]conflict
-	drafted map[string]bool   // what someone changed in the draft
+	drafted map[string]bool // what someone changed in the draft
+	renamed []draftConflictName
 	made    []node            // conflict copies
 	settled []string          // files that no longer have one
 	took    []string          // what the draft has from folders that are gone on the drive
@@ -771,6 +772,9 @@ func (u *update) squeeze(n node) error {
 			return err
 		}
 		if !taken || other.ID == n.ID {
+			if i > 1 {
+				u.renamed = append(u.renamed, draftConflictName{n.ID, name, u.name, i - 1})
+			}
 			u.plan.put(n)
 			return nil
 		}
@@ -1018,6 +1022,9 @@ func (u *update) home(id string) (string, error) {
 		}
 		if !taken {
 			n = node{Entry: api.Entry{ID: newID("ent"), Parent: parent, Name: name, Kind: api.Folder, ModTime: u.now}}
+			if i > 1 {
+				u.renamed = append(u.renamed, draftConflictName{n.ID, gone.Name, u.name, i - 1})
+			}
 			u.plan.put(n)
 			return n.ID, nil
 		}
@@ -1048,14 +1055,87 @@ func (u *update) beside(c node) error {
 		if _, taken, err := u.plan.child(c.Parent, c.Name); err != nil {
 			return err
 		} else if !taken {
+			u.renamed = append(u.renamed, draftConflictName{c.ID, n.Name, who, i})
 			u.plan.put(c)
 			return nil
 		}
 	}
 }
 
+type draftConflictName struct {
+	id, name, who string
+	number        int
+}
+
+// Shorten generated names only once the folders have their final places.
+// Earlier, a folder can even be inside itself until untangle runs.
+func (u *update) shortenConflicts() error {
+	day := u.now.Format(time.DateOnly)
+	for _, r := range u.renamed {
+		n := u.plan.fresh[r.id]
+		if n.Deleted || n.Name != names.Conflict(r.name, r.who, day, r.number) {
+			continue
+		}
+		folder, live, err := u.plan.path(n.Parent)
+		if err != nil {
+			return err
+		}
+		if !live {
+			continue
+		}
+		if n.Kind == api.Folder {
+			// Count the longest suffix against the same path budget.
+			suffix, err := u.longestSuffix(n.ID)
+			if err != nil {
+				return err
+			}
+			folder = strings.TrimPrefix(folder+suffix, "/")
+		}
+		for i := r.number; ; i++ {
+			cut, ok := names.ConflictIn(folder, r.name, r.who, day, i)
+			if !ok {
+				break // keep the usual name even if no shorter one fits
+			}
+			_, name := names.Split(cut)
+			if _, taken, err := u.plan.child(n.Parent, name); err != nil {
+				return err
+			} else if !taken {
+				n.Name = name
+				u.plan.put(n)
+				break
+			}
+		}
+	}
+	return nil
+}
+
+func (u *update) longestSuffix(folder string) (string, error) {
+	children, err := u.children(folder)
+	if err != nil {
+		return "", err
+	}
+	var longest string
+	for _, child := range children {
+		suffix := "/" + child.Name
+		if child.Kind == api.Folder {
+			below, err := u.longestSuffix(child.ID)
+			if err != nil {
+				return "", err
+			}
+			suffix += below
+		}
+		if len(suffix) > len(longest) {
+			longest = suffix
+		}
+	}
+	return longest, nil
+}
+
 // apply writes the plan into the draft.
 func (u *update) apply() error {
+	if err := u.shortenConflicts(); err != nil {
+		return err
+	}
 	var all []node
 	for _, id := range slices.Sorted(maps.Keys(u.plan.fresh)) {
 		n := u.plan.fresh[id]

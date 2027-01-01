@@ -1,13 +1,18 @@
 # Bonito Drive
 
-A shared drive for your team and your AI agents that runs on your own computer or server. It shows up as a normal folder, keeps earlier versions of your files, and records who changed what.
+**Let your agents work. Keep the final say.**
+
+Bonito Drive is an open-source shared drive for your team and your AI agents. Review an agent's work before it goes live, or undo a whole session while keeping independent edits your teammates made later.
+
+**Try the interactive demo.** Open [web/static/demo/index.html](web/static/demo/index.html) in your browser from a local copy of this repository, or visit `/demo/` on your running Bonito console. Undo a pricing mistake and see what happens to a teammate's later edit.
 
 ![An agent changes the prices and five other files, and one undo puts them all back](docs/media/launch.gif)
 
-- People use it as a folder on macOS and Linux, in a desktop browser, or from the command line.
-- Agents such as Claude Code and Codex use it through MCP. Each has its own token, which you can limit to one folder. In the mounted folder an agent works with your access.
-- When two edits meet, Bonito merges them if that is safe and otherwise keeps both files. The older version stays in the history either way.
-- You can undo everything one agent session did. Later edits saved under another session stay. Writers who share a folder or sign-in cannot be undone separately.
+- **Delegate a folder.** Give Claude Code or Codex its own MCP token scoped to the files it needs.
+- **Review [drafts](#drafts).** Give Claude and Codex the same task. Compare their changes side by side, share a review link and choose which files to accept.
+- **Undo a session.** See who changed what in Activity. Preview what Bonito can put back and which edits it will leave alone.
+
+Run Bonito on your computer or server. Work in a normal folder on macOS and Linux, in a desktop browser, or from the command line. When edits overlap, Bonito keeps both versions.
 
 <p>
   <picture>
@@ -19,8 +24,6 @@ A shared drive for your team and your AI agents that runs on your own computer o
     <img src="docs/media/undo-light.png" width="49%" alt="The undo dialog, listing the six files that get their earlier content back">
   </picture>
 </p>
-
-Left: what one agent session changed. Right: the files an undo will put back.
 
 Bonito is new. The storage format may still change, so keep another copy of anything you care about.
 
@@ -41,7 +44,9 @@ This puts `bonito` in `~/.local/bin` after checking the download against its pub
 To build it yourself instead, use [Go](https://go.dev/dl/) 1.26 or newer in a copy of this repository:
 
 ```sh
-go build -o ~/.local/bin/bonito ./cmd/bonito
+mkdir -p "$HOME/.local/bin"
+go build -o "$HOME/.local/bin/bonito" ./cmd/bonito
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
 ### 2. Start your drive
@@ -52,26 +57,41 @@ bonito up
 
 This starts a server in the background, makes a drive called Drive and shows it as the folder `~/Bonito/Drive`. Only this computer can reach it.
 
-```sh
-echo "# Plan" > ~/Bonito/Drive/plan.md
-bonito history
-```
-
-After a second or two the history lists your new file. The number in front of each entry is the number of that change, which other commands take. To use the browser, run `bonito open`.
-
 On a terminal, `bonito up` asks once whether to start Bonito when you log in. `bonito up --login` and `bonito up --no-login` change the answer. On a computer that only shows drives of another one, use `bonito mount --login`.
 
-### 3. Connect an agent
+### 3. Give an agent two sample files
+
+Use a fresh drive or pick an unused folder name in place of `launch-demo`. For Codex, replace `claude` with `codex`.
 
 ```sh
-bonito connect claude
+bonito mkdir launch-demo
+printf 'Price: $20\n' | bonito put - launch-demo/pricing.md
+printf 'Price: $20\n\nLaunch: Monday\n' | bonito put - launch-demo/plan.md
+bonito connect claude --folder launch-demo
 ```
 
-Bonito shows what it will change in the agent's settings and asks first. It works before or after you install the agent. Then start a new session of the agent and ask it to read `plan.md` from Bonito.
+Bonito asks before changing the agent's settings. Reconnecting keeps an existing agent's read-only and automatic draft settings. This undo exercise needs direct edits. If you already use automatic drafts, skip to [Compare two agents' proposals](#compare-two-agents-proposals). If the agent is read-only, use a different agent with write access.
 
-Use `codex` for Codex. `bonito connect` alone lists every agent it knows. `--read-only` and `--folder notes` limit what the agent may do with Bonito's tools. They do not limit what it does in `~/Bonito/Drive`.
+Restart the agent's MCP process and give it this task in a fresh session.
 
-### 4. Add another computer or person
+> Use only Bonito's MCP tools. In `launch-demo/pricing.md` and `launch-demo/plan.md`, change the price from `$20` to `$30`. Leave everything else as it is.
+
+`--folder` and `--read-only` limit access through Bonito's tools. An agent working directly in `~/Bonito/Drive` has your access. Bonito cannot undo writers separately if they share a session, as programs using the same mount do.
+
+### 4. Undo the price change and keep your edit
+
+Once the agent finishes, change the launch day yourself and open the console.
+
+```sh
+bonito edit launch-demo/plan.md --old Monday --new Friday
+bonito open
+```
+
+In **Activity**, select the saved price change in the timeline and choose **Undo**. The live agent row shows its current work instead. If the preview lists only one file, choose **Review session**. Confirm only when the preview shows both sample files and nothing else.
+
+Open `launch-demo/plan.md`. The price is back to **$20** and the launch is still **Friday**. To review changes before anyone sees them on the shared drive, give the agent a [draft](#drafts) next time.
+
+### 5. Add another computer or person
 
 ```sh
 bonito invite --me    # your other computer
@@ -85,12 +105,13 @@ Both computers have to be on the same network. For access from elsewhere, see [R
 ### Stop
 
 ```sh
-bonito disconnect claude    # to take Bonito out of Claude's settings again
 bonito unmount --all
 bonito down
 ```
 
-Your files stay in the server's data folder, which `bonito up` prints. `bonito up` brings everything back.
+Your files stay in the server's data folder, which `bonito up` prints. Run `bonito up` to restart the server and mount Drive again.
+
+To remove Bonito from Claude's settings, run `bonito disconnect claude` while the server is running. To reconnect later with the same folder limit, run `bonito connect claude --folder launch-demo` again.
 
 ## Windows (x64)
 
@@ -148,11 +169,15 @@ Try the [Windows PowerShell cookbook](examples/windows-cookbook/README.md) to pr
 
 ### Upgrade on Windows
 
-[Verify the new ZIP](#download-and-verify). Quit connected agents, run `& $exe down` with the old program and back up your data. Rename the old program folder and run the download block again. This keeps the same path to `bonito.exe` for connected agents. [Check the version and restart](#run-on-windows) with the same data folder.
+If you set `$env:BONITO_HOME` in PowerShell, set it to the same folder in each new session before running `down` or `up`.
+
+[Verify the new ZIP](#download-and-verify). Quit connected agents and [set `$exe`](#run-on-windows) to the old program. Run `& $exe down`, adding `--data` with the same folder you used for `up` if you chose one. Once the server stops, back up your data.
+
+Rename the old program folder and run the download block again. This keeps the same path to `bonito.exe` for connected agents. [Check the version and restart](#run-on-windows) with the same data folder.
 
 ### Remove Bonito on Windows
 
-Disconnect each agent first, for example `& $exe disconnect claude`. Quit the agents, run `& $exe down` and remove only the files you extracted or built. Keep your configuration and data in `$env:APPDATA\bonito`. The default server data is in its `server` folder. `BONITO_HOME` changes the home folder and `--data` can put the server data elsewhere.
+Disconnect each agent first, for example `& $exe disconnect claude`. Quit the agents and run `& $exe down` with the same `BONITO_HOME` and `--data` settings you used for `up`. Once the server stops, remove only the files you extracted or built. Keep your configuration and data. The default home folder is `$env:APPDATA\bonito`, with server data in its `server` folder.
 
 ## Everyday use
 
@@ -170,7 +195,7 @@ Disconnect each agent first, for example `& $exe disconnect claude`. Quit the ag
 | Copy in a large folder | `bonito import ~/work Drive:work` |
 | Copy everything out | `bonito export ~/copy Drive`; `--git DIR` makes a git repository with the whole history |
 
-With more than one drive, write the drive in front of a path, as in `bonito ls team:docs`, or add `--drive team`. `bonito help` lists all commands and `bonito COMMAND --help` explains one. Undoing something and restoring a folder show what will happen and ask first. Restoring one file happens at once. All of these are commits too, so you can undo them.
+With more than one drive, write the drive in front of a path, as in `bonito ls team:docs`, or add `--drive team`. `bonito help` lists all commands and `bonito COMMAND --help` explains one. Undo and in-place restores with `--at` show what will happen and ask first. Restoring a deleted file or using `--rev` happens at once. All of these are commits too, so you can undo them.
 
 ### Share a file with someone outside the drive
 
@@ -211,7 +236,35 @@ After these steps succeed, remove the program (`~/.local/bin/bonito` in the quic
 
 ### Drafts
 
-A draft is a copy of the drive in which you or an agent can work without changing the drive itself:
+A draft is a copy of the drive where an agent can work while the originals stay unchanged.
+
+#### Compare two agents' proposals
+
+With the sample folder from the quickstart and the drive running, connect each agent in draft mode. If you stopped the drive, run `bonito up` first.
+
+```sh
+bonito connect claude --folder launch-demo --auto-draft
+bonito connect codex --folder launch-demo --auto-draft
+```
+
+You can also set this up in the console. In **Connect an agent**, choose a folder and **Can edit**, then continue. Choose **Use the bonito command** and check **Start each MCP process in a new draft** before copying the command.
+
+Restart each agent's MCP process and give both agents the same task.
+
+> Use only Bonito's MCP tools. Rewrite `launch-demo/plan.md` as a short launch announcement. Keep the price and launch day. Check the draft with `review_draft`, then call `ask_review` with its seq and round.
+
+1. Run `bonito open` and open **Review inbox**. Drafts appear as soon as they have changes. Requested reviews appear first for editors.
+2. Open a draft and choose **Compare drafts**. Select the other draft and a file. Each column shows changes against that draft's own starting version. Use **Refresh** to check for new edits.
+3. Choose **Review** on either side. Open **Share review** and copy the link to the live draft for teammates who already have access. They need to be able to reach the server. The link carries no credentials or file selections.
+4. Choose which files to accept. The other draft stays available until you discard it.
+
+**One draft per MCP process.** The first tool call, even a read, starts a draft. If your client reuses the process across chats, restart it for each new task. To turn this off, run `bonito connect claude --auto-draft=false` (or substitute `codex`) and restart the process. For a standalone process, use `bonito mcp --auto-draft`.
+
+On normal exit Bonito asks the server to discard an untouched automatic draft. Edited or reopened drafts stay open. After an abrupt shutdown, or with an older server, empty drafts can still count toward the limit. Check `bonito draft list` and use `bonito draft drop NAME` for drafts you no longer need.
+
+This setting routes the local Bonito MCP tools. Direct HTTP connections, the token's original permissions and mounted folders are unchanged. To restrict an agent to a particular draft, use a draft-only token as shown below.
+
+#### Create a draft by hand
 
 ```sh
 bonito draft new cleanup
@@ -432,7 +485,7 @@ A server that has files already can switch without a restart. In the console, it
 
 ### Save space on your computer
 
-With the server on another machine, `bonito mount` shows every file and downloads content as programs read it, sometimes a little ahead. It keeps up to 10 GB on your computer and drops older content to stay under that. `bonito mount --cache 2 Drive` keeps 2 GB. Changes that are not sent yet stay on your computer until the server has them.
+With the server on another machine, `bonito mount` shows every file and downloads content as programs read it, sometimes a little ahead. It keeps up to 10 GB on your computer and drops older content to stay under that. `bonito mount --cache 2 Drive` keeps 2 GB. To change the cache size of an existing mount, unmount it first. Changes that are not sent yet stay on your computer until the server has them.
 
 ### Backups
 

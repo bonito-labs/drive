@@ -171,7 +171,9 @@ func (d *Drive) history(ctx context.Context, opt api.HistoryOptions, byEntry boo
 		// caller's folder below it.
 		folders := ""
 		if a.folder != "" {
-			folders = " OR c.kind = 'folder' AND c.op <> 'mkdir'"
+			// listAgain uses the first two steps when there are too few
+			// folder changes to carry the restore and move.
+			folders = " OR c.kind = 'folder' AND c.op <> 'mkdir' OR c.n < 2 AND EXISTS (SELECT 1 FROM changes WHERE drive = c.drive AND seq = c.seq AND " + isMixed + ")"
 		}
 		if path != "" {
 			where += folders + ")"
@@ -191,12 +193,24 @@ func (d *Drive) history(ctx context.Context, opt api.HistoryOptions, byEntry boo
 		if err != nil {
 			return err
 		}
+		var about []string // the entries to look for in the rest of the log
 		if byEntry && path != "" {
-			ids, ok, err := a.tree.q.everAt(spans, path, a.folder)
+			ids, ok, err := a.tree.q.everAt(spans, path, "")
 			if err != nil {
 				return err
 			}
-			if ok {
+			if ok && a.folder != "" && slices.Contains(ids, a.folder) {
+				// The path can match the caller's folder. Include its ancestors
+				// and let aboutFolder also find commits too large to tell,
+				// even when none of their entries were ever under this path.
+				ids, ok, err = a.tree.q.everAt(spans, path, a.folder)
+				if err != nil {
+					return err
+				}
+				if ok {
+					about = ids
+				}
+			} else if ok {
 				only, arg := oneOf(ids)
 				where, args, from = only+where, append([]any{arg}, args...), ` FROM changes c INDEXED BY changes_id CROSS`+nodeJoin
 			}
@@ -222,7 +236,6 @@ func (d *Drive) history(ctx context.Context, opt api.HistoryOptions, byEntry boo
 		if byEntry && path == "" && a.folder != "" {
 			look = readFirst
 		}
-		var about []string // the entries to look for in the rest of the log
 		for rest := slices.Clone(spans); len(rest) > 0 && !page.More; {
 			span := rest[len(rest)-1]
 			rest = rest[:len(rest)-1]

@@ -62,6 +62,9 @@ class Source:
         now = os.fstat(self._data.fileno())
         if (now.st_size, now.st_mtime_ns) != (self.size, self._modified):
             raise Invalid("The file changed while it was being read. Try again.")
+        # Virtual files can report a size of zero but still produce data.
+        if self.size == 0 and self._data.read(1):
+            raise Invalid("The file reports zero bytes but contains data. Read it and use write.")
 
     def whole(self) -> bytes:
         return b"".join(self.block(i) for i in range(_count(self.size)))
@@ -164,6 +167,8 @@ class Manifest:
     def __init__(self, client: Client, drive: str, entry_id: str, rev: int) -> None:
         reply = client.json("GET", drive + "/manifest", {"id": entry_id, "rev": rev})
         self.entry = parse(Entry, reply["entry"])
+        if type(self.entry.size) is not int or self.entry.size < 0:
+            raise Internal(f"The server listed an invalid size for {self.entry.path}.")
         self.blocks: list[str] = reply["blocks"] or []
         if len(self.blocks) != _count(self.entry.size):
             raise Internal(f"The server listed the wrong number of blocks for {self.entry.path}.")
@@ -384,6 +389,21 @@ def _download_temp(target: str) -> str:
     return "\\\\?\\" + absolute
 
 
+@contextlib.contextmanager
+def transfer_file(file: BinaryIO) -> Iterator[BinaryIO]:
+    """Surface a close error unless the transfer itself already failed."""
+    try:
+        yield file
+    except BaseException as failure:
+        try:
+            file.close()
+        except OSError as cleanup:
+            raise failure from cleanup
+        raise
+    else:
+        file.close()
+
+
 def save(manifest: Manifest, path: str | os.PathLike[str]) -> None:
     """Write a revision beside path, then rename it into place."""
     blocks: dict[str, tuple[int, list[int]]] = {}
@@ -404,7 +424,7 @@ def save(manifest: Manifest, path: str | os.PathLike[str]) -> None:
     handle = None
     try:
         handle = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), mode)
-        with open(handle, "wb") as out:
+        with transfer_file(open(handle, "wb")) as out:
 
             def fetch(i: int) -> None:
                 length, positions = blocks[manifest.blocks[i]]

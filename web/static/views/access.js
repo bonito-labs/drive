@@ -100,7 +100,7 @@ export function AccessView({ scoped = false }) {
     if (!roster || held.isConnected || document.activeElement !== document.body) return;
     const row = roster.isConnected ? roster.children[Math.min(index, roster.children.length - 1)] : null;
     (row?.querySelector(".row-action button") ?? document.getElementById("connect-agent"))?.focus();
-  }, [tokens.data, now]);
+  }, [tokens.data, now, onlyDrive]);
 
   const connect = async () => {
     await connectDialog(store);
@@ -260,6 +260,7 @@ export function connectDialog(store) {
     const [ttl, setTTL] = useState(24 * HOUR);
     const [made, setMade] = useState(null);
     const [installed, setInstalled] = useState(false);
+    const [autoDraft, setAutoDraft] = useState(false);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const heading = useRef();
@@ -306,15 +307,29 @@ export function connectDialog(store) {
 
     if (made) {
       const shown = installed ? made.bonito : made.direct;
+      const drafting = installed && autoDraft;
+      const sample = narrow ? `${folder}/launch-test.md` : "launch-test.md";
+      // A reconnect keeps the previous preference unless the command sets it.
+      const setupText = installed ? shown.text + (drafting ? " --auto-draft" : " --auto-draft=false") : shown.text;
       const warning = installed ? "" : reachWarning(client, location.origin);
       const where = shown.path ? `Put this in ${shown.path}` : shown.kind === "terminal" ? "Paste this into Terminal" : "Add this to your agent's MCP settings";
       return html`
         <h2 ref=${heading}>${sandbox ? "Set these where the script runs" : where}</h2>
         <p>Copy this now. The secret appears only once.${shown.path?.endsWith(".json") ? " Already have servers? Add only the bonito entry." : ""}</p>
-        <${Paste} key=${installed} text=${shown.text} label=${shown.kind === "terminal" ? "Command" : "Settings"} focus />
+        ${installed && write && !info.draft && html`
+          <label><input type="checkbox" checked=${autoDraft} onChange=${(event) => setAutoDraft(event.target.checked)} /> Start each MCP process in a new draft</label>
+          ${drafting && html`<p>Restart the MCP process for each task. This routes Bonito tools to the draft. The token still has access to the original drive.</p>`}`}
+        ${!installed && autoDraft && html`<p class="caution">Direct setup writes to the drive. Use the bonito command for automatic drafts.</p>`}
+        <${Paste} key=${installed} text=${setupText} label=${shown.kind === "terminal" ? "Command" : "Settings"} focus />
         ${warning && html`<p class="caution">${warning}</p>`}
         <p>${shown.note.split("`").map((part, i) => (i % 2 ? html`<code>${part}</code>` : part))}</p>
         ${made.bonito && html`<p><button type="button" class="link" onClick=${() => setInstalled(!installed)}>${installed ? "Use direct setup" : "Use the bonito command"}</button></p>`}
+        ${write && !sandbox && html`<details>
+          <summary>Try a first edit</summary>
+          <p>Start a fresh session and ask your agent to use only Bonito’s MCP tools to create <code><${Name}>${sample}<//></code> with a launch date. If it exists, leave it alone.</p>
+          ${drafting ? html`<p>Open Review inbox to inspect the draft. Accept the file or discard the draft.</p>`
+            : html`<p>Open Activity to review the change. Choose Undo and check the preview before confirming.</p>`}
+        </details>`}
         <div class="actions"><${Arrival} id=${made.id} name=${made.name} /><${Button} onClick=${() => close()}>Done<//></div>`;
     }
     return html`<form class="connect-agent" onSubmit=${create}>

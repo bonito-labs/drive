@@ -21,7 +21,7 @@ func getCommand(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	for _, s := range report.Scenarios {
-		if s.Name != args[1] {
+		if s == nil || s.Name != args[1] {
 			continue
 		}
 		if s.Error != "" {
@@ -32,9 +32,18 @@ func getCommand(args []string, stdout, stderr io.Writer) int {
 		if args[2] == "params" {
 			value = s.Params[args[3]]
 		} else if m, ok := s.Metrics[args[2]]; ok {
-			fields := map[string]float64{"value": m.Value, "p50": m.P50, "p95": m.P95, "p99": m.P99, "max": m.Max, "samples": float64(m.Samples)}
-			if v, ok := fields[args[3]]; ok {
-				value = v
+			if args[3] == "samples" {
+				fmt.Fprintln(stdout, m.Samples)
+				return 0
+			}
+			// Schema 1 omits zeroes. All-zero timings are still distributions.
+			if m.P50 != 0 || m.P95 != 0 || m.P99 != 0 || m.Max != 0 || m.Mean != 0 || (m.Unit == "ms" && m.Value == 0) {
+				fields := map[string]float64{"p50": m.P50, "p95": m.P95, "p99": m.P99, "max": m.Max, "mean": m.Mean}
+				if v, ok := fields[args[3]]; ok && m.Samples > 0 {
+					value = v
+				}
+			} else if args[3] == "value" {
+				value = m.Value
 			}
 		}
 		if f, ok := value.(float64); ok {

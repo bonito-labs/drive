@@ -28,6 +28,12 @@ type Drafts interface {
 	ReopenDraft(ctx context.Context, draft string) error
 }
 
+// DraftCleaner releases an unused task snapshot. Checking for any intervening
+// work and dropping the draft must happen in the same transaction.
+type DraftCleaner interface {
+	DropUnusedDraft(ctx context.Context, draft string) error
+}
+
 // DraftAsker lets the creator ask people who can accept a draft to review it.
 type DraftAsker interface {
 	// AskDraft returns CodeStale if the draft has changed since the caller looked.

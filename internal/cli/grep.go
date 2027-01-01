@@ -46,6 +46,9 @@ The exit status is 1 when nothing matches.
 			if *limit < 0 || *limit == 0 && c.given("limit") {
 				return Usagef("--limit needs a number above 0.")
 			}
+			if *around < 0 {
+				return Usagef("-C needs a number of lines at or above 0.")
+			}
 			p := ""
 			if len(args) == 2 {
 				if err := c.paths(ctx, &args[1]); err != nil {
@@ -142,7 +145,9 @@ The exit status is 1 when nothing matches.
 			if err := out.Flush(); err != nil {
 				return err
 			}
-			if skipped > 0 {
+			if skipped == 1 {
+				fmt.Fprintln(c.env.Stderr, "1 file is not text or is too large and was not searched.")
+			} else if skipped > 1 {
 				fmt.Fprintf(c.env.Stderr, "%d files are not text or are too large and were not searched.\n", skipped)
 			}
 			if found == 0 {

@@ -404,6 +404,9 @@ func (s *Store) snapshot(ctx context.Context) error {
 	if err := sh.step("dumped"); err != nil {
 		return err
 	}
+	if s.Shared().Problem != "" {
+		return nil // the writer found a mismatch while we made the snapshot
+	}
 	if err := sh.log.Save(ctx, snap, name); err != nil {
 		return err
 	}

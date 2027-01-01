@@ -123,7 +123,7 @@ export function Body({ text, entry, kind, cut }) {
       }
     }
     return html`<${Lines} text=${text} lang=${lang} />`;
-  }, [text, kind, cut, entry.path]);
+  }, [text, kind, cut, entry.path, store]);
 }
 
 function relative(folder, href, make) {

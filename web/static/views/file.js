@@ -370,12 +370,19 @@ function useHistory(store, entry) {
   const load = async (before, signal) => {
     const page = await store.api.history({ id: entry.id, before, limit: PAGE }, signal);
     if (signal?.aborted) return;
-    setState((old) => ({ changes: before ? [...old.changes, ...page.changes] : page.changes, more: page.more, next: page.next, loading: false }));
+    setState((old) => {
+      // Live changes can arrive while the first page is in flight.
+      const keep = before || !page.changes.length ? old.changes
+        : old.changes.filter((change) => change.seq > page.changes[0].seq);
+      return { changes: [...keep, ...page.changes], more: page.more, next: page.next, loading: false };
+    });
   };
   useEffect(() => {
     const controller = new AbortController();
     setState({ changes: [], more: false, loading: true });
-    load(undefined, controller.signal).catch((error) => controller.signal.aborted || setState({ changes: [], more: false, loading: false, error }));
+    load(undefined, controller.signal).catch((error) => {
+      if (!controller.signal.aborted) setState((old) => ({ ...old, loading: false, error }));
+    });
     return () => controller.abort();
   }, [store, entry.id]);
   useChanges(store, (changes) => {

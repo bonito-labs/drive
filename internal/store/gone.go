@@ -7,25 +7,41 @@ import (
 	"time"
 
 	"github.com/bonito-labs/drive/internal/api"
+	"github.com/bonito-labs/drive/internal/names"
 )
 
 // gone lists what was at path when it went away, the last first. What went with
 // a folder is still in it, so it is looked up there by name.
 func (a access) gone(drive int64, path string, limit int) ([]api.Gone, error) {
 	found := []api.Gone{}
-	for at := len(path); at > 0; at = strings.LastIndexByte(path[:at], '/') {
-		var tops []node
-		if err := a.trash(api.ListOptions{Cursor: path[:at]}, nil, func(n node, key string, _ bool) (bool, error) {
-			if key != "" && key[0] == 0 {
-				return true, nil // it was called something else when the caller saw it
+	// A folder reader can have seen a different path from the indexed
+	// one. Collect all matching ancestors in one pass for that reader.
+	var visible map[string][]node
+	if a.folder != "" {
+		visible = make(map[string][]node)
+		if err := a.trash(api.ListOptions{}, nil, func(n node, _ string, seen bool) (bool, error) {
+			if seen && names.Within(path, n.Path) {
+				visible[n.Path] = append(visible[n.Path], n)
 			}
-			if n.Path != path[:at] {
-				return false, nil
-			}
-			tops = append(tops, n)
 			return true, nil
 		}); err != nil {
 			return nil, err
+		}
+	}
+	for at := len(path); at > 0; at = strings.LastIndexByte(path[:at], '/') {
+		tops := visible[path[:at]]
+		if visible == nil {
+			if err := a.trash(api.ListOptions{Cursor: path[:at]}, nil, func(n node, _ string, seen bool) (bool, error) {
+				if n.Path != path[:at] {
+					return false, nil
+				}
+				if seen {
+					tops = append(tops, n)
+				}
+				return true, nil
+			}); err != nil {
+				return nil, err
+			}
 		}
 		for _, top := range tops {
 			n, ok, with := top, true, ""

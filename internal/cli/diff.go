@@ -136,7 +136,7 @@ func side(e *api.Entry) string {
 const carriageReturn = "<U+000D>"
 
 func showHunk(out *bufio.Writer, h history.Hunk, raw bool) {
-	writeHunk(out, h, raw, "")
+	writeHunk(out, h, raw, carriageReturn)
 }
 
 func writeHunk(out *bufio.Writer, h history.Hunk, raw bool, cr string) {

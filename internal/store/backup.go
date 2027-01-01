@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"database/sql"
 	"encoding/hex"
@@ -162,6 +163,9 @@ func (b *backupBlocks) copy(ctx context.Context, hash string, size int64) error 
 			return e // there is nothing to copy until someone sends it again
 		}
 		return fmt.Errorf("copying block %s: %w", hash, err)
+	}
+	if int64(len(data)) != size {
+		return errors.Join(readErr, fmt.Errorf("block %s has %d bytes instead of %d", hash, len(data), size))
 	}
 	if readErr != nil {
 		// Repair only the regular file we tried to read, even if fetching
@@ -570,6 +574,12 @@ func largeBlocks(ctx context.Context, name string) (sizes map[string]int64, sent
 		if err := rows.Scan(&hash, &size, &used); err != nil {
 			return nil, nil, "", err
 		}
+		if len(hash) != sha256.Size {
+			return nil, nil, "", fmt.Errorf("block has an invalid hash of %d bytes", len(hash))
+		}
+		if size > api.BlockSize {
+			return nil, nil, "", fmt.Errorf("block %x has an invalid size of %d bytes", hash, size)
+		}
 		sizes[hex.EncodeToString(hash)] = size
 		if !used {
 			sent[hex.EncodeToString(hash)] = true
@@ -685,28 +695,38 @@ func (s *Store) Verify(ctx context.Context, contents bool) (Checked, error) {
 		return q.each(`SELECT hash, size FROM blocks b WHERE size > 65536 AND EXISTS (SELECT 1 FROM uses u WHERE u.block = b.n)`, nil, func(rows *sql.Rows) (bool, error) {
 			var hash []byte
 			var size int64
-			err := rows.Scan(&hash, &size)
+			if err := rows.Scan(&hash, &size); err != nil {
+				return false, err
+			}
+			if len(hash) != sha256.Size {
+				wrong("block has an invalid hash of %d bytes", len(hash))
+				return true, nil
+			}
 			name := hex.EncodeToString(hash)
+			if size > api.BlockSize {
+				wrong("block %s has an invalid size of %d bytes", name, size)
+				return true, nil
+			}
 			if got, ok := there[name]; !ok {
 				late = append(late, name) // a server may have saved it since the list was made
+				there[name] = size
 			} else if got != size {
 				wrong("block %s has %d bytes instead of %d", name, got, size)
 			} else {
 				found = append(found, name)
 			}
-			return true, err
+			return true, nil
 		})
 	})
 	if err != nil {
 		return c, err
 	}
 	for _, hash := range late {
-		if r, err := blobs.Get(ctx, hash, 0, 1); ctx.Err() != nil {
+		if ok, err := blobs.Has(ctx, hash, there[hash]); ctx.Err() != nil {
 			return c, ctx.Err()
-		} else if err != nil {
-			wrong("block %s is missing", hash)
+		} else if err != nil || !ok {
+			wrong("block %s is missing or has the wrong size", hash)
 		} else {
-			r.Close()
 			found = append(found, hash)
 		}
 	}
@@ -714,10 +734,12 @@ func (s *Store) Verify(ctx context.Context, contents bool) (Checked, error) {
 		return c, nil
 	}
 	for _, hash := range found {
-		if _, err := large(ctx, blobs, hash); ctx.Err() != nil {
+		if data, err := large(ctx, blobs, hash); ctx.Err() != nil {
 			return c, ctx.Err()
 		} else if err != nil {
 			wrong("block %s cannot be read: %s", hash, strings.TrimSpace(err.Error()))
+		} else if int64(len(data)) != there[hash] {
+			wrong("block %s has %d bytes instead of %d", hash, len(data), there[hash])
 		}
 	}
 	err = s.read(ctx, func(q *conn) error {

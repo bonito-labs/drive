@@ -17,10 +17,14 @@ test("an empty drive says how to fill it", async ({ page, client, signIn }) => {
   await signIn();
   await page.goto(drive.url("sub"));
   await expect(page.getByText("Drop files or folders here.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Try the demo" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Connect an agent" })).toHaveCount(0);
   const empty = await client.drive({});
   await page.goto(empty.url());
   await expect(page.getByText("Drop files or folders here. An agent you connect can add files too.")).toBeVisible();
+  await page.getByRole("link", { name: "Try the demo" }).click();
+  await page.getByRole("link", { name: "Back to your drive" }).click();
+  await expect(page).toHaveURL(empty.url());
   await page.getByRole("button", { name: "Connect an agent" }).click();
   await expect(dialog(page).getByRole("heading", { name: "Connect an agent" })).toBeVisible();
 });

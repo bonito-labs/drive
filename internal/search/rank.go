@@ -132,9 +132,9 @@ func (t *tally) weigh(query string) []float64 {
 			weight[len(q.terms)+p] += weight[i]
 		}
 	}
-	// Drive paths are NFC, but a name pasted from a file manager may be decomposed.
+	// Pasted paths can use decomposed names or Windows separators.
 	if len(query) <= maxQuery {
-		query = norm.NFC.String(query)
+		query = strings.ReplaceAll(norm.NFC.String(query), `\`, "/")
 	}
 	byPath := strings.Contains(query, "/")
 	for i := range t.matches {
@@ -291,13 +291,16 @@ type reader struct {
 	q      *sought
 	cutter cutter
 	buf    []byte
-	recent [maxSeq]uint64
+	recent []uint64
 }
 
 // count adds to counts, which has room for every term and phrase, what text
 // holds, and returns how many words it has.
 func (r *reader) count(text []byte, counts []uint32) (length uint32) {
 	q := r.q
+	if len(r.recent) < q.longest {
+		r.recent = make([]uint64, q.longest)
+	}
 	r.cutter.cut(text, func(w wordAt) {
 		if i := slices.Index(q.terms, w.term); i >= 0 {
 			counts[i]++
@@ -309,7 +312,7 @@ func (r *reader) count(text []byte, counts []uint32) (length uint32) {
 		if len(q.phrases) == 0 {
 			return
 		}
-		r.recent[int(length)%maxSeq] = w.term
+		r.recent[int(length)%len(r.recent)] = w.term
 	phrases:
 		for p, words := range q.phrases {
 			n := len(words)
@@ -317,7 +320,7 @@ func (r *reader) count(text []byte, counts []uint32) (length uint32) {
 				continue
 			}
 			for back := 1; back < n; back++ {
-				if r.recent[(int(length)-back)%maxSeq] != q.terms[words[n-1-back]] {
+				if r.recent[(int(length)-back)%len(r.recent)] != q.terms[words[n-1-back]] {
 					continue phrases
 				}
 			}
@@ -405,7 +408,7 @@ func (v *view) look(q *sought, cid [32]byte, counts []uint32, now uint32) (lengt
 	}
 phrases:
 	for p, words := range q.phrases {
-		var needed [maxTerms]uint8
+		var needed [maxTerms]uint16
 		for _, i := range words {
 			needed[i]++
 			if counts[i] < uint32(needed[i]) {
@@ -552,7 +555,20 @@ func (w *worker) read(ctx context.Context, f File) {
 // count adds a file whose text is counted.
 func (w *worker) count(f File, length uint32, state byte, guess bool) {
 	w.words.buf = append(w.words.buf[:0], f.Path...)
-	w.words.count(w.words.buf, w.counts[w.q.width():])
+	counts := w.counts[w.q.width():]
+	w.words.count(w.words.buf, counts)
+	// The dot joins UserProfile.tsx into userprofiletsx. Keep the joined
+	// stem too, without counting its individual parts or phrases twice.
+	if ext := path.Ext(f.Path); len(ext) > 1 && wordStarts([]byte(ext[1:])) {
+		base := w.words.buf[len(f.Path)-len(path.Base(f.Path)) : len(f.Path)-len(ext)]
+		w.words.cutter.cut(base, func(word wordAt) {
+			if word.kind == joined && word.end == len(base) {
+				if i := slices.Index(w.q.terms, word.term); i >= 0 && counts[i] == 0 {
+					counts[i]++
+				}
+			}
+		})
+	}
 	w.tally.add(f, w.counts, length, state, guess)
 }
 

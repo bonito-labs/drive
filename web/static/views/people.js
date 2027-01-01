@@ -33,7 +33,7 @@ export function Paste({ text, label, focus = false }) {
   useEffect(() => { if (focus) box.current.querySelector("button").focus(); }, []);
   return html`<div class="paste" ref=${box}>
     <pre tabindex="0" role="group" aria-label=${label}>${text}</pre>
-    <${CopyButton} text=${text} aria-label=${`Copy the ${label.toLowerCase()}`} />
+    <${CopyButton} key=${text} text=${text} aria-label=${`Copy the ${label.toLowerCase()}`} />
   </div>`;
 }
 

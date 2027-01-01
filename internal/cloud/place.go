@@ -94,6 +94,9 @@ func Finish(data string) error {
 		return err
 	}
 	if p.Step == Clearing {
+		if err := checkDatabase(p.From); err != nil {
+			return err
+		}
 		if err := errors.Join(os.MkdirAll(p.Aside, 0o700), moveFiles(data, p.Aside)); err != nil {
 			return err
 		}
@@ -113,6 +116,11 @@ func Finish(data string) error {
 	}
 	if p.Step != Cleaning {
 		return nil
+	}
+	// Never discard the old store without a replacement, even after a crash
+	// during cleanup when the staging directory may already be gone.
+	if err := checkDatabase(data); err != nil {
+		return err
 	}
 	if err := step(); err != nil {
 		return err
@@ -134,6 +142,18 @@ func Finish(data string) error {
 		return Remove(data)
 	}
 	return Place{ID: p.ID, Address: p.Address}.Save(data)
+}
+
+func checkDatabase(dir string) error {
+	path := filepath.Join(dir, "bonito.db")
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return &os.PathError{Op: "stat", Path: path, Err: fs.ErrInvalid}
+	}
+	return nil
 }
 
 // step runs wherever a crash leaves something else behind. Tests replace it.
@@ -169,7 +189,16 @@ func Movable(from, to string) error {
 }
 
 func syncDir(dir string) error {
-	if runtime.GOOS == "windows" { // it cannot
+	if runtime.GOOS == "windows" {
+		// Windows cannot sync a directory. Still verify it exists: moveFiles
+		// ignores missing entries so interrupted moves can be resumed.
+		info, err := os.Stat(dir)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return &os.PathError{Op: "stat", Path: dir, Err: fs.ErrInvalid}
+		}
 		return nil
 	}
 	d, err := os.Open(dir)

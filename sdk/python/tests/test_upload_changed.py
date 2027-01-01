@@ -40,6 +40,18 @@ class ChangedUpload(Case):
     def test_inline_file_grows(self) -> None:
         self.check_upload(b"first row", b"first row\nsecond row")
 
+    def test_zero_size_with_readable_data(self) -> None:
+        # Some virtual files report zero bytes even when they contain data.
+        path = Path(self.folder()) / "report"
+        path.touch()
+        with path.open("rb") as file, patch.object(file, "read", return_value=b"x"), \
+                patch.object(_drive, "open", return_value=file, create=True):
+            with self.assertRaises(Invalid):
+                self.drive.upload(path, "report")
+        self.assertEqual(list(self.drive.list()), [])
+        self.drive.upload(path, "report")
+        self.assertEqual(self.drive.read_bytes("report"), b"")
+
     def test_first_block_already_on_drive(self) -> None:
         # A block already on the server does not need to be sent again.
         before = b"a" * BLOCK + b"old"

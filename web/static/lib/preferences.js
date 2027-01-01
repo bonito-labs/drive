@@ -32,6 +32,7 @@ export function preferences(saved, sort) {
 }
 
 let current = preferences(read(KEY), read(SORT));
+let pending = {};
 const listeners = new Set();
 
 export function onPreferences(change) {
@@ -52,11 +53,18 @@ export function usePreference(name) {
 
 export function choose(name, value) {
   current = { ...current, [name]: value };
+  if (name !== "sort") pending[name] = value;
   listeners.forEach((change) => change());
   const { sort, ...settings } = current;
   try {
     if (name === "sort") localStorage.setItem(SORT, JSON.stringify(sort));
-    else localStorage.setItem(KEY, JSON.stringify(settings));
+    else {
+      // Another tab may have changed unrelated settings since this one opened.
+      const saved = read(KEY);
+      const latest = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : settings;
+      localStorage.setItem(KEY, JSON.stringify({ ...latest, ...pending }));
+      pending = {};
+    }
     return true;
   } catch { return false; }
 }

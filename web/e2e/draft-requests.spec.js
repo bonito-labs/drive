@@ -142,6 +142,10 @@ test("an agent can ask its owner without exposing the request to a viewer", asyn
   try {
     const viewer = await join(context, drive, "viewer", "Vic Jones", problems);
     await expect(needs(viewer)).toHaveCount(0);
+    await viewer.getByRole("link", { name: "Review inbox" }).click();
+    await expect(viewer.locator("main [role=status]")).toContainText("Read only");
+    await expect(viewer.getByRole("heading", { name: "Review requested" })).toHaveCount(0);
+    await expect(viewer.getByText(/asked for a review/)).toHaveCount(0);
     await viewer.goto(drive.url(work.id, "drafts"));
     await expect(viewer.locator(".line.add")).toContainText("Edits");
     await expect(requested(viewer)).toHaveCount(0);

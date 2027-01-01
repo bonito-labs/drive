@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -332,8 +333,8 @@ func (d *download) open(first bool) error {
 	r := d.r
 	if d.offset > 0 || d.left > 0 {
 		end := ""
-		if d.left > 0 {
-			end = strconv.FormatInt(d.offset+d.left-1, 10)
+		if d.left > 0 && d.offset <= math.MaxInt64-(d.left-1) {
+			end = strconv.FormatInt(d.offset+(d.left-1), 10)
 		}
 		r.header = map[string]string{"Range": fmt.Sprintf("bytes=%d-%s", d.offset, end)}
 	}

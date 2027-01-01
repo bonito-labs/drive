@@ -1,6 +1,6 @@
 import { html, useEffect, useState } from "./html.js";
 
-export const DRIVE_VIEWS = ["files", "search", "activity", "trash", "conflicts", "people", "access", "drafts", "needs", "settings"];
+export const DRIVE_VIEWS = ["files", "search", "activity", "inbox", "trash", "conflicts", "people", "access", "drafts", "needs", "settings"];
 
 const listeners = new Set();
 
@@ -68,6 +68,10 @@ function stored() {
   try { return sessionStorage.getItem("bonito.end"); } catch { return null; }
 }
 
+function storeEnd() {
+  try { sessionStorage.setItem("bonito.end", String(end)); } catch { /* private windows may refuse */ }
+}
+
 /** @returns {{back: boolean, forward: boolean, at: number}} */
 export const place = () => ({ back: at > 0, forward: at < end, at });
 
@@ -80,6 +84,7 @@ export function openSettings(section = "index") {
   const state = history.state;
   if (!state?.settings) end = at + 1;
   history[state?.settings ? "replaceState" : "pushState"]({ ...state, settings: section }, "");
+  if (!state?.settings) storeEnd();
   announce();
 }
 
@@ -96,7 +101,7 @@ export function navigate(url, { replace = false, visit = replace && history.stat
   }
   if (!replace) end = ++at;
   history[replace || settings ? "replaceState" : "pushState"]({ at, visit, editID, activityWho }, "", url);
-  try { sessionStorage.setItem("bonito.end", String(end)); } catch { /* private windows may refuse */ }
+  storeEnd();
   announce();
 }
 

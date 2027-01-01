@@ -33,14 +33,14 @@ export function useNeeds(store, route) {
     tell({ reviewed: answer });
   };
   const { holds, answering, settle } = useHolds(store);
-  const { drafts: all, reload } = useDrafts(store);
+  const { drafts: all, reload, error: draftError } = useDrafts(store);
   const { copies, loading: checkingCopies, error: copyError, reload: retryCopies } = useCopies(store);
   const steering = useSteering(store);
   const drafts = useMemo(() => waitingDrafts(all ?? []), [all]);
   const dropped = useMemo(() => (all ?? []).filter((draft) => draft.dropped), [all]);
   const count = pairs.length + (store.info.write ? holds.length + drafts.length + copies.length : 0) + (steering.news.changes.length ? 1 : 0);
-  return useMemo(() => ({ pairs, dismiss, holds, answering, drafts, dropped, copies, checkingCopies, copyError, retryCopies, steering, count, settle, reload, ready: Boolean(all) }),
-    [pairs, holds, answering, drafts, dropped, copies, checkingCopies, copyError, steering.news, count, all]);
+  return useMemo(() => ({ pairs, dismiss, holds, answering, drafts, draftError, dropped, copies, checkingCopies, copyError, retryCopies, steering, count, settle, reload, ready: Boolean(all) }),
+    [pairs, holds, answering, drafts, draftError, dropped, copies, checkingCopies, copyError, steering.news, count, all]);
 }
 
 const ELSEWHERE = 60_000;

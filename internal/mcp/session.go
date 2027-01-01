@@ -149,7 +149,12 @@ func (s *session) sawLines(id string, rev int64, first, next int, end bool, endi
 }
 
 func (s *session) set(id string, v view) {
-	if _, ok := s.known[id]; !ok && len(s.known) >= maxKnown {
+	// Concurrent tool calls can finish out of revision order.
+	old, ok := s.known[id]
+	if old.rev > v.rev {
+		return
+	}
+	if !ok && len(s.known) >= maxKnown {
 		clear(s.known)
 	}
 	s.known[id] = v
@@ -206,7 +211,7 @@ func (s *session) follow(id string, rev int64) {
 	defer s.mu.Unlock()
 	if v, ok := s.known[id]; ok {
 		v.rev, v.next, v.endings = rev, 0, 0
-		s.known[id] = v
+		s.set(id, v)
 	}
 }
 

@@ -53,6 +53,9 @@ type importError struct {
 }
 
 type importSummary struct {
+	empty       []string       // missing empty folders, in walk order
+	Make        int            `json:"empty_folders_to_create,omitempty"`
+	Made        int            `json:"empty_folders_created,omitempty"`
 	printed     string         // the drive as DRIVE:PATH takes it
 	formClash   bool           // at least one match needs more than simple case folding
 	Drive       string         `json:"drive"`
@@ -79,7 +82,8 @@ func init() {
   bonito import ~/Photos team:photos
   bonito import --dry-run ~/work
 
-DRIVE/PATH works too. Copies what is in FOLDER. After a stop, run the same command again to go on.
+DRIVE/PATH works too. Copies what is in FOLDER, including empty folders.
+After a stop, run the same command again to go on.
 Matching files are skipped. Files whose content or executable bit differs are
 left alone and listed. Nothing is ever deleted.
 Links, Bonito's own folders, version control data and installed dependencies stay here.
@@ -327,8 +331,8 @@ func (c *fileCall) importFolder(ctx context.Context, args []string, dry, replace
 	settle := func() error {
 		stopLooking()
 		err := walked()
+		s.Make = len(s.empty)
 		s.Send, s.SendBytes = int(totals.files.Load()), totals.bytes.Load()
-		s.Seconds = time.Since(start).Seconds()
 		return err
 	}
 	if dry {
@@ -337,6 +341,7 @@ func (c *fileCall) importFolder(ctx context.Context, args []string, dry, replace
 		})
 		decided(func(*importFile) bool { return true })
 		err := settle()
+		s.Seconds = time.Since(start).Seconds()
 		status.stop()
 		if ctx.Err() != nil || err != nil && !errors.Is(err, context.Canceled) {
 			return stoppedEarly(ctx, err)
@@ -370,6 +375,24 @@ func (c *fileCall) importFolder(ctx context.Context, args []string, dry, replace
 	})
 	whole := totals.whole.Load()
 	walkErr := settle()
+	if err == nil && walkErr == nil {
+		for paths := range slices.Chunk(s.empty, api.MaxOps) {
+			ops := make([]api.Op, len(paths))
+			for i, p := range paths {
+				ops[i] = api.Op{Kind: api.OpMkdir, Path: p}
+			}
+			var committed api.CommitResult
+			if committed, err = c.commit(ctx, d, note, ops); err != nil {
+				break
+			}
+			for _, op := range committed.Results {
+				if op.Outcome == api.Applied {
+					s.Made++
+				}
+			}
+		}
+	}
+	s.Seconds = time.Since(start).Seconds()
 	status.stop()
 	if err == nil && walkErr != nil && !errors.Is(walkErr, context.Canceled) {
 		err = walkErr
@@ -483,12 +506,21 @@ func (f *importFile) judge(replace, dry bool, totals *importTotals) {
 // in s the names that cannot.
 func walkFolder(ctx context.Context, root string, own ownFolders, target string, dest api.DriveInfo, there map[string]api.Entry, s *importSummary, emit func(*importFile) error) error {
 	taken := map[string]string{} // folded drive path to the local name that has it
-	return filepath.WalkDir(root, func(file string, entry fs.DirEntry, walkErr error) error {
+	// WalkDir visits a directory immediately before its first child, or
+	// visits it again on a read error. Neither means the directory is empty.
+	var pending, pendingPath string
+	err := filepath.WalkDir(root, func(file string, entry fs.DirEntry, walkErr error) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if file == root {
 			return walkErr
+		}
+		if pending != "" {
+			if file != pending && filepath.Dir(file) != pending {
+				s.empty = append(s.empty, pendingPath)
+			}
+			pending = ""
 		}
 		rel, err := filepath.Rel(root, file)
 		if err != nil {
@@ -571,6 +603,9 @@ func walkFolder(ctx context.Context, root string, own ownFolders, target string,
 				}
 				return filepath.SkipDir
 			}
+			if !onDrive {
+				pending, pendingPath = file, p
+			}
 			return nil
 		}
 		info, err := entry.Info()
@@ -583,6 +618,10 @@ func walkFolder(ctx context.Context, root string, own ownFolders, target string,
 		}
 		return emit(f)
 	})
+	if err == nil && pending != "" {
+		s.empty = append(s.empty, pendingPath)
+	}
+	return err
 }
 
 // unopenable reports a name that Windows reads as another one, or as none: it
@@ -657,6 +696,11 @@ func writeImport(w io.Writer, s *importSummary) error {
 		fmt.Fprintf(out, "Would send %s (%s) to %s. Already there: %s. Nothing was sent.\n", fileCount(s.Send), readable(s.SendBytes), where, count(s.Same))
 	} else {
 		fmt.Fprintf(out, "Imported %s (%s) to %s in %s. Already there: %s.\n", fileCount(s.Sent), readable(s.SentBytes), where, took, count(s.Same))
+	}
+	if s.DryRun && s.Make > 0 {
+		fmt.Fprintf(out, "Empty folders to create: %s.\n", count(s.Make))
+	} else if s.Made > 0 {
+		fmt.Fprintf(out, "Empty folders created: %s.\n", count(s.Made))
 	}
 	list := func(title string, lines []string) {
 		if len(lines) == 0 {

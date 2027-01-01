@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"reflect"
 	"strings"
 )
 
@@ -75,17 +76,16 @@ func same(have any, want []field, owned []string) bool {
 		wanted[f.key] = f.value
 	}
 	for _, k := range owned {
-		if canon(m[k]) != canon(wanted[k]) {
+		if !reflect.DeepEqual(canon(m[k]), canon(wanted[k])) {
 			return false
 		}
 	}
 	return true
 }
 
-func canon(v any) string {
+// Compare normalized containers directly so TOML scalars stay distinct from strings.
+func canon(v any) any {
 	switch v := v.(type) {
-	case nil:
-		return ""
 	case []string:
 		list := make([]any, len(v))
 		for i, s := range v {
@@ -102,14 +102,14 @@ func canon(v any) string {
 		return canon(map[string]string(v))
 	case []any:
 		if len(v) == 0 {
-			return ""
+			return nil
 		}
 	case map[string]any:
 		if len(v) == 0 {
-			return ""
+			return nil
 		}
 	}
-	return jsonText(v)
+	return v
 }
 
 func newline(data []byte) string {

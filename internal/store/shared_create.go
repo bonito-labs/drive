@@ -72,6 +72,15 @@ func (q *conn) sharedCreate(drive int64, e api.Entry) (bool, error) {
 func (c *commit) checkSharedUndo(want map[string]int64) error {
 	got := map[string]int64{}
 	for _, f := range c.gone {
+		// An earlier op in this batch may have moved or edited the file.
+		// The marker and review both refer to its pre-commit revision.
+		if f.Rev == c.seq {
+			base, err := c.base(f)
+			if err != nil {
+				return err
+			}
+			f.Rev = base
+		}
 		shared, err := c.t.sharedCreate(c.drive, f.Entry)
 		if err != nil {
 			return err

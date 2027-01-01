@@ -178,6 +178,18 @@ func TestStopOnRefusal(t *testing.T) {
 	}
 }
 
+func TestStopOnInvalidNameInBatch(t *testing.T) {
+	_, d := open()
+	files := map[string]string{"bad\x01name": "1", "valid": "2"}
+	result, err := bulk.Send(t.Context(), d, seq(files), bulk.Options{StopOnRefusal: true})
+	if err == nil || len(result.Refused) != 1 || result.Refused[0].File.Path != "bad\x01name" || result.Files != 0 {
+		t.Fatalf("%+v %v", result, err)
+	}
+	if _, err := d.Stat(t.Context(), "valid"); err == nil {
+		t.Error("valid file was sent after the refusal")
+	}
+}
+
 // moving writes to the file while it is being read.
 type moving struct {
 	*os.File
@@ -254,6 +266,19 @@ func TestFileChangingWhileRead(t *testing.T) {
 		t.Fatalf("%+v %v", result, err)
 	}
 	onDrive(t, d, map[string]string{"once": "bbbb", "grows": "aaaaMORE", "big": "short now"})
+}
+
+func TestCanceledOpenIsRefusedWhileSendIsActive(t *testing.T) {
+	_, d := open()
+	files := func(yield func(bulk.File, error) bool) {
+		yield(bulk.File{Path: "skipped", Open: func() (bulk.Source, error) {
+			return nil, context.Canceled
+		}}, nil)
+	}
+	result, err := bulk.Send(t.Context(), d, files, bulk.Options{})
+	if err != nil || len(result.Refused) != 1 || !errors.Is(result.Refused[0].Err, context.Canceled) {
+		t.Fatalf("%+v %v", result, err)
+	}
 }
 
 func TestCancel(t *testing.T) {

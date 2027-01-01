@@ -63,23 +63,29 @@ func (j *job) separable(reverted, stayed []region) bool {
 			return false
 		}
 	}
-	for _, r := range all {
-		for _, s := range []side{inOurs, inTheirs} {
-			if j.opens(j.part(r, inBase)) != j.opens(j.part(r, s)) {
-				return false
-			}
+	for i, r := range all {
+		base := j.openFence(j.part(r, inBase))
+		// Only ours changed a reverted region. It has no range in theirs.
+		if base != j.openFence(j.part(r, inOurs)) ||
+			i >= len(reverted) && base != j.openFence(j.part(r, inTheirs)) {
+			return false
 		}
 	}
 	return true
 }
 
-// opens reports whether a part changes which lines are inside a code fence.
-func (j *job) opens(lines []string) bool {
-	open := false
+// openFence returns the unmatched fence marker, if any.
+func (j *job) openFence(lines []string) string {
+	open := ""
 	for _, text := range lines {
 		j.spend(len(text))
-		if t := strings.TrimSpace(text); strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
-			open = !open
+		t := strings.TrimRight(text, " \t\r")
+		if f := fence.FindStringSubmatch(t); f != nil {
+			if open == "" {
+				open = f[1]
+			} else if strings.HasPrefix(f[1], open) && len(t) == len(f[0]) {
+				open = ""
+			}
 		}
 	}
 	return open

@@ -71,6 +71,13 @@ func draftRoutes(account func(string, accountFunc)) {
 		accepted, err := a.AcceptDraft(r.Context(), draft, req)
 		return reply(w, accepted, err)
 	})
+	handle("POST /v1/drives/{d}/drop-unused", func(w http.ResponseWriter, r *http.Request, a api.Drafts, draft string) error {
+		cleaner, ok := a.(api.DraftCleaner)
+		if !ok {
+			return api.Errorf(api.CodeInvalid, "This server cannot clean up unused drafts.")
+		}
+		return done(w, cleaner.DropUnusedDraft(r.Context(), draft))
+	})
 	handle("POST /v1/drives/{d}/drop", func(w http.ResponseWriter, r *http.Request, a api.Drafts, draft string) error {
 		return done(w, a.DropDraft(r.Context(), draft))
 	})

@@ -58,6 +58,9 @@ func list(c *call, in listInput) (*sdk.CallToolResult, error) {
 	if in.Limit <= 0 {
 		in.Limit = 200
 	}
+	if in.Cursor, err = openCursor(in.Cursor); err != nil {
+		return nil, err
+	}
 	if !in.Deleted && folder != "" {
 		e, err := c.stat(folder)
 		if err != nil {
@@ -75,9 +78,6 @@ func list(c *call, in listInput) (*sdk.CallToolResult, error) {
 			}
 			return textResult(entryLine(e))
 		}
-	}
-	if in.Cursor, err = openCursor(in.Cursor); err != nil {
-		return nil, err
 	}
 	page, err := c.d.List(c, api.ListOptions{
 		Folder: folder, Glob: in.Glob, Recursive: in.Recursive || in.Glob != "", Deleted: in.Deleted,
@@ -335,12 +335,15 @@ func search(c *call, in searchInput) (*sdk.CallToolResult, error) {
 		}
 	}
 	head := "No file has these words. Try others, or grep for a part of a word."
+	if !page.Complete || page.Unread > 0 {
+		head = "No match in the files searched."
+	}
 	if shown > 0 {
 		head = fmt.Sprintf("%s, the best first.", plural(shown, "file", "files"))
 		if n := page.Total - shown; n > 0 {
 			head = fmt.Sprintf("The best %d of %d files.", shown, page.Total)
 			if page.More {
-				head = fmt.Sprintf("The best %d of more than %d files.", shown, page.Total)
+				head = fmt.Sprintf("The best %d of at least %d files.", shown, page.Total)
 			}
 		}
 	}

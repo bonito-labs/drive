@@ -3,6 +3,7 @@
 package localdir
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -300,6 +301,7 @@ func (f *FS) drop(at dname) {
 		return
 	}
 	delete(f.dents, at)
+	delete(f.lists, at.dir)
 	n := f.nodes[d.ino]
 	if n == nil {
 		return
@@ -318,12 +320,24 @@ func (f *FS) drop(at dname) {
 	n.more = slices.DeleteFunc(n.more, func(o dname) bool { return o == at })
 }
 
+func (l *listing) search(cookie uint64) (int, bool) {
+	return slices.BinarySearchFunc(l.ents, cookie, func(e listed, c uint64) int {
+		return cmp.Compare(e.cookie, c)
+	})
+}
+
 // bind gives the inode of a name seen on disk. canonical says that the name is
 // spelled as the disk has it.
 func (f *FS) bind(at dname, info fs.FileInfo, canonical bool) dent {
 	key, nlink := identity(info)
 	typ := typeOf(info)
 	d, known := f.dents[at]
+	// A lookup can discover a new or returning name before the mtime changes.
+	if l := f.lists[at.dir]; !canonical && l != nil {
+		if _, present := l.search(d.cookie); !known || !present {
+			delete(f.lists, at.dir)
+		}
+	}
 	if known {
 		if n := f.nodes[d.ino]; n != nil && n.typ == typ && n.key.same(key) {
 			return d
@@ -534,15 +548,7 @@ func (f *FS) Readdir(ctx context.Context, dir fsys.Ino, after uint64, limit int)
 		}
 		f.lists[dir] = l
 	}
-	i, found := slices.BinarySearchFunc(l.ents, after, func(e listed, c uint64) int {
-		if e.cookie < c {
-			return -1
-		}
-		if e.cookie > c {
-			return 1
-		}
-		return 0
-	})
+	i, found := l.search(after)
 	if found {
 		i++
 	}

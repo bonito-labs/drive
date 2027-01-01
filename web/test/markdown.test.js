@@ -80,6 +80,13 @@ test("GitHub features", () => {
   assert.equal(all(tree, "a")[0].props.href, "http://www.a.example");
 });
 
+test("heading links preserve literal entity names in inline code", () => {
+  const tree = markdown("# Use `&amp;`\n\n[Jump](#use-amp)");
+  const [heading] = all(tree, "h1");
+  assert.equal(text(heading), "Use &amp;");
+  assert.equal(all(tree, "a")[0].props.href, `#${heading.props.id}`);
+});
+
 test("front matter, heading ids and code", () => {
   const tree = markdown("\uFEFF---\ntitle: Hi\ntags:\n  - a\n  - b\n---\n# A *b* & c?\n\n# A b & c?\n\n```js\nlet x\n```\n");
   const [front] = all(tree, "table");

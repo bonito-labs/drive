@@ -29,9 +29,18 @@ type Config struct {
 type Server struct {
 	Name        string `json:"name"`
 	URL         string `json:"url"`
+	MountOrigin string `json:"mount_origin,omitempty"` // address before a verified server move
 	Token       string `json:"token"`
 	Fingerprint string `json:"fingerprint,omitempty"`
 	Drive       string `json:"drive,omitempty"` // default drive there
+}
+
+// MoveTo keeps the mount identity when the same server changes address.
+func (s *Server) MoveTo(url string) {
+	if s.MountOrigin == "" && s.URL != url {
+		s.MountOrigin = strings.TrimRight(s.URL, "/")
+	}
+	s.URL = url
 }
 
 // ErrNoServer means there is nothing to talk to yet.
@@ -58,6 +67,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		c.env = &Server{URL: url, Token: token}
 		if s, ok := c.byURL(url); ok {
 			c.env.Fingerprint = s.Fingerprint
+			c.env.MountOrigin = s.MountOrigin
 		}
 	case url != "":
 		s, ok := c.byURL(url)
@@ -110,7 +120,11 @@ func read(dir string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("Cannot read %s: %w", path, err)
 	}
-	if err := json.Unmarshal(data, c); err != nil {
+	err = json.Unmarshal(data, &c)
+	if err == nil && c == nil {
+		err = errors.New("expected a config object, got null")
+	}
+	if err != nil {
 		return nil, fmt.Errorf("%s is damaged. Fix it, or move it somewhere else and run bonito login URL again. (%w)", path, err)
 	}
 	return c, nil
@@ -178,6 +192,13 @@ func makeFolder(dir string) error {
 
 // Set adds a server, or replaces the one with the same name.
 func (c *Config) Set(s Server) {
+	// A new alias at the current address must follow the same journal
+	// through later moves, even if the original name is removed.
+	if s.MountOrigin == "" {
+		if old, ok := c.byURL(s.URL); ok {
+			s.MountOrigin = old.MountOrigin
+		}
+	}
 	if i := c.index(s.Name); i >= 0 {
 		c.Servers[i] = s
 		return
@@ -205,7 +226,9 @@ func (c *Config) Pick(name string) (server Server, drive string, err error) {
 	name = cmp.Or(name, c.envDrive)
 	serverName, drive := split(name)
 	unknown := ""
-	if serverName != "" && c.index(serverName) < 0 && (c.env == nil || serverName != c.env.Name) && drive != "" {
+	// Only a two-part name can also mean drive/draft.
+	if serverName != "" && drive != "" && !strings.Contains(drive, "/") &&
+		c.index(serverName) < 0 && (c.env == nil || serverName != c.env.Name) {
 		serverName, drive, unknown = "", name, serverName
 	}
 	if c.env != nil {

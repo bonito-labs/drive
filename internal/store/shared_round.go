@@ -238,10 +238,13 @@ func (s *Store) ask(ctx context.Context, wait time.Duration) error {
 
 // turn runs a job, with those that arrive meanwhile, and answers them.
 func (s *Store) turn(first *job) {
+	s.turnJobs([]*job{first}, maxBatch)
+}
+
+func (s *Store) turnJobs(jobs []*job, limit int) {
 	s.giveWay()
-	jobs := []*job{first}
 	err := s.alone(s.sh.ctx, func() error {
-		err := s.rounds(&jobs, time.Now())
+		err := s.rounds(&jobs, time.Now(), limit)
 		if s.attached {
 			if err := s.dropWork(); err != nil {
 				s.log.Warn("the working copy could not be removed", "error", err)
@@ -250,16 +253,32 @@ func (s *Store) turn(first *job) {
 		return err
 	})
 	s.upgraded()
-	// One that is too large must not take the others along.
-	split := errors.Is(err, sharedlog.ErrTooLarge) && len(jobs) > 1
 	if errors.Is(err, sharedlog.ErrTooLarge) && s.sh.old.Load() {
 		// Each write changes the tables first.
-		split, err = false, tooLargeUpdate()
+		err = tooLargeUpdate()
 		if len(jobs) == 1 && jobs[0].upgrade {
 			s.sh.broken = err
 			s.sh.set(func(st *SharedState) { st.Problem = err.Error() })
 		}
 	} else if errors.Is(err, sharedlog.ErrTooLarge) {
+		if len(jobs) > 1 {
+			// Requeueing can form the same oversized batch indefinitely.
+			for _, j := range jobs {
+				// A split starts a new write. Honor the same cancellation
+				// signals as a caller waiting to enqueue another attempt.
+				select {
+				case <-s.closing:
+					j.err = closed()
+				case <-j.ctx.Done():
+					j.err = j.ctx.Err()
+				default:
+					s.turnJobs([]*job{j}, 1)
+					continue
+				}
+				close(j.done)
+			}
+			return
+		}
 		err = api.Errorf(api.CodeInvalid, "This changes too much at once for drives that several computers share. Nothing was changed. Do it in smaller parts.")
 	} else if err != nil {
 		err = s.fault(err)
@@ -280,7 +299,7 @@ func (s *Store) turn(first *job) {
 		}
 	}
 	for _, j := range jobs {
-		j.again = split || full && isDiskFull(j.err)
+		j.again = full && isDiskFull(j.err)
 		close(j.done)
 	}
 }
@@ -295,7 +314,7 @@ func leaves(err error) bool {
 }
 
 // rounds runs the jobs until what they change is in the log.
-func (s *Store) rounds(jobs *[]*job, start time.Time) error {
+func (s *Store) rounds(jobs *[]*job, start time.Time, limit int) error {
 	sh := s.sh
 	asked, perhaps := false, false
 	for {
@@ -308,7 +327,7 @@ func (s *Store) rounds(jobs *[]*job, start time.Time) error {
 		for _, j := range *jobs {
 			j.err = nil
 		}
-		t, err := s.run(jobs, start)
+		t, err := s.run(jobs, start, limit)
 		var pages []sharedlog.Page
 		if err == nil {
 			pages, err = s.pagesOf(sh.work.changed())
@@ -471,7 +490,7 @@ func (s *Store) dropWork() error {
 }
 
 // run is batch for the working copy: it runs the jobs in one transaction there.
-func (s *Store) run(jobs *[]*job, start time.Time) (*txn, error) {
+func (s *Store) run(jobs *[]*job, start time.Time, limit int) (*txn, error) {
 	q := s.sh.work.q
 	t := &txn{conn: q}
 	begin := func() error {
@@ -497,7 +516,7 @@ func (s *Store) run(jobs *[]*job, start time.Time) (*txn, error) {
 		} else if err = s.step(t, (*jobs)[i]); err != nil {
 			break
 		}
-		if len(*jobs) < maxBatch && time.Since(start) < batchTime {
+		if len(*jobs) < limit && time.Since(start) < batchTime {
 			s.sh.step("ready")
 			select {
 			case j := <-s.jobs:

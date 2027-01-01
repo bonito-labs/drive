@@ -80,6 +80,7 @@ export function whenShort(date, now = Date.now(), locale) {
 /** The time of day with seconds, and the day unless it is today. @param {Date|string|number} date @param {Date|string|number} [now] @param {string} [locale] */
 export function whenClock(date, now = Date.now(), locale) {
   const then = new Date(date);
+  if (Number.isNaN(then.getTime())) return "";
   const day = dayNumber(then) === dayNumber(new Date(now)) ? {} : { day: "numeric", month: "short" };
   return format(then, locale, { ...day, hour: "numeric", minute: "2-digit", second: "2-digit" });
 }

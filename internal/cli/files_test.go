@@ -124,11 +124,13 @@ func TestReadCommands(t *testing.T) {
 	r.expect(1, "", "docs is a folder", "cat", "docs")
 	r.expect(3, "", "no:", "cat", "no")
 
-	skipped := "1 files are not text"
+	skipped := "1 file is not text"
 	r.expect(0, "docs/a.md:2:Two\ndocs/a.md:5:two again\ndocs/b.txt:1:two\n", skipped, "grep", "two", "-i")
 	r.expect(0, "docs/a.md-1-one\ndocs/a.md:2:Two\ndocs/a.md-3-three\ndocs/a.md-4-four\ndocs/a.md:5:two again\ndocs/a.md-6-six\n--\ndocs/b.txt:1:two\n",
 		skipped, "grep", "-i", "-C", "2", "two")
 	r.expect(2, "", "there is no", "grep", "-C1", "x")
+	r.expect(2, "", "-C needs", "grep", "-c", "-C=-1", "x")
+	r.expect(2, "", "-C needs", "grep", "-l", "-C=-1", "x")
 }
 
 func TestGrep(t *testing.T) {

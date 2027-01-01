@@ -745,6 +745,14 @@ func (s *Store) endDraftAsk(t *txn, draft int64, by creator) error {
 }
 
 func (a *Account) DropDraft(ctx context.Context, draft string) error {
+	return a.dropDraft(ctx, draft, false)
+}
+
+func (a *Account) DropUnusedDraft(ctx context.Context, draft string) error {
+	return a.dropDraft(ctx, draft, true)
+}
+
+func (a *Account) dropDraft(ctx context.Context, draft string, unusedOnly bool) error {
 	return a.change(ctx, func(t *txn, c caller) error {
 		d, in, err := t.drafted(c, draft)
 		if err != nil {
@@ -771,6 +779,11 @@ func (a *Account) DropDraft(ctx context.Context, draft string) error {
 		by, err := t.draftCreator(d.n)
 		if err != nil {
 			return err
+		}
+		// A draft that was edited then reverted, or explicitly reopened, is
+		// still someone's work. Only release the original, untouched snapshot.
+		if unusedOnly && (draft != d.id || in.seq != f.seq || by.Round != 0 || by.Asked != nil) {
+			return nil
 		}
 		// End this opening now, even if an older server reopens the draft.
 		by.Round++

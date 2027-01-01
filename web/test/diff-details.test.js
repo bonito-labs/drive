@@ -37,6 +37,15 @@ test("a cut comparison can show changed endings but cannot know how either file 
   assert.deepEqual(diffNotes("a\r\nb\r\n", "a\nb\n", true), ["Line endings changed from CRLF to LF."]);
 });
 
+test("a digit keycap immediately after a word stays separate from the word", () => {
+  const prefix = { text: "v", changed: false };
+  const keycap = "1\uFE0F\u20E3";
+  assert.deepEqual(diffWords("v" + keycap, "v"), [
+    [prefix, { text: keycap, changed: true }],
+    [prefix],
+  ]);
+});
+
 test("word highlights keep emoji intact while exposing hidden characters in text", () => {
   const hidden = (a, b) => diffWords(a, b).flat().flatMap(({ text }) => unseenParts(text).filter((p) => typeof p !== "string"));
   for (const [a, b] of [

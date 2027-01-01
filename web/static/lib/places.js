@@ -163,6 +163,7 @@ export function Pinned({ path }) {
         if (entry.id === id) entries.set(id, entry);
       } catch (error) {
         if (error.code === "not_found") gone.add(id);
+        else entries.set(id, { id, kind: "folder", name: "Unavailable folder", path: "", unavailable: true });
       }
     })).then(() => {
       if (controller.signal.aborted) return;
@@ -186,6 +187,17 @@ export function Pinned({ path }) {
 
   useLayoutEffect(() => () => { restore.current = null; }, [store, path]);
 
+  // A successful lookup replaces the retry button with a link. Check focus
+  // just before the DOM update so tabbing away during the request wins.
+  const active = document.activeElement;
+  const retryRow = active?.localName === "button" && active.matches(".place")
+    ? active.closest(".pin-row") : null;
+  useLayoutEffect(() => {
+    if (!retryRow || !document.body.contains(retryRow)) return;
+    const link = retryRow.querySelector(".place");
+    if (link?.localName === "a") link.focus({ preventScroll: true });
+  }, [loaded]);
+
   useLayoutEffect(() => {
     const pending = restore.current;
     if (!pending) return;
@@ -196,7 +208,7 @@ export function Pinned({ path }) {
     if (!pending.id) return pending.fallback?.isConnected && pending.fallback.focus();
     const row = rows.current.get(pending.id);
     if (!row?.isConnected) return;
-    row.querySelector(pending.kind === "menu" ? ".pin-menu" : "a.place")?.focus();
+    row.querySelector(pending.kind === "menu" ? ".pin-menu" : ".place")?.focus();
   }, [ids]);
 
   // A path may have changed hands before the change feed catches up.
@@ -273,10 +285,12 @@ export function Pinned({ path }) {
           const box = event.target.getBoundingClientRect();
           menuAt(entry, index, fromButton ? event.target : { x: box.left + 24, y: box.bottom }, fromButton);
         }}>
-        <${Link} class="place" href=${urlFor("files", store.info.id, entry.path)}
+        ${entry.unavailable ? html`<button class="place" onClick=${reload} title="Retry loading pinned folder">
+          <${Icon} name="folder" />${entry.name}
+        </button>` : html`<${Link} class="place" href=${urlFor("files", store.info.id, entry.path)}
           title=${visibleName(entry.path)} aria-current=${entry.path === path ? "true" : undefined} onClick=${(event) => open(event, entry.id)}>
           <${Icon} name="folder" /><${Name}>${entry.name}<//>${context && html` <small class="pin-place" dir=${dir}><${Name}>${context}<//></small>`}
-        <//>
+        <//>`}
         <${IconButton} class="pin-menu" name="more" label=${actions} aria-haspopup="menu"
           onClick=${(event) => {
             event.currentTarget.focus({ preventScroll: true });

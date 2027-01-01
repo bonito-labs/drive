@@ -108,6 +108,7 @@ export function follow(drive, after, {
         return;
       }
       setState("reconnecting");
+      if (stopped) return;
       pullFailures++;
       retryTimer = later(pull, wait(pullFailures));
     } finally {
@@ -169,6 +170,7 @@ export function follow(drive, after, {
     source = null;
     failures++;
     if (!polling) setState("reconnecting");
+    if (stopped) return;
     reconnectTimer = later(connect, wait(failures));
     if (failures >= POLL_AFTER && !polling) {
       polling = true;

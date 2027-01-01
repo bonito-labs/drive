@@ -31,6 +31,13 @@ test("colours the basics", () => {
   assert.deepEqual(marked("if", "nope", "key"), []);
 });
 
+test("Python comments can start immediately after code", () => {
+  const code = "x=1#return True";
+  assert.deepEqual(marked(code, "python", "com"), ["#return True"]);
+  assert.deepEqual(marked(code, "python", "key"), []);
+  assert.deepEqual(marked(code, "sh", "com"), []);
+});
+
 test("comments and strings run across lines", () => {
   const lines = highlightLines("a /* one\ntwo\nthree */ b", "c");
   assert.deepEqual(lines.map((l) => l.find((p) => p.props)?.props.children), ["/* one", "two", "three */"]);

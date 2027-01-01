@@ -47,8 +47,9 @@ review changes before deciding what to keep.
 
 Upgrade
 
-Get the new Windows ZIP and SHA256SUMS from the same trusted build. In
-PowerShell in the download folder, replace 1.2.3 with your version and run
+Get the new Windows ZIP and SHA256SUMS from the same trusted build. Open
+PowerShell in the download folder. Replace 1.2.3 with the version in the
+ZIP name, without a leading v.
 
     $zip = Join-Path $PWD.Path 'bonito_1.2.3_windows_amd64.zip'
     (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash
@@ -57,16 +58,28 @@ PowerShell in the download folder, replace 1.2.3 with your version and run
 Continue only if all 64 characters match the entry for that exact ZIP.
 Uppercase and lowercase letters count as equal.
 
+If you set $env:BONITO_HOME in PowerShell, set it to the same folder in
+each new session before running down or up.
+
 Quit connected agents. In the old program folder, run .\bonito.exe down
-and close PowerShell. Back up your data. Rename the old program folder and
-extract the new ZIP so bonito.exe has the same full path as before. Agents
-may use that path. Check the version before starting Bonito again.
+with the same --data path you used for up, if any. If shutdown fails, stop
+here. Close PowerShell and back up your configuration and data.
+
+Rename the old program folder and extract the new ZIP so bonito.exe has
+the same full path as before. Agents may use that path. If you kept your
+configuration or data inside the old folder, restore it to its original
+path before restarting.
+
+In the new program folder, run .\bonito.exe version. Check that it shows
+the downloaded version and windows/amd64. Run .\bonito.exe up with the
+same --data path as before, if any.
 
 Remove Bonito
 
 Disconnect each agent you connected, for example .\bonito.exe disconnect claude.
-Quit the agents, stop the server and close PowerShell. Delete only the files
-you extracted from the ZIP.
+Quit the agents and run .\bonito.exe down with the same BONITO_HOME and
+--data settings you used for up. Once the server stops, close PowerShell
+and delete only the files you extracted from the ZIP.
 
 Keep your configuration and data. The default folder is %APPDATA%\bonito
 in File Explorer. BONITO_HOME changes that location. A folder chosen with
