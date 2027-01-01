@@ -25,13 +25,19 @@ jobs:
       - run: bash scripts/release.sh "$GITHUB_REF_NAME" dist
         env:
           BONITO_REPOSITORY: ${{ github.repository }}
+      - name: Include release notes when available
+        run: |
+          notes="docs/releases/$GITHUB_REF_NAME.md"
+          if [ -s "$notes" ]; then
+            cp "$notes" dist/RELEASE_NOTES.md
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
           if-no-files-found: error
 
-  draft:
+  release:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -42,6 +48,30 @@ jobs:
         with:
           name: dist
           path: dist
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+      - name: Verify downloaded packages
+        working-directory: dist
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          version=${GITHUB_REF_NAME#v}
+          for target in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64; do
+            tar -tzf "bonito_${version}_$target.tar.gz" | grep -Fx bonito
+          done
+          unzip -tq "bonito_${version}_windows_amd64.zip"
+          tar -xzf "bonito_${version}_linux_amd64.tar.gz" -C "$RUNNER_TEMP" bonito
+          "$RUNNER_TEMP/bonito" version | grep -Fx "bonito $version linux/amd64"
+      - name: Create the release
+        run: |
+          notes=(--generate-notes)
+          if [ -s dist/RELEASE_NOTES.md ]; then
+            mv dist/RELEASE_NOTES.md "$RUNNER_TEMP/RELEASE_NOTES.md"
+            notes=(--notes-file "$RUNNER_TEMP/RELEASE_NOTES.md")
+          fi
+          # Publication was approved for this version only. Other tags stay drafts.
+          visibility=(--draft)
+          if [[ "$GITHUB_REPOSITORY" == bonito-labs/drive && "$GITHUB_REF_NAME" == v0.2.0 ]]; then
+            visibility=(--latest)
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "$GITHUB_REF_NAME" "${visibility[@]}" "${notes[@]}"
         env:
           GH_TOKEN: ${{ github.token }}
