@@ -789,11 +789,9 @@ func (c *commit) held(hash string) (int64, error) {
 	if err != nil || !ok {
 		return -1, err
 	}
-	if lost, err := c.t.lost(hash); err != nil || lost {
-		return -1, err
-	}
 	size := int64(-1)
-	_, err = c.t.get(`SELECT size FROM blocks WHERE hash = ?`, []any{raw(hash)}, &size)
+	_, err = c.t.get(`SELECT b.size FROM blocks b WHERE b.hash = ? AND NOT EXISTS (SELECT 1 FROM lost l WHERE l.hash = b.hash)`,
+		[]any{raw(hash)}, &size)
 	return size, err
 }
 
