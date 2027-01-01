@@ -237,7 +237,7 @@ func (f *FS) restore(r rec) error {
 	n := &node{rec: r, read: r.Rev}
 	if m := r.Merged; m != nil {
 		if r.Dirty && r.Base == m.Rev || !r.Dirty && time.Since(stamp(m.Swapped)) < raceWindow {
-			n.fused = &fused{m.Rev, m.CID, m.Edit}
+			n.fused = &fused{m.Rev, m.CID, m.BaseSize, m.Edit}
 			if !r.Dirty {
 				n.read, n.swapped = m.Rev, stamp(m.Swapped)
 			}
@@ -451,7 +451,7 @@ func (f *FS) save(n *node) {
 	}
 	n.Merged = nil
 	if m := n.fused; m != nil && n.known(time.Now()) == m.rev {
-		n.Merged = &mergedEdit{Rev: m.rev, CID: m.cid, Edit: m.edit, Swapped: n.swapped.UnixNano()}
+		n.Merged = &mergedEdit{Rev: m.rev, CID: m.cid, BaseSize: m.baseSize, Edit: m.edit, Swapped: n.swapped.UnixNano()}
 	}
 	n.news = false
 	f.journal.put(&n.rec)

@@ -741,7 +741,19 @@ func (f *FS) fuse(ctx context.Context, it *item) error {
 		return err
 	}
 	if err == nil {
-		if text, ok := merge.Merge(name, was.edit, now, own); ok && len(text) <= api.MaxInline {
+		text, ok := merge.Merge(name, was.edit, now, own)
+		replay := !ok && !undone
+		if replay {
+			text, ok = was.continueAppend(name, now, own)
+		}
+		if ok && len(text) <= api.MaxInline {
+			if replay {
+				if limit := f.maxFile(); limit > 0 && int64(len(text)) > limit {
+					return nil
+				}
+				// A further change needs a fresh check against the new head.
+				it.op.OnConflict = api.Refuse
+			}
 			it.op.Base, it.made, it.own = v.rev, was, own
 			it.op.Content = &api.Content{Size: int64(len(text)), Inline: text}
 			return nil
@@ -751,6 +763,40 @@ func (f *FS) fuse(ctx context.Context, it *item) error {
 		it.op.Base = 0 // a copy of its own
 	}
 	return nil
+}
+
+// continueAppend handles another append while the previous one was in flight.
+// A peer may have added lines both before and after ours, so the combined file
+// no longer starts with the editor's version. Recover the peer's side only if
+// replaying the first merge from the original base gives exactly today's file.
+func (was *fused) continueAppend(name string, now, own []byte) ([]byte, bool) {
+	size := was.baseSize
+	if size <= 0 || size >= int64(len(was.edit)) || len(now) <= len(was.edit) || len(now) > api.MaxInline ||
+		len(own) <= len(was.edit) || !bytes.HasPrefix(own, was.edit) {
+		return nil, false
+	}
+	base, left := was.edit[:size], was.edit[size:]
+	if base[len(base)-1] != '\n' || left[len(left)-1] != '\n' || now[len(now)-1] != '\n' || own[len(own)-1] != '\n' ||
+		api.HashBlock(base) != was.cid || !bytes.HasPrefix(now, base) {
+		return nil, false
+	}
+	peer := bytes.Clone(base)
+	for line := range bytes.Lines(now[size:]) {
+		if bytes.HasPrefix(left, line) {
+			left = left[len(line):]
+		} else {
+			peer = append(peer, line...)
+		}
+	}
+	if len(left) != 0 {
+		return nil, false
+	}
+	first, ok := merge.Merge(name, base, peer, was.edit)
+	if !ok || !bytes.Equal(first, now) {
+		return nil, false
+	}
+	text, ok := merge.Merge(name, base, peer, own)
+	return text, ok && adds(now, text) && adds(own, text)
 }
 
 // adds says whether every line of a is in b, in the same order.
@@ -1470,12 +1516,12 @@ func (f *FS) stored(n *node, it item, e api.Entry, now time.Time) {
 		}
 	case e.CID != it.cid: // merged
 		n.Mine = 0
-		made := &fused{it.op.Base, n.CID, nil}
+		made := &fused{rev: it.op.Base, cid: n.CID, baseSize: n.Size}
 		if c := it.op.Content; c != nil {
 			made.edit = c.Inline
 		}
 		if it.made != nil {
-			made = &fused{it.made.rev, it.made.cid, it.own}
+			made = &fused{it.made.rev, it.made.cid, it.made.baseSize, it.own}
 		}
 		if made.edit != nil && (it.made != nil || made.rev == n.Rev) {
 			n.fused = made

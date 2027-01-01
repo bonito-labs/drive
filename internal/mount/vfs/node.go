@@ -166,17 +166,19 @@ type node struct {
 // mergedEdit keeps the editor's version and the original start of the
 // race window. Restarting the mount must not give a stale edit more time.
 type mergedEdit struct {
-	Rev     int64  `json:"r"`
-	CID     string `json:"c"`
-	Edit    []byte `json:"e"`
-	Swapped int64  `json:"s,omitempty"`
+	Rev      int64  `json:"r"`
+	CID      string `json:"c"`
+	BaseSize int64  `json:"b,omitempty"`
+	Edit     []byte `json:"e"`
+	Swapped  int64  `json:"s,omitempty"`
 }
 
 // fused is an edit that the server merged, and the content it was made from.
 type fused struct {
-	rev  int64
-	cid  string
-	edit []byte
+	rev      int64
+	cid      string
+	baseSize int64
+	edit     []byte
 }
 
 // slip moves a write at next by some bytes.
