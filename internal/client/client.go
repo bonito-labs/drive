@@ -542,3 +542,8 @@ func (c *conn) RevokeToken(ctx context.Context, id string) (api.Ended, error) {
 	}
 	return fetch[api.Ended](ctx, c, req)
 }
+
+// Provision allocates a drive and returns its single-use co-owner invitation.
+func Provision(ctx context.Context, cfg Config, name string) (api.Invite, error) {
+	return post[api.Invite](ctx, dial(cfg), "/v1/provision", map[string]string{"name": name}, false)
+}

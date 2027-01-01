@@ -178,7 +178,7 @@ func TestHostedServiceEmpty(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- operateRelay(ctx, env, "serve", []string{"--data", dir, "--listen", "127.0.0.1:0", "--signup-host=", "--cert", filepath.Join(public, "identity", "tls.crt"), "--key", filepath.Join(public, "identity", "tls.key")})
+		done <- operateRelay(ctx, env, "serve", []string{"--data", dir, "--listen", "127.0.0.1:0", "--signup-host=", "--max-connections", "1024", "--cert", filepath.Join(public, "identity", "tls.crt"), "--key", filepath.Join(public, "identity", "tls.key")})
 	}()
 	select {
 	case msg := <-ready:
@@ -210,5 +210,15 @@ func TestHostedServiceEmpty(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "operator.json")); !os.IsNotExist(err) {
 		t.Fatal("operator endpoint left behind")
+	}
+}
+
+func TestHostedConnectionLimit(t *testing.T) {
+	c := newComputer(t)
+	for _, limit := range []string{"-1", "0", "65536"} {
+		r := c.run("relay-service", "serve", "--data", t.TempDir(), "--max-connections", limit)
+		if r.status != ExitUsage || !strings.Contains(r.errOut, "--max-connections") {
+			t.Errorf("limit %s: %+v", limit, r)
+		}
 	}
 }

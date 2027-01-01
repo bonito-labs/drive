@@ -54,6 +54,7 @@ func operateRelay(ctx context.Context, env Env, action string, args []string) er
 		fs.StringVar(&cfg.host, "signup-host", "", "enable open registration using this advertised host")
 		fs.IntVar(&cfg.first, "first-port", 17000, "first port reserved for self-service drives")
 		fs.IntVar(&cfg.capacity, "max-drives", 32, "maximum self-service port pairs")
+		fs.IntVar(&cfg.connections, "max-connections", relay.DefaultMaxConnections, "maximum concurrent public connections per drive (default 256)")
 		fs.Int64Var(&cfg.rate, "bytes-per-second", 10485760, "per-drive bytes per second across both directions (0 unlimited)")
 		fs.StringVar(&cfg.bind, "bind", "", "IP to bind for drive traffic (default all)")
 		fs.StringVar(&listen, "listen", ":443", "HTTPS enrollment address")
@@ -67,6 +68,9 @@ func operateRelay(ctx context.Context, env Env, action string, args []string) er
 		return Usagef("give --data DIR for the relay service")
 	}
 	if action == "serve" {
+		if cfg.connections < 1 || cfg.connections > relay.MaxConnectionsLimit {
+			return Usagef("--max-connections must be between 1 and %d", relay.MaxConnectionsLimit)
+		}
 		if cfg.rate < 0 {
 			return Usagef("invalid bandwidth limit")
 		}
@@ -149,10 +153,10 @@ func operateRelay(ctx context.Context, env Env, action string, args []string) er
 }
 
 type hostedOptions struct {
-	bind, host      string
-	first, capacity int
-	rate            int64
-	tls             *tls.Config
+	bind, host                   string
+	first, capacity, connections int
+	rate                         int64
+	tls                          *tls.Config
 }
 
 func serveHosted(ctx context.Context, dir string, l net.Listener, cfg hostedOptions, ready func()) error {
@@ -165,7 +169,7 @@ func serveHosted(ctx context.Context, dir string, l net.Listener, cfg hostedOpti
 		return err
 	}
 	var metrics relay.Metrics
-	live, err := relaypool.NewLive(ctx, cfg.bind, cert, tenants, relay.Options{BytesPerSecond: cfg.rate, Metrics: &metrics})
+	live, err := relaypool.NewLive(ctx, cfg.bind, cert, tenants, relay.Options{MaxConnections: cfg.connections, BytesPerSecond: cfg.rate, Metrics: &metrics})
 	if err != nil {
 		return err
 	}

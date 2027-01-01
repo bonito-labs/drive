@@ -293,6 +293,7 @@ func (s *Server) signInRoutes(b serverBackend) func(*http.ServeMux, func(string,
 		open("POST /v1/join/preview", in.postPreview)
 		open("POST /v1/join", in.postJoin)
 		mux.HandleFunc("DELETE /v1/session", in.deleteSession)
+		account("POST /v1/provision", in.provision)
 		account("POST /v1/session/links", in.postLink)
 		account("GET /v1/device/{code}", in.getDevice)
 		account("POST /v1/device/{code}", in.decideDevice)
@@ -492,4 +493,24 @@ func (in *signIn) postJoin(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	return reply(w, joined, nil)
+}
+
+// provision is for the operator of a persistent, reachable drive server.
+func (in *signIn) provision(w http.ResponseWriter, r *http.Request, a api.Account) error {
+	var body nameBody
+	if err := decode(w, r, maxBody, &body); err != nil {
+		return err
+	}
+	in.s.refreshPlace()
+	p := in.s.Place()
+	if !strings.HasPrefix(p.URL, "https://") {
+		return api.Errorf(api.CodeInvalid, "Configure HTTPS on the drive server before provisioning a workspace.")
+	}
+	invite, err := a.(signedIn).Provision(r.Context(), body.Name)
+	if err != nil {
+		return err
+	}
+	invite.URL = p.link("join", invite.URL)
+	w.Header().Set("Cache-Control", "no-store")
+	return reply(w, invite, nil)
 }

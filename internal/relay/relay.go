@@ -17,9 +17,10 @@ import (
 )
 
 const (
-	handshakeTimeout = 10 * time.Second
-	maxWaiting       = 64
-	maxPublic        = 256
+	handshakeTimeout      = 10 * time.Second
+	maxWaiting            = 64
+	DefaultMaxConnections = 256
+	MaxConnectionsLimit   = 65535
 )
 
 // ValidSecret reports whether a registration secret fits the line protocol.
@@ -40,6 +41,13 @@ func ServeWithOptions(ctx context.Context, public, control net.Listener, secret 
 	defer control.Close()
 	if options.BytesPerSecond < 0 {
 		return errors.New("negative relay bandwidth limit")
+	}
+	maxPublic := options.MaxConnections
+	if maxPublic == 0 {
+		maxPublic = DefaultMaxConnections
+	}
+	if maxPublic < 1 || maxPublic > MaxConnectionsLimit {
+		return errors.New("invalid relay connection limit")
 	}
 	traffic := newTraffic(options)
 	stats := traffic.stats
@@ -103,6 +111,8 @@ func ServeWithOptions(ctx context.Context, public, control net.Listener, secret 
 		})
 	})
 	wg.Go(func() {
+		// Each paired client occupies one control connection. Preserve space
+		// for standby registrations even when the public side is full.
 		accept(control, maxWaiting+maxPublic, func(host net.Conn) {
 			if _, ok := host.(*tls.Conn); !ok {
 				stats.rejected.Add(1)

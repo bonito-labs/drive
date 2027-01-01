@@ -537,6 +537,18 @@ Run the printed `bonito join` command on your other computer. For a teammate, us
 
 Use `bonito reach` to see the address and `bonito share off` to disconnect. Supply `--relay` each time you start the drive, including with `bonito serve` for foreground use.
 
+## Give someone a persistent drive
+
+On a Bonito server with persistent storage and HTTPS, a signed-in server administrator can create a new drive and a one-time co-owner invitation in one transaction.
+
+```sh
+bonito cloud provision Research
+```
+
+Send the printed `bonito join` command privately. The recipient runs it once within an hour, then can use `bonito ls --drive Research`. The server stores the files and stays available when the recipient closes their laptop. The administrator remains a co-owner with full access. Use this for trusted teams. No public service, separate tenant billing or customer storage quota is included.
+
+Use `--server NAME` to choose a saved server or `--json` for automation. Treat the JSON URL as a secret. An existing drive name is refused. If the response is lost, inspect `bonito drive list` and revoke any outstanding invitation before issuing a replacement.
+
 ## Run it on a server
 
 [Deploy on Render](packaging/render/README.md) for a hosted HTTPS address and a persistent disk. This option uses a paid service and disk. The guide covers owner sign-in and connecting agents. For a server you already have, use systemd or Docker below.
@@ -575,6 +587,8 @@ A server that has files already can switch without a restart. In the console, it
 With the server on another machine, `bonito mount` shows every file and downloads content as programs read it, sometimes a little ahead. It keeps up to 10 GB on your computer and drops older content to stay under that. `bonito mount --cache 2 Drive` keeps 2 GB. To change the cache size of an existing mount, unmount it first. Changes that are not sent yet stay on your computer until the server has them.
 
 ### Backups
+
+For hourly snapshots with verification and retention on Linux, see [scheduled backups](packaging/backup/README.md).
 
 ```sh
 bonito admin backup ~/bonito-backup
@@ -638,7 +652,7 @@ From a checkout with Go 1.26 or newer, start a temporary server and measure conc
 go run ./bench/agents -agents 16 -rounds 10 -bytes 1024
 ```
 
-Each client writes its own file, then reads a peer's file and checks the revision and contents. The [benchmark guide](bench/agents/README.md) explains the JSON output and workload limits. The [Agent benchmarks workflow](.github/workflows/agent-benchmarks.yml) runs 2 through 1,000 clients on one runner and saves the raw reports. These measurements cover local HTTP traffic. They do not establish capacity across remote machines.
+The [remote benchmark](bench/agents/README.md) can also run against an existing server from multiple machines. Each client writes its own file, then reads a peer's file and checks the revision and contents. The [benchmark guide](bench/agents/README.md) explains the JSON output and workload limits. The [Agent benchmarks workflow](.github/workflows/agent-benchmarks.yml) runs 2 through 1,000 clients on one runner and saves the raw reports. These measurements cover local HTTP traffic. They do not establish capacity across remote machines.
 
 ## Develop
 

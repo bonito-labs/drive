@@ -1,0 +1,18 @@
+[Unit]
+Description=Publish a verified Bonito Drive backup
+After=bonito.service
+RequiresMountsFor=/mnt/bonito-backups
+AssertPathIsMountPoint=/mnt/bonito-backups
+
+[Service]
+Type=oneshot
+User=bonito
+Group=bonito
+UMask=0077
+Environment=BONITO_HOME=/var/lib/bonito
+ExecStart=/usr/bin/python3 /usr/local/lib/bonito/backup.py --data /var/lib/bonito/server --root /mnt/bonito-backups/snapshots --keep 24
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/bonito /mnt/bonito-backups/snapshots

@@ -45,6 +45,10 @@ sudo -u bonito-relay /usr/local/bin/bonito relay-service list --data /var/lib/bo
 sudo -u bonito-relay /usr/local/bin/bonito relay-service metrics --data /var/lib/bonito-relay
 ```
 
+Each drive allows 256 concurrent public TCP connections by default, including clients waiting for a host. Set `MAX_CONNECTIONS` (CLI `--max-connections`) from 1 to 65535. Additional clients are disconnected at capacity. A single agent can use multiple connections. The limit applies separately to each drive, including new registrations.
+
+Size the relay host for both ends of each stream. Allow up to `2 × MAX_CONNECTIONS + 64 + 2` sockets per drive for traffic, host registrations and listeners, plus headroom for enrollment, monitoring and other files. For example, 32 drives at 1,024 connections can use 67,648 sockets, exceeding the unit's 65,536 file descriptor limit. Raise `LimitNOFILE` in a systemd override and check memory, CPU and the drive host's socket budget before raising concurrency. Test the intended load before rollout.
+
 The default bandwidth cap is 10 MiB/s per drive across all streams and both directions. Set `BYTES_PER_SECOND=0` for unlimited throughput. This limits transfer rate. There is no monthly data allowance or billing system.
 
 To disconnect and revoke one drive, use its public port. This also invalidates pending enrollment codes for that registration. It leaves accounts on the drive intact.

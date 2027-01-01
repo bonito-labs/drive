@@ -11,8 +11,9 @@ import (
 )
 
 // Options configures one drive. Each ServeWithOptions call shares one budget
-// across all streams and both directions. Zero means unlimited.
+// across all streams and both directions. A zero bandwidth limit means unlimited.
 type Options struct {
+	MaxConnections int // pending and paired public clients, zero selects DefaultMaxConnections
 	BytesPerSecond int64
 	Metrics        *Metrics // optional, may be shared across drives
 }

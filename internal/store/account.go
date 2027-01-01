@@ -646,13 +646,37 @@ func (a *Account) CreateInvite(ctx context.Context, drive string, role api.Role,
 	}
 	var i api.Invite
 	err := a.owned(ctx, drive, func(t *txn, c caller, d driveRow) error {
-		secret, hash := newSecret("")
-		now := a.s.now()
-		i = api.Invite{ID: newID("inv"), Drive: d.id, Role: role, Expires: now.Add(min(ttl, maxInviteTime)).UTC(), URL: secret}
-		return t.exec(`INSERT INTO invites (id, hash, drive, role, creator, token, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			i.ID, hash, d.n, role, c.user.ID, c.token.ID, now.UnixNano(), i.Expires.UnixNano())
+		var err error
+		i, err = t.issueInvite(c, d, role, ttl, a.s.now())
+		return err
 	})
 	return i, err
+}
+
+// Provision creates a drive and the first co-owner invitation atomically.
+// Existing drives are never reused, even after a client retries a lost response.
+func (a *Account) Provision(ctx context.Context, name string) (api.Invite, error) {
+	var i api.Invite
+	err := a.change(ctx, func(t *txn, c caller) error {
+		if err := c.admin(); err != nil {
+			return err
+		}
+		now := a.s.now()
+		d, err := t.createDrive(c, name, now)
+		if err != nil {
+			return err
+		}
+		i, err = t.issueInvite(c, d, api.Owner, time.Hour, now)
+		return err
+	})
+	return i, err
+}
+
+func (t *txn) issueInvite(c caller, d driveRow, role api.Role, ttl time.Duration, now time.Time) (api.Invite, error) {
+	secret, hash := newSecret("")
+	i := api.Invite{ID: newID("inv"), Drive: d.id, Role: role, Expires: now.Add(min(ttl, maxInviteTime)).UTC(), URL: secret}
+	return i, t.exec(`INSERT INTO invites (id, hash, drive, role, creator, token, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		i.ID, hash, d.n, role, c.user.ID, c.token.ID, now.UnixNano(), i.Expires.UnixNano())
 }
 
 func (a *Account) RevokeInvite(ctx context.Context, drive, invite string) error {

@@ -85,7 +85,10 @@ func (s *Server) Place() Place { return *s.place.Load() }
 // browsers do not send, so that it is in no log and link previews cannot spend it.
 func (s *Server) link(page, code string) string {
 	s.refreshPlace()
-	p := s.Place()
+	return s.Place().link(page, code)
+}
+
+func (p Place) link(page, code string) string {
 	link := strings.TrimRight(p.URL, "/") + "/" + page + "#" + code
 	if p.Fingerprint != "" {
 		link += "." + p.Fingerprint

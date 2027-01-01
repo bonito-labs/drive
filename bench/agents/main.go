@@ -1,4 +1,4 @@
-// Command agents measures concurrent file handoffs on a disposable local drive.
+// Command agents measures concurrent file handoffs on local or remote drives.
 package main
 
 import (
@@ -36,31 +36,51 @@ type latency struct {
 
 type report struct {
 	options
-	Elapsed float64 `json:"elapsed_seconds"`
-	Rate    float64 `json:"operations_per_second"`
-	Reads   int     `json:"verified_reads"`
-	Write   latency `json:"write_ms"`
-	Read    latency `json:"read_ms"`
-	Go      string  `json:"go_version"`
-	OS      string  `json:"os"`
-	Arch    string  `json:"arch"`
-	Procs   int     `json:"gomaxprocs"`
+	Remote  *remoteReport `json:"remote,omitempty"`
+	Elapsed float64       `json:"elapsed_seconds"`
+	Rate    float64       `json:"operations_per_second"`
+	Reads   int           `json:"verified_reads"`
+	Write   latency       `json:"write_ms"`
+	Read    latency       `json:"read_ms"`
+	Go      string        `json:"go_version"`
+	OS      string        `json:"os"`
+	Arch    string        `json:"arch"`
+	Procs   int           `json:"gomaxprocs"`
 }
 
 func main() {
 	var o options
-	flag.IntVar(&o.Agents, "agents", 16, "concurrent clients with separate tokens")
+	flag.IntVar(&o.Agents, "agents", 16, "concurrent clients per process")
 	flag.IntVar(&o.Rounds, "rounds", 10, "timed rounds after one warmup")
 	flag.IntVar(&o.Bytes, "bytes", 1024, "inline bytes per file")
 	timeout := flag.Duration("timeout", 2*time.Minute, "deadline including setup")
+	remote := flag.Bool("remote", false, "write to an existing test drive using BONITO_URL, BONITO_DRIVE and BONITO_TOKEN")
+	run := flag.String("run", "", "fresh shared run ID for multi-machine runs")
+	shards := flag.Int("shards", 1, "number of participating machines")
+	shard := flag.Int("shard", 0, "zero-based machine index")
+	newRun := flag.Bool("new-run", false, "print a fresh run ID and exit without connecting")
 	flag.Parse()
-	if flag.NArg() != 0 || *timeout <= 0 {
+	if *newRun {
+		fmt.Println(api.NewKey())
+		return
+	}
+	if flag.NArg() != 0 || *timeout <= 0 || (!*remote && (*shards != 1 || *shard != 0 || *run != "")) {
 		flag.Usage()
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
-	result, err := measure(ctx, o)
+	var result report
+	var err error
+	if *remote {
+		result, err = measureRemote(ctx, o, remoteConfig{
+			url: os.Getenv("BONITO_URL"), drive: os.Getenv("BONITO_DRIVE"),
+			token: os.Getenv("BONITO_TOKEN"), pin: os.Getenv("BONITO_FINGERPRINT"),
+			run: *run, shards: *shards, shard: *shard,
+		}, os.Stderr)
+	} else {
+		result, err = measure(ctx, o)
+	}
 	cancel()
 	stop()
 	if err == nil {
@@ -79,10 +99,17 @@ type worker struct {
 	rev   int64
 }
 
-func measure(ctx context.Context, o options) (out report, err error) {
+func (o options) validate() error {
 	if o.Agents < 1 || o.Agents > 1024 || o.Rounds < 1 || o.Rounds > 1_000_000/o.Agents ||
 		o.Bytes < 16 || o.Bytes > api.MaxInline {
-		return out, fmt.Errorf("need 1–1024 agents, 1–1000000 total timed writes and 16–%d bytes", api.MaxInline)
+		return fmt.Errorf("need 1–1024 agents, 1–1000000 total timed writes and 16–%d bytes", api.MaxInline)
+	}
+	return nil
+}
+
+func measure(ctx context.Context, o options) (out report, err error) {
+	if err := o.validate(); err != nil {
+		return out, err
 	}
 	dir, err := os.MkdirTemp("", "bonito-agents-*")
 	if err != nil {
@@ -121,6 +148,10 @@ func measure(ctx context.Context, o options) (out report, err error) {
 		workers[i] = worker{drive: d, path: name + ".bin", data: make([]byte, o.Bytes)}
 		binary.LittleEndian.PutUint64(workers[i].data, uint64(i))
 	}
+	return handoffs(ctx, o, workers, nil)
+}
+
+func handoffs(ctx context.Context, o options, workers []worker, remote *remoteReport) (out report, err error) {
 	n := o.Agents * o.Rounds
 	writes, reads := make([]time.Duration, n), make([]time.Duration, n)
 	var start time.Time
@@ -129,6 +160,12 @@ func measure(ctx context.Context, o options) (out report, err error) {
 		offset := max(0, round-1) * o.Agents
 		if round == 1 {
 			start = time.Now()
+		}
+		if remote != nil && remote.Shards > 1 {
+			for i := range workers {
+				workers[i].path = remote.path(remote.Shard, round, i)
+				workers[i].rev = 0
+			}
 		}
 		err = parallel(writes[offset:offset+o.Agents], func(i int) error {
 			w := &workers[i]
@@ -147,9 +184,20 @@ func measure(ctx context.Context, o options) (out report, err error) {
 		if err != nil {
 			return out, fmt.Errorf("round %d write: %w", round, err)
 		}
+		peers := workers
+		if remote != nil && remote.Shards > 1 {
+			before := time.Now()
+			peers, err = remote.exchange(ctx, o, round, workers)
+			if err != nil {
+				return out, fmt.Errorf("round %d coordination: %w", round, err)
+			}
+			if round != 0 {
+				remote.Coordination += time.Since(before).Seconds()
+			}
+		}
 		err = parallel(reads[offset:offset+o.Agents], func(i int) error {
 			d := workers[i].drive
-			peer := workers[(i+1)%len(workers)]
+			peer := peers[(i+1)%len(peers)]
 			entry, err := d.Stat(ctx, peer.path)
 			if err != nil {
 				return err
@@ -171,7 +219,7 @@ func measure(ctx context.Context, o options) (out report, err error) {
 		}
 	}
 	elapsed := time.Since(start).Seconds()
-	return report{options: o, Elapsed: elapsed, Rate: float64(2*n) / elapsed, Reads: n,
+	return report{options: o, Remote: remote, Elapsed: elapsed, Rate: float64(2*n) / elapsed, Reads: n,
 		Write: percentiles(writes), Read: percentiles(reads), Go: runtime.Version(),
 		OS: runtime.GOOS, Arch: runtime.GOARCH, Procs: runtime.GOMAXPROCS(0)}, nil
 }
