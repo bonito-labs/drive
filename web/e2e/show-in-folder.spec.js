@@ -86,6 +86,7 @@ test("when the file went to Trash, a namesake is never selected", async ({ page,
   const drive = await client.drive({ "A/file.txt": "original" });
   await signIn();
   const url = await find(page, drive, "file.txt");
+  await expect(page.locator(".file-body .code")).toHaveText("original");
   const { id, rev } = await drive.stat("A/file.txt");
   problems.allow(new RegExp("status of 404 .*/stat[?]id=" + id));
   await drive.commit([{ kind: "delete", id, base: rev }]);

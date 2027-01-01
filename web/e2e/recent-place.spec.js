@@ -106,7 +106,12 @@ test("the whole row opens a file listed beside its folder", async ({ page, clien
   await page.getByRole("row").filter({ hasText: "Trips" }).click();
   const item = page.locator(".split-detail li").filter({ hasText: "Day 1.md" });
   await expect(item).toBeVisible();
-  const { width, height } = await item.boundingBox();
-  await item.click({ position: { x: width - 12, y: height / 2 } });
+  // A listing refresh can replace the visible row before it is measured.
+  let bounds;
+  await expect.poll(async () => {
+    bounds = await item.boundingBox();
+    return bounds?.width ?? 0;
+  }).toBeGreaterThan(12);
+  await item.click({ position: { x: bounds.width - 12, y: bounds.height / 2 } });
   await expect(page).toHaveURL(drive.url("Trips/Day 1.md"));
 });
