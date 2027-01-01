@@ -29,6 +29,7 @@ func TestMountAppendLog(t *testing.T) {
 	if got := rs[0].command(); got != "bonito mount --append-log 'a b.csv' --append-log a.jsonl Drive" {
 		t.Errorf("restart command: %s", got)
 	}
+	c.ok(t, "mount", "--no-login", "--append-log", "a b.csv", "--append-log", "a.jsonl", "Drive")
 	if r := c.run("mount", "--no-login", "--append-log", "another", "Drive"); r.status == 0 || !strings.Contains(r.errOut, "unmount") {
 		t.Errorf("another directory policy on a live mount: %+v", r)
 	}

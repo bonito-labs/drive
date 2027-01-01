@@ -36,19 +36,25 @@ func pretendProcess() int {
 		reply(spawnReply{Error: err.Error(), Busy: true})
 		return 1
 	}
-	defer lock.Close()
+	release := sync.OnceFunc(func() { lock.Close() })
+	defer release()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return 1
 	}
 	r.PID, r.Address, r.Key = os.Getpid(), listener.Addr().String(), "key"
 	r.Instance = "started " + time.Now().Format(time.RFC3339Nano)
-	state := mountState{Folder: r.Folder, Server: r.Server, Drive: r.Drive, Steering: &steeringNote{}}
+	state := mountState{Folder: r.Folder, Server: r.Server, Drive: r.Drive, Steering: &steeringNote{}, AppendLogs: r.AppendLogs}
 	stopped := make(chan struct{})
 	server := &http.Server{Handler: control(r.Key, func() mountState { return state }, func(stopRequest) stopReply {
 		ended := r
 		ended.PID, ended.Address, ended.Key, ended.Instance = 0, "", "", ""
-		ended.save()
+		if err := ended.save(); err != nil {
+			return stopReply{Error: err.Error()}
+		}
+		// A real mount closes its journal before acknowledging the stop.
+		// The HTTP server may still be shutting down when the next mount starts.
+		release()
 		close(stopped)
 		return stopReply{}
 	})}
