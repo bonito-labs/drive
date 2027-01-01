@@ -503,8 +503,10 @@ func (in *signIn) provision(w http.ResponseWriter, r *http.Request, a api.Accoun
 	}
 	in.s.refreshPlace()
 	p := in.s.Place()
-	if !strings.HasPrefix(p.URL, "https://") {
-		return api.Errorf(api.CodeInvalid, "Configure HTTPS on the drive server before provisioning a workspace.")
+	// LAN and relay sharing both advertise HTTPS with a pinned drive key.
+	// Only a configured domain or public HTTPS endpoint is suitable here.
+	if p.Fingerprint != "" || !strings.HasPrefix(p.URL, "https://") {
+		return api.Errorf(api.CodeInvalid, "Configure a server domain or public HTTPS endpoint before provisioning a workspace. LAN and relay sharing require the host computer to stay online.")
 	}
 	invite, err := a.(signedIn).Provision(r.Context(), body.Name)
 	if err != nil {

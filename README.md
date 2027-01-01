@@ -539,11 +539,13 @@ Use `bonito reach` to see the address and `bonito share off` to disconnect. Supp
 
 ## Give someone a persistent drive
 
-On a Bonito server with persistent storage and HTTPS, a signed-in server administrator can create a new drive and a one-time co-owner invitation in one transaction.
+On a Bonito server with persistent storage and a configured HTTPS domain or public HTTPS proxy, a signed-in server administrator can create a new drive and a one-time co-owner invitation in one transaction.
 
 ```sh
 bonito cloud provision Research
 ```
+
+LAN sharing and relay connections are ineligible. The operator is responsible for keeping the server online and its storage persistent.
 
 Send the printed `bonito join` command privately. The recipient runs it once within an hour, then can use `bonito ls --drive Research`. The server stores the files and stays available when the recipient closes their laptop. The administrator remains a co-owner with full access. Use this for trusted teams. No public service, separate tenant billing or customer storage quota is included.
 

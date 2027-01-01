@@ -78,6 +78,12 @@ func TestRelayJoin(t *testing.T) {
 	path, shutdown := start()
 	host := newComputer(t)
 	host.up(t, "--relay", path)
+	if r := host.run("cloud", "provision", "Nope"); r.status == 0 || !strings.Contains(r.errOut, "public HTTPS") {
+		t.Fatal("expected relay provisioning to fail", r.errOut)
+	}
+	if strings.Contains(host.ok(t, "drive", "list").out, "Nope") {
+		t.Fatal("created a drive on a relay host")
+	}
 	if !strings.Contains(host.ok(t, "reach").out, "Bonito relay: https://"+public) {
 		t.Fatal("missing relay address")
 	}
