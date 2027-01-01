@@ -373,6 +373,9 @@ input.filter { width: 150px; height: 28px; border-color: transparent; background
 .grip::after { content: ""; position: absolute; inset: -6px -5px; cursor: col-resize; }
 .rows { position: relative; margin: 4px 8px 8px; contain: layout style; }
 .row { position: absolute; left: 0; right: 0; top: 0; height: var(--row); padding: 0 8px; border-radius: 6px; contain: layout paint style; }
+/* Align different text sizes using the filename's baseline, not the icon's. */
+.row:has(> .cell-name) { align-items: baseline; align-content: center; }
+.cell-name .name { align-self: baseline; }
 .row.picked:has(+ .picked) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .row.picked + .picked { border-top-left-radius: 0; border-top-right-radius: 0; }
 .row:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--link); }

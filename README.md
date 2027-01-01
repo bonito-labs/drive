@@ -89,7 +89,10 @@ Open `~/Bonito/Drive/handoff` or run the following commands to see the result.
 ```sh
 bonito cat handoff/plan.md
 bonito history
+bonito history --inputs handoff/plan.md
 ```
+
+History shows who wrote each file. If Codex read the ideas and wrote the plan in one MCP session, the last command also shows whether the ideas have changed since that read. Run `bonito history --stale` to find other files whose recorded inputs have changed.
 
 This handoff uses direct writes. With [automatic drafts](#drafts), accept the first agent's changes before starting the second. Folder limits apply to MCP tools. Programs using your mounted folder have your access.
 

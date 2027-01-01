@@ -371,7 +371,7 @@ function inviteDialog(info, reference) {
           : share.error ? html`<span title=${share.error.message}>Couldn’t check network access.</span>`
           : reconnecting ? html`<span>Bonito is reconnecting to the relay. You can keep working locally.</span>
             <button type="button" class="link" onClick=${() => share.reload()}>Check again</button>`
-          : relayOff ? html`<span>Relay sharing is off.</span>
+          : relayOff ? html`<span>Relay off. New links only work on this computer.</span>
             <button type="button" class="link" aria-haspopup="dialog" disabled=${Boolean(busy)} onClick=${turnOn}>Reconnect relay…</button>`
           : shared ? "Other devices on your network can now reach this server."
           : share.data === "local" ? html`<span>Only this computer can open it.</span>

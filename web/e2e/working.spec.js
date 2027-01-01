@@ -135,7 +135,6 @@ test("marks what an agent just changed, without moving anything", async ({ page,
   const drive = await client.drive({ "docs/deep/in.md": "x", "top.md": "top", [long]: "x", "still.md": "s" });
   const codex = await agent(client, drive);
   await signIn();
-  await page.clock.install({ time: Date.now() });
   await page.goto(drive.url());
   await expect(link(page, "top.md")).toBeVisible();
   // Not the width of the name: the mark may take a little of a name that is cut off anyway.
@@ -155,8 +154,9 @@ test("marks what an agent just changed, without moving anything", async ({ page,
   await expect(page.locator(".list .live")).toHaveCount(3);
   await shot(page, `w2-working-files`);
   expect(await boxes()).toEqual(before);
-  await page.clock.fastForward(16_000);
-  await expect(page.locator(".list .live")).toHaveCount(0);
+  // API replies sync the browser to server time. Advancing only the page
+  // clock can be undone by the next reply before the marks expire.
+  await expect(page.locator(".list .live")).toHaveCount(0, { timeout: 20_000 });
 });
 
 test("a folder shows who last worked anywhere in it", async ({ page, client, signIn }) => {

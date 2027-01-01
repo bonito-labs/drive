@@ -17,7 +17,8 @@ const CSV_ROWS = 1000;
 const CSV_COLUMNS = 200;
 const CSV_CELLS = 100_000;
 const CHUNK = 200;
-const TEXT_RUN = 16 * 1024;
+// Keep wide glyphs and the last character of a wrapped run visible in WebKit.
+const TEXT_RUN = 4 * 1024;
 
 /** @returns {Promise<{text: string|null, cut: boolean, wide?: boolean}>} the start of a file; text is null when it is not text, wide when it is UTF-16 */
 export async function readText(store, entry, rev, signal, limit = TEXT_LIMIT) {

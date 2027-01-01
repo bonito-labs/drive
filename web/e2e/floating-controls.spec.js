@@ -126,8 +126,9 @@ test("two messages share their edges", async ({ page, client, signIn }) => {
   const drive = await client.drive({ "A.txt": "First", "A longer name.txt": "Second" });
   await signIn();
   await page.goto(drive.url());
-  for (const name of ["A.txt", "A longer name.txt"]) {
+  for (const [name, text] of [["A.txt", "First"], ["A longer name.txt", "Second"]]) {
     await row(page, name).click();
+    await expect(page.locator(".split-detail")).toContainText(text);
     await page.keyboard.press("ControlOrMeta+Backspace");
     await expect(page.getByText(`Moved ${name} to the trash.`)).toBeVisible();
   }

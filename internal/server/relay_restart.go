@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -32,11 +33,51 @@ func (r *RelayConfig) digest() string {
 	return hex.EncodeToString(sum[:])
 }
 
+var errRestartFileInUse = errors.New("relay-restart.json contains something other than a restart preference. Move it before using --remember-relay")
+
+// An assignment saved under this name before restart preferences were
+// introduced is still the user's credential file. Never replace or remove it.
+func (s *Server) relayRestartPreference() (*relayRestart, error) {
+	path := s.relayRestartPath()
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("relay-restart.json is not a regular file")
+	}
+	if err := privatefile.CheckFile(path); err != nil {
+		return nil, err
+	}
+	// Only replace files containing exactly our two preference fields.
+	if info.Size() > 1<<20 {
+		return nil, errRestartFileInUse
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	dec := json.NewDecoder(f)
+	dec.DisallowUnknownFields()
+	var saved relayRestart
+	if dec.Decode(&saved) != nil || dec.Decode(new(any)) != io.EOF || !filepath.IsAbs(saved.File) {
+		return nil, errRestartFileInUse
+	}
+	if digest, err := hex.DecodeString(saved.Digest); err != nil || len(digest) != sha256.Size {
+		return nil, errRestartFileInUse
+	}
+	return &saved, nil
+}
+
 // RestoreRelay is called only on a plain local start, before Serve.
 func (s *Server) RestoreRelay(ctx context.Context) (*RelayConfig, error) {
-	path := s.relayRestartPath()
-	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+	saved, err := s.relayRestartPreference()
+	if err != nil || saved == nil {
+		return nil, err
 	}
 	// An interrupted switch to a new sharing mode can leave both settings.
 	// Prefer the explicitly saved network configuration to a stale relay.
@@ -48,17 +89,6 @@ func (s *Server) RestoreRelay(ctx context.Context) (*RelayConfig, error) {
 		if key == shareSetting && value == "on" || key == domainSetting && value != "" {
 			return nil, errors.New("a different sharing mode is already enabled")
 		}
-	}
-	if err := privatefile.CheckFile(path); err != nil {
-		return nil, err
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var saved relayRestart
-	if json.Unmarshal(raw, &saved) != nil || !filepath.IsAbs(saved.File) {
-		return nil, errors.New("invalid relay restart preference")
 	}
 	cfg, err := ReadRelay(saved.File)
 	if err != nil {
@@ -91,6 +121,9 @@ func (s *Server) SetRelayRestart(file string) error {
 	if path == s.relayRestartPath() {
 		return errors.New("choose a relay file outside the restart preference")
 	}
+	if _, err := s.relayRestartPreference(); err != nil {
+		return err
+	}
 	raw, err := json.Marshal(relayRestart{path, s.net.opt.Relay.digest()})
 	if err != nil {
 		return err
@@ -105,8 +138,11 @@ func (s *Server) SetRelayRestart(file string) error {
 // Share off also opts out of relay sharing on the next server start.
 // The caller holds the network lock.
 func (s *Server) clearRelayRestart() error {
-	err := os.Remove(s.relayRestartPath())
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	saved, err := s.relayRestartPreference()
+	if saved != nil {
+		err = os.Remove(s.relayRestartPath())
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, errRestartFileInUse) {
 		return fmt.Errorf("cannot clear relay restart preference: %w", err)
 	}
 	s.net.rememberRelay = false

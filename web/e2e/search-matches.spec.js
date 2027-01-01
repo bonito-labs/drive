@@ -101,7 +101,9 @@ test("showing more rows adds matches without resetting the current one", async (
 
 test("long lines keep whole characters, copied text and matches across text nodes", async ({ page, client, signIn }) => {
   const length = 16 * 1024;
-  const source = ["🐟", "e\u0301", "Mercury"].map((word) => "x".repeat(length - 1) + word).join("\n") + "\nmercury\n";
+  const boundary = 4 * 1024;
+  const graphemes = ["🐟", "e\u0301"].map((word) => "x".repeat(boundary - 1) + word);
+  const source = [...graphemes, "x".repeat(length - 1) + "Mercury", "mercury", ""].join("\n");
   const drive = await search({ page, client, signIn }, "travel.txt", source);
   await expect(matches(page)).toContainText("1 of 2");
   await visibleMatch(page, "Mercury");

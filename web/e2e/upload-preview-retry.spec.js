@@ -55,7 +55,11 @@ test("a disconnected repeated block resumes into a complete preview and download
   const upload = async (file) => {
     const path = info.outputPath(file);
     await writeFile(path, bytes);
-    await utimes(path, modified, modified);
+    // Windows WebKit reads file times to whole seconds. Right on a second
+    // boundary it can round consecutive slices differently and reject the file
+    // as changed. Stay inside that same second on this platform.
+    const mtime = process.platform === "win32" && info.project.name === "webkit" ? new Date(+modified + 500) : modified;
+    await utimes(path, modified, mtime);
     await page.getByRole("button", { name: "New", exact: true }).click();
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("menuitem", { name: "Upload files…" }).click()]);
     await chooser.setFiles(path);

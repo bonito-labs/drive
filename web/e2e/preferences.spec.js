@@ -7,6 +7,13 @@ const done = (page) => preferences(page).getByRole("button", { name: "Done" });
 const view = (page) => page.getByRole("button", { name: "View options" });
 const files = (page) => page.getByRole("grid", { name: "Files" });
 
+async function closePreferences(page) {
+  await done(page).click();
+  // Settings closes on popstate without changing the URL. Wait for the file
+  // view before a reload or keyboard shortcut can act on the old entry.
+  await expect(preferences(page)).toHaveCount(0);
+}
+
 async function open(page) {
   await page.keyboard.press("Control+,");
   await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Preferences" }).click();
@@ -30,7 +37,7 @@ test("startup uses the same drive as My drives and leaves direct links alone", a
   await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Preferences" }).click();
   await expect(picker(page, "Drive")).toHaveValue(first.id);
   await picker(page, "Drive").selectOption(second.id);
-  await done(page).click();
+  await closePreferences(page);
   await expect(edit).toHaveValue("Unfinished changes");
   expect(await first.read("First.txt")).toBe("Work in progress");
   await page.goto(client.url);
@@ -43,7 +50,7 @@ test("startup uses the same drive as My drives and leaves direct links alone", a
   await open(page);
   await picker(page, "Drive").selectOption("");
   await picker(page, "Open to").selectOption("files");
-  await done(page).click();
+  await closePreferences(page);
   await page.goto(client.url);
   await expect(page).toHaveURL(first.url());
 });
@@ -61,7 +68,7 @@ test("sorting from headers, View options and Preferences stays in sync and keeps
   await expect(picker(page, "Sort by")).toHaveValue("changed");
   await picker(page, "Sort by").selectOption("name");
   await toggle(page, "Folders first").click();
-  await done(page).click();
+  await closePreferences(page);
   await expect(names).toHaveText(["Apricot.txt", "Mango", "Plum.txt"]);
   await expect(row(page, "Plum.txt")).toHaveAttribute("aria-selected", "true");
   await view(page).press("Enter");
@@ -83,7 +90,7 @@ test("sorting from headers, View options and Preferences stays in sync and keeps
   await page.getByRole("menuitem", { name: "Preferences…" }).click();
   await expect(picker(page, "Sort by")).toHaveValue("-size");
   await expect(toggle(page, "Folders first")).toBeChecked();
-  await done(page).click();
+  await closePreferences(page);
   await page.reload();
   await expect(names).toHaveText(["Mango", "Plum.txt", "Apricot.txt"]);
 });
@@ -96,7 +103,7 @@ test("hiding the preview stops folder reads and keeps Quick Look and the list se
   await expect(page.locator(".split-detail")).toContainText("Recycled");
   await open(page);
   await toggle(page, "Show preview pane").click();
-  await done(page).click();
+  await closePreferences(page);
   await expect(page.locator(".split-detail")).toHaveCount(0);
   await expect(row(page, "Paper.txt")).toHaveAttribute("aria-selected", "true");
   await expect(files(page).getByRole("columnheader")).toHaveText(["Name", "Changed by", "When", "Size"]);
@@ -119,7 +126,7 @@ test("hiding the preview stops folder reads and keeps Quick Look and the list se
   await expect(columns).toContainText("Name, Size");
   await columns.press("Space");
   await expect(optional).toBeHidden();
-  await done(page).click();
+  await closePreferences(page);
   await expect(files(page).getByRole("columnheader")).toHaveText(["Name", "Size"]);
   expect(samples).toHaveLength(0);
   await row(page, "Proofs").press("Space");
@@ -157,7 +164,7 @@ test("resetting pane and column widths leaves choices and work intact", async ({
   await expect(picker(page, "Row spacing")).toHaveValue("Spacious");
   await preferences(page).getByRole("button", { name: "Reset widths" }).click();
   await expect(preferences(page).getByRole("status")).toHaveText("Widths reset.");
-  await done(page).click();
+  await closePreferences(page);
   await expect(row(page, "Notes.md")).toHaveAttribute("aria-selected", "true");
   await expect(changed).toHaveCSS("width", "92px");
   await expect(page.locator(".split-list")).not.toHaveCSS("width", "610px");
@@ -176,7 +183,7 @@ for (const width of [640, 1024]) {
     await expect(link(page, "Inside.txt")).toBeVisible();
     await open(page);
     await picker(page, "Look in").selectOption("folder");
-    await done(page).click();
+    await closePreferences(page);
     await page.reload();
     await expect(link(page, "Inside.txt")).toBeVisible();
     if (width === 640) await page.getByRole("searchbox", { name: "Search in Plans #1" }).click();
@@ -224,7 +231,7 @@ test("turning off recent items clears prior visits and forgets new ones", async 
     await page.keyboard.press("Escape");
     await open(page);
     await toggle(page, "Show recent items").click();
-    await done(page).click();
+    await closePreferences(page);
   }
   await visit("Ad.md");
   await expect(recent.getByRole("link")).toHaveText(["Ad.md"]);
@@ -298,7 +305,7 @@ test("long folder names leave room for View options and a single column of setti
     expect(await panel.locator(".settings").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     await done(page).scrollIntoViewIfNeeded();
     await expect(done(page)).toBeInViewport({ ratio: 1 });
-    await done(page).click();
+    await closePreferences(page);
     await expect(page).toHaveURL(drive.url(folder));
     await expect(link(page, "Order.txt")).toBeVisible();
   }

@@ -1,4 +1,33 @@
+import { readFile } from "node:fs/promises";
 import { expect, showFileMode, test } from "./helpers.js";
+
+// The Windows WebKit build can advertise WAV support while rejecting even
+// an in-memory PCM file. Probe the decoder without involving the drive.
+async function canPlayWav(page, browserName) {
+  if (browserName !== "webkit" || process.platform !== "win32") return true;
+  return page.evaluate((samples) => new Promise((resolve, reject) => {
+    const player = new Audio();
+    const url = URL.createObjectURL(new Blob([Uint8Array.from(samples)], { type: "audio/wav" }));
+    player.onloadedmetadata = () => { URL.revokeObjectURL(url); resolve(true); };
+    player.onerror = () => {
+      URL.revokeObjectURL(url);
+      if (player.error.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) resolve(false);
+      else reject(new Error("WAV capability check failed with media error " + player.error.code));
+    };
+    player.preload = "metadata";
+    player.src = url;
+  }), [...silentWav(1)]);
+}
+
+async function downloadInstead(page, name) {
+  await expect(page.getByRole("heading", { name: "This file did not play" })).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: /^Download / }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe(name);
+  return readFile(await download.path());
+}
 
 test.describe("previews", () => {
   let base;
@@ -32,13 +61,19 @@ test.describe("previews", () => {
     await expect(page.locator(".code .line").last()).toContainText("sent=4999");
   });
 
-  test("pictures, sound, PDF, empty, binary", async ({ page }) => {
+  test("pictures, sound, PDF, empty, binary", async ({ page, browserName }) => {
     await show(page, "Media/marsh%20at%20dawn.png");
     await expect(page.getByText("640 × 420")).toBeVisible();
     await show(page, "Media/station%204.jpg");
     await expect(page.getByText("640 × 420")).toBeVisible();
     await show(page, "Media/bittern%20call.wav");
-    await expect.poll(() => page.locator("audio").evaluate((audio) => audio.duration)).toBeCloseTo(1, 1);
+    if (await canPlayWav(page, browserName)) {
+      await expect.poll(() => page.locator("audio").evaluate((audio) => audio.duration)).toBeCloseTo(1, 1);
+    } else {
+      const file = await downloadInstead(page, "bittern call.wav");
+      expect(file.subarray(0, 4).toString()).toBe("RIFF");
+      expect(file.readUInt32LE(4)).toBe(file.length - 8);
+    }
     await show(page, "Permits/site%20permit.pdf");
     await expect(page.locator("iframe.page")).toBeVisible();
     await page.waitForLoadState("networkidle").catch(() => {});
@@ -133,15 +168,25 @@ test("the first column of a wide table stays while the others scroll", async ({ 
   }
 });
 
-test("a sound plays, moves and mutes from its own controls", async ({ page, client, signIn }) => {
-  const rate = 3000, seconds = 20, samples = rate * seconds;
+function silentWav(seconds) {
+  const rate = 3000, samples = rate * seconds;
   const wav = Buffer.alloc(44 + samples, 128);
   wav.write("RIFF", 0); wav.writeUInt32LE(36 + samples, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16);
   wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate, 28);
   wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write("data", 36); wav.writeUInt32LE(samples, 40);
+  return wav;
+}
+
+test("a sound plays, moves and mutes from its own controls or downloads when unsupported", async ({ page, client, signIn, browserName }) => {
+  const wav = silentWav(20);
   const drive = await client.drive({ "beep.wav": wav });
   await signIn();
   await page.goto(drive.url("beep.wav"));
+  if (!await canPlayWav(page, browserName)) {
+    const bytes = await downloadInstead(page, "beep.wav");
+    expect(bytes.equals(wav)).toBe(true);
+    return;
+  }
   const player = page.getByRole("group", { name: "beep.wav" });
   const position = player.getByRole("slider", { name: "Position" });
   await expect(position).toHaveAttribute("aria-valuetext", "0:00 of 0:20");

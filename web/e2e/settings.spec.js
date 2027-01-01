@@ -460,6 +460,7 @@ test("the Mac menu keeps the active edit while managing a different drive", asyn
   await expect(dialog(page)).toHaveAccessibleName("Invite someone to " + other.name);
   await page.keyboard.press("Escape");
   await close(page).click();
+  await expect(editor).toBeFocused();
   expect(await command("/access/" + other.id)).toBe(false);
   await expect(popup(page).getByRole("heading", { name: "Folder rules for " + other.name })).toBeVisible();
   await close(page).click();

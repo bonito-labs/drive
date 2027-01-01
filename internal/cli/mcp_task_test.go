@@ -55,39 +55,64 @@ func TestMCPAutomaticDraft(t *testing.T) {
 	d.reads("team", "launch/live.md", "x")
 }
 
-func TestMCPAutomaticDraftWithSuppliedToken(t *testing.T) {
-	d := newDesk(t)
-	d.ok("connect", "claude", "--yes")
-	token := d.access("claude").Server.Token
-	d.ok("connect", "codex", "--url", d.url, "--token", token, "--auto-draft", "--yes")
+// mcpTools keeps one stdio session open across tool calls, as a client does.
+func (d *desk) mcpTools(agent string) (call func(string, map[string]any) string, closeSession func()) {
+	t := d.t
+	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+	t.Cleanup(cancel)
 	in, input := io.Pipe()
 	output, out := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		done <- serveMCP(ctx, Env{Stdin: in, Stdout: out, Stderr: io.Discard, Getenv: d.getenv}, []string{"--agent", "codex"})
+		done <- serveMCP(ctx, Env{Stdin: in, Stdout: out, Stderr: io.Discard, Getenv: d.getenv}, []string{"--agent", agent})
 	}()
-	client := sdk.NewClient(&sdk.Implementation{Name: "Test agent", Version: "1"}, nil)
+	client := sdk.NewClient(&sdk.Implementation{Name: agent, Version: "1"}, nil)
 	session, err := client.Connect(ctx, &sdk.IOTransport{Reader: output, Writer: input}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer session.Close()
+	closeSession = func() {
+		t.Helper()
+		defer cancel()
+		session.Close()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
 	if _, err := session.ListTools(ctx, nil); err != nil {
+		closeSession()
 		t.Fatal(err)
 	}
-	drafts := d.owner.(api.Drafts)
-	parent := d.access("codex").Server.Drive
-	if list, err := drafts.Drafts(ctx, parent); err != nil || len(list) != 0 {
-		t.Fatalf("tool discovery created a draft: %+v %v", list, err)
-	}
-	call := func(name string, args map[string]any) {
+	call = func(name string, args map[string]any) string {
 		t.Helper()
 		result, err := session.CallTool(ctx, &sdk.CallToolParams{Name: name, Arguments: args})
 		if err != nil || result.IsError {
 			t.Fatalf("%s: %+v %v", name, result, err)
 		}
+		var text strings.Builder
+		for _, part := range result.Content {
+			if c, ok := part.(*sdk.TextContent); ok {
+				text.WriteString(c.Text)
+			}
+		}
+		return text.String()
+	}
+	return call, closeSession
+}
+
+func TestMCPAutomaticDraftWithSuppliedToken(t *testing.T) {
+	d := newDesk(t)
+	d.ok("connect", "claude", "--yes")
+	token := d.access("claude").Server.Token
+	d.ok("connect", "codex", "--url", d.url, "--token", token, "--auto-draft", "--yes")
+	ctx := t.Context()
+	call, closeSession := d.mcpTools("codex")
+	defer closeSession()
+	drafts := d.owner.(api.Drafts)
+	parent := d.access("codex").Server.Drive
+	if list, err := drafts.Drafts(ctx, parent); err != nil || len(list) != 0 {
+		t.Fatalf("tool discovery created a draft: %+v %v", list, err)
 	}
 	call("write", map[string]any{"path": "pricing.md", "content": "proposal"})
 	call("review_draft", map[string]any{})
@@ -99,9 +124,55 @@ func TestMCPAutomaticDraftWithSuppliedToken(t *testing.T) {
 	if review, err := drafts.ReviewDraft(ctx, list[0].ID); err != nil || review.Asked == nil {
 		t.Fatalf("review request missing: %+v %v", review, err)
 	}
-	session.Close()
-	if err := <-done; err != nil {
-		t.Fatal(err)
+}
+
+// Follow the README with two separate credentials and no shared chat context.
+func TestQuickstartAgentHandoff(t *testing.T) {
+	d := newDesk(t)
+	d.ok("mkdir", "handoff")
+	d.ok("connect", "claude", "--folder", "handoff", "--yes")
+	d.ok("connect", "codex", "--folder", "handoff", "--yes")
+	if d.access("claude").TokenID == d.access("codex").TokenID {
+		t.Fatal("both agents received the same credential")
+	}
+
+	const ideas = "handoff/ideas.md"
+	const plan = "handoff/plan.md"
+	if got := d.ask("claude", "write", map[string]any{
+		"path": ideas, "content": "Build a birdhouse\nPlant herbs\nMake bread\n",
+	}); !strings.Contains(got, "Created "+ideas) {
+		t.Fatal(got)
+	}
+	d.ok("disconnect", "claude", "--yes")
+
+	const content = "# Build a birdhouse\n1. Cut the panels\n2. Assemble the box\n3. Hang it\n"
+	func() {
+		call, closeSession := d.mcpTools("codex")
+		defer closeSession()
+		read := call("read", map[string]any{"path": ideas})
+		if !strings.Contains(read, "Build a birdhouse") {
+			t.Fatalf("second agent could not read the first agent's work: %s", read)
+		}
+		call("write", map[string]any{"path": plan, "content": content})
+	}()
+
+	if got := d.ok("cat", plan).out; got != content {
+		t.Fatalf("owner sees %q", got)
+	}
+	history := d.ok("history").out
+	for path, label := range map[string]string{ideas: "Claude Code", plan: "Codex CLI"} {
+		entry, err := d.drive.Stat(t.Context(), path)
+		if err != nil || entry.Actor.Kind != api.AgentToken || entry.Actor.Label != label {
+			t.Fatalf("wrong author for %s: %+v (%v)", path, entry.Actor, err)
+		}
+		if !strings.Contains(history, label) || !strings.Contains(history, path) {
+			t.Fatalf("missing %s or %s in history: %s", label, path, history)
+		}
+	}
+	d.exits(0, "same      "+ideas, "history", "--inputs", plan)
+	d.at("team", ideas, "Plant herbs instead\n")
+	if stale := d.ok("history", "--stale").out; !strings.Contains(stale, plan) || !strings.Contains(stale, "changed   "+ideas) {
+		t.Fatalf("owner cannot see why the plan needs another look: %s", stale)
 	}
 }
 

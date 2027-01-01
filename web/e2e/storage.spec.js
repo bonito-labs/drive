@@ -115,6 +115,21 @@ test("drives in shared storage show where they are, how it goes and what they ta
   await expect(storage.getByRole("status")).toHaveText("Offline", { timeout: 10_000 });
 });
 
+test("storage keeps checking until the server finishes scanning for files", async ({ page, viewerServer, problems }) => {
+  problems.allow(/401/);
+  const status = { bucket: "s3://files?region=x", moving: true };
+  await page.route("**/v1/storage", (route) => route.fulfill({ json: status }));
+  const storage = await open(page, new Client(viewerServer));
+  const progress = storage.getByRole("status");
+  await expect(progress).toHaveText("Checking for files to move…");
+  Object.assign(status, { blocks: 1, bytes: 2048 });
+  await expect(progress).toContainText("Moving,");
+  delete status.moving;
+  delete status.blocks;
+  delete status.bytes;
+  await expect(progress).toHaveText("All large files are in the bucket");
+});
+
 test("a bucket that refuses its keys says so", async ({ page, viewerServer, problems }) => {
   problems.allow(/401/);
   await page.route("**/v1/storage", (route) => route.fulfill({ json: { bucket: "s3://files?region=x", damaged: 1, problem: "The service refused these keys." } }));

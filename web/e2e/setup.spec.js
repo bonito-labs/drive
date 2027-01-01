@@ -3,7 +3,7 @@ import { dialog, drivesNav, expect, link, test } from "./helpers.js";
 // Only this seed uses a loopback HTTPS server with a test certificate.
 test.use({ seed: "setup", ignoreHTTPSErrors: true });
 
-test("claim the drive once and hand a file between two agents", async ({ page, server, request, problems }) => {
+test("claim the drive once and hand a file between two agents", async ({ page, browser, server, request, problems }) => {
   problems.allow(/status of 401 .*\/v1\/(me|drives|setup)$/);
   const code = page.getByLabel("Setup code", { exact: true });
   const claim = page.getByRole("button", { name: "Claim drive" });
@@ -33,7 +33,9 @@ test("claim the drive once and hand a file between two agents", async ({ page, s
     const token = command.match(/bon_[\w-]+/)[0];
     expect(command.includes(server.url)).toBe(true);
     await box.getByText("Try a first edit").click();
-    await expect(box.getByRole("group", { name: "First write" })).toContainText("launch-test.md");
+    const sample = box.getByRole("group", { name: "First write" });
+    await expect(sample).toContainText("launch-test.md");
+    await expect(sample).toContainText("Check links");
     await expect(box.getByRole("group", { name: "Handoff prompt" })).toContainText("plan.md");
     await box.getByRole("button", { name: "Done" }).click();
     return { Authorization: `Bearer ${token}` };
@@ -44,22 +46,47 @@ test("claim the drive once and hand a file between two agents", async ({ page, s
 
   // The workers use distinct credentials without the owner's cookie.
   const files = `${server.url}/v1/drives/${server.drive}/files`;
-  const write = await request.put(`${files}/launch-test.md?base=0`, { headers: first, data: "Launch on Friday\n" });
+  const briefText = "Launch on Friday\nCheck links\nPublish notes\nNotify users\n";
+  const write = await request.put(`${files}/launch-test.md?base=0`, { headers: first, data: briefText });
   await expect(write).toBeOK();
   await expect(link(page, "launch-test.md")).toBeVisible();
   const brief = await request.get(`${files}/launch-test.md`, { headers: second });
   await expect(brief).toBeOK();
-  const date = await brief.text();
-  expect(date).toBe("Launch on Friday\n");
-  const plan = await request.put(`${files}/plan.md?base=0`, { headers: second, data: "- [ ] " + date });
+  const content = await brief.text();
+  expect(content).toBe(briefText);
+  const [date, ...tasks] = content.trimEnd().split("\n");
+  const checklist = [date, ...tasks.map((task) => "- [ ] " + task)].join("\n");
+  const plan = await request.put(`${files}/plan.md?base=0`, { headers: second, data: checklist });
   await expect(plan).toBeOK();
   await expect(link(page, "plan.md")).toBeVisible();
   await page.reload();
   await expect(link(page, "launch-test.md")).toBeVisible();
   await expect(link(page, "plan.md")).toBeVisible();
 
-  await page.getByRole("button", { name: /^You are/ }).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await drivesNav(page).getByRole("link", { name: "Agents and devices" }).click();
+  const here = page.getByRole("button", { name: "Sign out here" });
+  await here.click();
+  await expect(dialog(page)).toContainText("Sign in another browser or run bonito login first");
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Sign in another browser" }).click();
+  const url = await dialog(page).getByRole("group", { name: "Sign-in link" }).innerText();
+  const backup = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    const other = await backup.newPage();
+    await other.goto(url);
+    await expect(drivesNav(other)).toBeVisible();
+    await dialog(page).getByRole("button", { name: "Done" }).click();
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem("bonito.claimed"))).toBeNull();
+    await page.getByRole("button", { name: "Close Settings" }).click();
+    await page.getByRole("button", { name: /^You are/ }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(drivesNav(page)).toHaveCount(0);
+    await other.reload();
+    await link(other, "plan.md").click();
+    await expect(other.getByRole("main")).toContainText("Notify users");
+  } finally {
+    await backup.close();
+  }
   await expect(page).toHaveURL(server.url + "/");
   await expect(drivesNav(page)).toHaveCount(0);
   await page.reload();

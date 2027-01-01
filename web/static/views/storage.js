@@ -122,7 +122,7 @@ function SharedStorage({ shared, onChange }) {
 export function StorageSettings() {
   const { data, error, reload, setData } = useLoad(() => account.storage(), []);
   const [changing, setChanging] = useState(false);
-  const moving = Boolean(data?.blocks);
+  const moving = Boolean(data?.moving || data?.blocks);
   const wait = moving ? 1500 : data?.shared || data?.problem ? 5000 : 0;
   useEffect(() => {
     if (!wait) return;
@@ -149,7 +149,7 @@ export function StorageSettings() {
       <dt>Service</dt><dd><${Name}>${service}<//></dd>
       <dt>Bucket</dt><dd><${Name}>${name}<//></dd>
       ${region && html`<dt>Region</dt><dd><${Name}>${region}<//></dd>`}
-      <dt>Files</dt><dd role="status">${moving ? `Moving, ${size(data.bytes)} left` : data.damaged ? `${plural(data.damaged, "damaged part")} of files stayed on this server` : "All large files are in the bucket"}</dd>
+      <dt>Files</dt><dd role="status">${data.blocks ? `Moving, ${size(data.bytes)} left` : moving ? "Checking for files to move…" : data.damaged ? `${plural(data.damaged, "damaged part")} of files stayed on this server` : "All large files are in the bucket"}</dd>
     </dl>
     ${data.problem && html`<${Notice} tone="error">${data.problem}<//>`}
     ${data.damaged > 0 && html`<p class="muted">Run bonito admin verify on this server to see which files are damaged.</p>`}

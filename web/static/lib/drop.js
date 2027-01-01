@@ -46,18 +46,27 @@ async function dropEntries(store, path, folderID) {
 export function useDropFolder(store, path, folderID) {
   const [over, setOver] = useState(false);
   if (!store.info.write) return [false, {}];
-  const accepts = (event) => hasEntries(event) ? dragged.has(store) : hasFiles(event);
+  // Some WebKit ports strip custom types while crossing rows. Resolve an
+  // internal move only against the drag started here, never from text in
+  // the transfer. An outside file drop must keep its upload behavior.
+  const internal = (event) => {
+    const active = dragged.get(store);
+    if (!active) return false;
+    if (hasEntries(event)) return true;
+    return active.source.isConnected && !hasFiles(event) && event.dataTransfer?.types.includes("text/plain");
+  };
+  const accepts = (event) => internal(event) || (!hasEntries(event) && hasFiles(event));
   return [over, {
     onDragOver: (event) => {
       if (!accepts(event)) return;
       event.preventDefault();
       event.stopPropagation();
       // A live update can replace the row under the pointer before the drop.
-      if (hasEntries(event) && folderID) {
+      if (internal(event) && folderID) {
         const { targets } = dragged.get(store);
         if (!targets.has(path)) targets.set(path, folderID);
       }
-      event.dataTransfer.dropEffect = hasEntries(event) ? "move" : "copy";
+      event.dataTransfer.dropEffect = internal(event) ? "move" : "copy";
       setOver(true);
     },
     onDragLeave: () => setOver(false),
@@ -66,7 +75,7 @@ export function useDropFolder(store, path, folderID) {
       if (!accepts(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      if (hasEntries(event)) dropEntries(store, path, folderID).catch(toastError);
+      if (internal(event)) dropEntries(store, path, folderID).catch(toastError);
       else {
         const { items, files } = event.dataTransfer;
         uploadTo(store, path, items?.length ? items : files, folderID);
@@ -80,8 +89,8 @@ export function startDrag(store, event, entries) {
   const [one] = entries;
   event.dataTransfer.effectAllowed = "copyMove";
   if (store.info.write) {
-    dragged.set(store, { entries, targets: new Map() });
     const source = event.currentTarget;
+    dragged.set(store, { source, entries, targets: new Map() });
     source.dataset.dragging = "";
     source.addEventListener("dragend", () => {
       delete source.dataset.dragging;

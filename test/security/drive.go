@@ -182,7 +182,13 @@ type check struct {
 }
 
 func execute(t *testing.T, fresh func(t *testing.T) apitest.Open, c check) (problems []string) {
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	timeout := 30 * time.Second
+	// The longer randomized case can exceed 30 seconds with the race
+	// detector and other packages running on the same CI worker.
+	if c.name == "RandomActivityNeverLeaks" {
+		timeout = 2 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 	a := &attack{t: t, ctx: ctx, open: fresh(t)}
 	defer func() {

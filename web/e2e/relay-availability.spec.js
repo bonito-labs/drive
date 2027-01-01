@@ -32,6 +32,7 @@ test("turning a relay back on requires confirmation and preserves invitation cho
   await role.selectOption("viewer");
   await days.selectOption("1");
   const open = box.getByRole("button", { name: "Reconnect relay…" });
+  await expect(box).toContainText("New links only work on this computer");
   await open.click();
   const review = page.getByRole("dialog", { name: "Reconnect the relay?" });
   await expect(review).toContainText("for this run");

@@ -20,16 +20,19 @@ CASES = {
         "TestBrowserSetupOnce", "TestBrowserSetupLostResponse",
         "TestBrowserSetupRequiresOptInOnCreation", "TestBrowserSetupRecovery",
         "TestBrowserSetupRetryAfterConflict", "TestBrowserSetupEndsOnOtherDevice",
+        "TestRelayRestartPreservesCredentials", "TestRelayShareOffStopsDespiteRestartError",
     ],
     "internal/cli": [
         "TestBrowserSetupBehindProxy", "TestBrowserSetupCodeStaysOutOfChildren",
         "TestCloudProvision", "TestCloudProvisionRejectsLAN",
-        "TestConnectLimitsTheAgent", "TestConnectSandbox",
+        "TestConnectLimitsTheAgent", "TestConnectSandbox", "TestQuickstartAgentHandoff",
         "TestRelayOfflineStartup", "TestRelayJoin", "TestRelayRemembered",
         "TestRelayRememberInterruptedSwitch", "TestHostedRelayRestartReplacement",
         "TestRelayFileAndFollowerLinks", "TestHostedRelayLifecycle", "TestHostedServiceJoin",
     ],
-    "internal/store": ["TestBrowserSetupStaysLocal"],
+    "internal/store": [
+        "TestBrowserSetupStaysLocal", "TestBucketReportsPendingScan", "TestLinkABucketWhileServing",
+    ],
     "internal/relay": ["TestServe", "TestPairReleasesClientOnConcurrentDisconnect"],
     "internal/relayhost": ["TestRelayHandoff", "TestRetryInitialUntilCanceled"],
     "internal/relaypool": ["TestResilientRecovery", "TestResilientConcurrent"],
@@ -69,10 +72,33 @@ def go_checks(env: dict[str, str]) -> None:
         raise RuntimeError("Required checks did not pass: " + (missing or "Go test process"))
 
 
+def verify_browser_checks(report: dict, specs: list[str], projects: list[str]) -> None:
+    # Playwright can exit successfully with skipped tests or an empty spec file.
+    missing = set(specs)
+    suites = list(report["suites"])
+    while suites:
+        suite = suites.pop()
+        suites.extend(suite.get("suites", []))
+        for spec in suite["specs"]:
+            file = Path(spec["file"]).name
+            passed = {
+                test["projectName"] for test in spec["tests"]
+                if test["status"] == "expected" and test["results"]
+                and all(result["status"] == "passed" for result in test["results"])
+            }
+            absent = set(projects) - passed
+            if absent:
+                raise RuntimeError(f"{file} / {spec['title']} did not pass in {', '.join(sorted(absent))}")
+            missing.discard(file)
+    if missing:
+        raise RuntimeError("No browser tests ran for " + ", ".join(sorted(missing)))
+
+
 def browser_checks(env: dict[str, str]) -> None:
     web = ROOT / "web"
+    projects = ["chromium", "webkit"]
     specs = ["setup.spec.js", "access.spec.js", "people-actions.spec.js",
-             "invite-form.spec.js", "relay-availability.spec.js"]
+             "invite-form.spec.js", "relay-availability.spec.js", "storage.spec.js"]
     for spec in specs:
         if not (web / "e2e" / spec).is_file():
             raise RuntimeError(f"Missing browser check: web/e2e/{spec}")
@@ -80,10 +106,14 @@ def browser_checks(env: dict[str, str]) -> None:
         ["node", "-p", "require.resolve('@playwright/test/cli')"],
         cwd=web, env=env, text=True,
     ).strip()
-    subprocess.run(
-        ["node", cli, "test", "--forbid-only", "--project=chromium", "--project=webkit", *specs],
-        cwd=web, env=env, check=True,
-    )
+    with tempfile.TemporaryDirectory(prefix="bonito-browser-") as tmp:
+        report = Path(tmp) / "tests.json"
+        subprocess.run(
+            ["node", cli, "test", "--forbid-only", "--reporter=list,json",
+             "--output", str(Path(tmp) / "artifacts"), *(f"--project={p}" for p in projects), *specs],
+            cwd=web, env={**env, "PLAYWRIGHT_JSON_OUTPUT_FILE": str(report)}, check=True,
+        )
+        verify_browser_checks(json.loads(report.read_text(encoding="utf-8")), specs, projects)
 
 
 def main() -> int:

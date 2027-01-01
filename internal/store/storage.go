@@ -102,6 +102,7 @@ type Storage struct {
 	Bucket string `json:"bucket,omitempty"` // "" for the server's disk
 	// Fixed is a bucket whose keys came with the command that started the server.
 	Fixed  bool  `json:"fixed,omitempty"`
+	Moving bool  `json:"moving,omitempty"` // the disk is still being scanned or emptied
 	Blocks int64 `json:"blocks,omitempty"` // still to move from the disk to the bucket
 	Bytes  int64 `json:"bytes,omitempty"`
 	// Damaged blocks stay on the disk, as the bucket has no good copy either.
@@ -119,7 +120,11 @@ func (s *Store) Storage(ctx context.Context) (Storage, error) {
 		}
 	}
 	bucket, err := s.Setting(ctx, "bucket")
-	now := Storage{Bucket: bucket, Fixed: bucket != "" && s.opt.keysGiven(), Blocks: s.leftBlocks.Load(), Bytes: s.leftBytes.Load(), Damaged: s.damaged.Load()}
+	now := Storage{
+		Bucket: bucket, Fixed: bucket != "" && s.opt.keysGiven(),
+		Moving: bucket != "" && s.moving.Load(),
+		Blocks: s.leftBlocks.Load(), Bytes: s.leftBytes.Load(), Damaged: s.damaged.Load(),
+	}
 	if why := s.bucketProblem.Load(); why != nil {
 		now.Problem = *why
 	}
@@ -190,9 +195,13 @@ func (s *Store) LinkBucket(ctx context.Context, address string, keys BucketKeys)
 	if err := saveKeys(s.dir, kept); err != nil {
 		return s.fault(errors.Join(err, s.dropKeys()))
 	}
+	// Once the bucket is visible, zero counters can mean the first scan
+	// hasn't run yet. Keep clients polling until the final scan finishes.
+	s.moving.Store(true)
 	if err := s.write(ctx, func(t *txn) error {
 		return t.exec(`INSERT INTO meta (key, value) VALUES ('bucket', ?), ('bucket_id', ?)`, address, id)
 	}); err != nil {
+		s.moving.Store(false)
 		return errors.Join(err, s.dropKeys())
 	}
 	disk.next.Store(b)
@@ -333,8 +342,13 @@ func (s *Store) startMoving(d *Disk) {
 	defer s.copyMu.Unlock()
 	select {
 	case <-s.closing:
+		s.moving.Store(false)
 	default:
-		s.stopped.Go(func() { s.moveBlocks(d) })
+		s.moving.Store(true)
+		s.stopped.Go(func() {
+			defer s.moving.Store(false)
+			s.moveBlocks(d)
+		})
 	}
 }
 

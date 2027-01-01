@@ -12,13 +12,13 @@ python3 scripts/drivecheck.py --rounds 2 --report drive-check.json
 
 The command builds the CLI once. Each round uses fresh data for three checks.
 
-1. Run selected Go tests in shuffled order. This step includes the console unit tests, first-owner setup, agent permissions, handoff benchmarks, relay outages, restart and registration expiry.
+1. Run selected Go tests in shuffled order. This step includes the console unit tests, first-owner setup, agent permissions, handoff benchmarks, relay outages, restart and registration expiry. The quickstart test connects separate Claude Code and Codex credentials to a temporary drive. It closes the first session, reads its ideas in the second, saves a plan and verifies both authors in history. Changing the ideas must flag the plan as potentially out of date. It uses Bonito’s MCP server and test clients without calling a model or changing your agent settings.
 2. Pass an order between independent workers in the [Python example](../sdk/python/examples/order_handoff/README.md).
 3. Back up, restore and verify a temporary drive.
 
 The command exits after the requested rounds or the first failing round. It creates no scheduled jobs and requires no model accounts or deployment.
 
-The optional report contains the round number, check name, outcome and elapsed seconds. Keep the report outside commits. Run times depend on the machine and the Go build cache.
+The optional report contains the round number, check name, outcome and elapsed seconds. The default example path is ignored by Git. Run times depend on the machine and the Go build cache.
 
 ## Exercise the browser
 
@@ -32,7 +32,7 @@ cd ..
 python3 scripts/drivecheck.py --rounds 2 --browser
 ```
 
-To use an installed Chrome browser for the Chromium project, set `BONITO_CHROME_CHANNEL=chrome`. The browser checks start their own loopback servers. They cover owner setup, agent credentials, editing through two independent credentials, sign-out and invitations. They also simulate losing relay access while sharing a file or inviting someone. They exercise a local TLS fixture. The CLI tests cover the HTTPS proxy path separately.
+To use an installed Chrome browser for the Chromium project, set `BONITO_CHROME_CHANNEL=chrome`. The browser checks start their own loopback servers. They cover owner setup, agent credentials, editing through two independent credentials, sign-out and invitations. They also check storage migration and simulate losing relay access while sharing a file or inviting someone. Every selected test must pass in both browsers. A skipped test or empty spec file fails the round. The browser uses a local TLS fixture. The CLI tests cover the HTTPS proxy path separately.
 
 ## Improve one outcome per pass
 

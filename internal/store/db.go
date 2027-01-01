@@ -84,6 +84,7 @@ type Store struct {
 	copying int // running copies
 
 	linking    sync.Mutex   // LinkBucket
+	moving     atomic.Bool  // includes counting local files and the final rescan
 	leftBlocks atomic.Int64 // on the disk, and yet to go to the bucket
 	leftBytes  atomic.Int64
 	damaged    atomic.Int64 // that stay on the disk

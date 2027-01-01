@@ -58,7 +58,11 @@ func untilMoved(t *testing.T, s *Store) {
 	t.Helper()
 	for end := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		if filesOnDisk(t, s.dir) == 0 {
-			if now, err := s.Storage(bg); err != nil || now.Blocks == 0 && now.Bytes == 0 {
+			now, err := s.Storage(bg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !now.Moving && now.Blocks == 0 && now.Bytes == 0 {
 				return
 			}
 		}
@@ -66,6 +70,50 @@ func untilMoved(t *testing.T, s *Store) {
 			t.Fatal("the files never left the disk")
 		}
 	}
+}
+
+func TestBucketReportsPendingScan(t *testing.T) {
+	s, err := Open(t.TempDir(), Options{Getenv: noKeys})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Setup(bg, "Boss", "laptop"); err != nil {
+		t.Fatal(err)
+	}
+	bucket := newLockedBucket(t, "first")
+	// Hold the worker launch until we have read the status seen by a client
+	// between publishing the bucket setting and counting the first block.
+	done := make(chan error, 1)
+	func() {
+		s.copyMu.Lock()
+		defer s.copyMu.Unlock()
+		go func() { done <- s.LinkBucket(t.Context(), bucket.address, BucketKeys{"first", "x"}) }()
+		timeout := time.After(10 * time.Second)
+		for {
+			select {
+			case err := <-done:
+				t.Fatalf("link ended before starting the scan: %v", err)
+			case <-timeout:
+				t.Fatal("bucket never became visible")
+			case <-time.After(5 * time.Millisecond):
+			}
+			now, err := s.Storage(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if now.Bucket != "" {
+				if !now.Moving || now.Blocks != 0 {
+					t.Errorf("wrong status before counting files: %+v", now)
+				}
+				return
+			}
+		}
+	}()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	untilMoved(t, s)
 }
 
 func TestLinkABucketWhileServing(t *testing.T) {

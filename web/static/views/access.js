@@ -116,7 +116,6 @@ export function AccessView({ scoped = false }) {
   const live = connections(all, now, onlyDrive && info.id);
   const agents = live.filter((token) => token.kind !== "device");
   const devices = live.filter((token) => token.kind === "device");
-  const onlyDevice = devices.length <= 1;
   useEffect(() => {
     // The server's initial recovery device predates the browser claim.
     // Only a later sign-in shows that the owner set up another way back.
@@ -132,7 +131,7 @@ export function AccessView({ scoped = false }) {
   const focusOpener = (event) => event.target.closest("button")?.focus({ preventScroll: true });
   const rows = (list, label) => html`<ul class="roster tokens" role="list" aria-label=${label} aria-describedby=${hints ? "token-keys" : undefined}
     onFocusIn=${enterToken} onKeyDown=${moveToken} onClickCapture=${focusOpener}>
-    ${list.map((token) => html`<${Token} key=${token.id} token=${token} now=${now} drives=${drives.data ?? []} all=${all} current=${token.id === me.token.id} onlyDevice=${onlyDevice} onDone=${tokens.reload} />`)}
+    ${list.map((token) => html`<${Token} key=${token.id} token=${token} now=${now} drives=${drives.data ?? []} all=${all} current=${token.id === me.token.id} onDone=${tokens.reload} />`)}
   </ul>`;
   const section = (title, list, none, action) => html`<div class="roster-title"><h2>${title}</h2>${action}</div>
     ${list.length ? rows(list, title) : html`<p class="roster-none muted">${none}</p>`}`;
@@ -191,7 +190,7 @@ function AlsoEnds({ id, until }) {
   return parts.length ? `Also ends: ${parts.join(", ")}.` : "Nothing else stops working.";
 }
 
-function Token({ token, all, now, drives, current, onlyDevice, onDone }) {
+function Token({ token, all, now, drives, current, onDone }) {
   const store = useStore();
   const label = visibleName(token.label);
   const kind = token.kind === "sandbox" ? "Sandbox" : token.kind === "agent" ? "Agent" : "";
@@ -201,7 +200,7 @@ function Token({ token, all, now, drives, current, onlyDevice, onDone }) {
 
   const remove = async () => {
     const ends = madeBy(token, all, store.me.token.id);
-    const backup = isClaimed(store.me) && onlyDevice ? " Sign in another browser or run bonito login first so you don’t lose access." : "";
+    const backup = isClaimed(store.me) ? " Sign in another browser or run bonito login first so you don’t lose access." : "";
     const text = gone ? "It has expired and does nothing. This takes it off the list."
       : current ? `This signs you out of ${here}. Agents you connected from it keep working. To get back in you need a new sign-in link.${backup}`
       : `It can no longer read or change files. What it saved stays.${endsLater(store.me)}${ends.length ? ` What was connected from it ends too: ${ends.map((other) => visibleName(other.label)).join(", ")}.` : ""}`;
@@ -336,7 +335,7 @@ export function connectDialog(store) {
           <summary>Try a first edit</summary>
           ${sandbox ? html`
             <p>After setting the variables above, write a file from the sandbox. The command leaves an existing file alone.</p>
-            <${Paste} text=${`printf '%s\\n' 'Launch on Friday' | bonito put - ${shellQuote(sample)}`} label="First write" />
+            <${Paste} text=${`printf '%s\\n' 'Launch on Friday' 'Check links' 'Publish notes' 'Notify users' | bonito put - ${shellQuote(sample)}`} label="First write" />
           ` : html`
             <p>In a fresh agent session, try this prompt.</p>
             <${Paste} text=${`Use Bonito’s MCP tools to create ${JSON.stringify(sample)} with a proposed launch date and three tasks. If the file exists, leave it alone.`} label="First prompt" />
