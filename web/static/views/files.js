@@ -15,6 +15,7 @@ import { placesApart } from "../lib/places-apart.js";
 import { choose, sortOrders, usePreference } from "../lib/preferences.js";
 import { useOpenRecent } from "../lib/recent.js";
 import { connectDialog } from "./access.js";
+import { canWelcome, welcomeURL } from "./welcome.js";
 import { folderOf } from "./activity.js";
 import { FileView } from "./file.js";
 import { Preview } from "./preview.js";
@@ -233,6 +234,7 @@ export function FolderView({ path, entry: self, moved, welcome = false, onWelcom
       { label: preview ? "Hide preview pane" : "Show preview pane", onSelect: () => choose("preview", !preview) },
       null,
       { label: "Preferences…", onSelect: () => openSettings("preferences") },
+      !path && canWelcome(store) && { label: "Welcome to Bonito Drive…", onSelect: () => navigate(welcomeURL(store.info.id), { replace: true }) },
     ], { label: "View options", header: html`<div class="view-menu-title">Sort by</div>` });
   };
   const browseFolder = (event) => {

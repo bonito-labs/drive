@@ -195,7 +195,7 @@ export async function request(method, path, { query, body, signal, raw, headers,
 
 const part = encodeURIComponent;
 const nanoseconds = (seconds) => (seconds ? Math.round(seconds) * 1e9 : undefined);
-const list = async (path, field) => (await request("GET", path))[field] ?? [];
+const list = async (path, field, signal) => (await request("GET", path, { signal }))[field] ?? [];
 
 /**
  * Only the server's admin gets an answer. Others can check the address after making a link.
@@ -259,7 +259,7 @@ export const account = {
   createInvite: (id, role, ttlSeconds) =>
     request("POST", `/v1/drives/${part(id)}/invites`, { body: { role, ttl: nanoseconds(ttlSeconds) } }),
   revokeInvite: (id, invite) => request("DELETE", `/v1/drives/${part(id)}/invites/${part(invite)}`),
-  tokens: () => list("/v1/tokens", "tokens"),
+  tokens: (signal) => list("/v1/tokens", "tokens", signal),
   createToken: ({ label, kind, grants, ttlSeconds }) =>
     request("POST", "/v1/tokens", { body: { label, kind, grants, ttl: nanoseconds(ttlSeconds) } }),
   extendToken: (id, seconds) => request("PATCH", `/v1/tokens/${part(id)}`, { body: { ttl: seconds * 1e9 } }),

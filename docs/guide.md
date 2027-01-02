@@ -2,7 +2,7 @@
 
 Start with the [local quick start](../README.md#try-locally) or the [Windows guide](windows.md). [Bonito Drive v0.2.0](releases/v0.2.0.md) includes automatic drafts, input checks and persistent drive provisioning.
 
-- [Find a file, see history or restore a version](#everyday-use)
+- [Meet Bonito Drive](#meet-bonito-drive) or [find a file, see history or restore a version](#everyday-use)
 - [Share a file](#share-a-file-with-someone-outside-the-drive) or [connect another computer](hosting.md#add-another-computer-or-person)
 - [Undo an agent’s edits](#undo-an-agents-edits) or [compare drafts](#drafts)
 - [Resolve concurrent edits](#when-two-people-edit-the-same-file) or [append rows](#when-several-agents-add-rows)
@@ -16,6 +16,14 @@ On macOS and Linux, `bonito up` starts a local server, creates your first drive 
 On a terminal, `bonito up` asks once whether to start Bonito when you log in. `bonito up --login` and `bonito up --no-login` change the answer. On a computer that only shows drives of another one, use `bonito mount --login`.
 
 Run `bonito unmount --all` and then `bonito down` to stop. Files remain in the server's data folder, which `bonito up` prints.
+
+## Meet Bonito Drive
+
+In this [source build](../README.md#build-from-source), a short welcome shows how two agents can work on the same file across chats. It appears when you sign in as the owner of your first empty drive, before you connect an agent. Choose **Next** to see the example or **Skip to Files** to get straight to work. The welcome creates no sample files.
+
+Choose **Claude Code**, **Codex**, **Cursor** or **More agents** to open the permission screen. Check the drive, folder and permission before choosing **Continue**. Use the setup command or settings in the indicated app. Keep the secret out of your chat. You can also choose **Open Files** and connect later from **Agents and devices**.
+
+To replay the welcome, open the top level of a drive you own and choose **View options → Welcome to Bonito Drive…**. The v0.2.0 download opens directly in Files.
 
 ## Everyday use
 

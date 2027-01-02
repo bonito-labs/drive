@@ -18,16 +18,26 @@ test("claim the drive once and hand a file between two agents", async ({ page, b
   await code.fill(server.setup_code);
   await claim.click();
   await expect(page).toHaveURL(`${server.url}/files/${server.drive}`);
-  await expect(drivesNav(page)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Meet Bonito Drive/ })).toBeVisible();
+  await expect(drivesNav(page)).toHaveCount(0);
   expect(await page.evaluate((secret) => JSON.stringify([localStorage, sessionStorage, history.state]).includes(secret),
     server.setup_code)).toBe(false);
   const cookie = (await page.context().cookies()).find((item) => item.name === "bonito_session");
   expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "Strict" });
 
-  const connect = async () => {
-    await page.getByRole("button", { name: "Connect an agent" }).click();
+  const connect = async (firstRun = false) => {
+    if (firstRun) {
+      await page.getByRole("button", { name: "Next" }).click();
+      await page.getByRole("button", { name: "Next" }).click();
+      await page.getByRole("button", { name: "More agents" }).click();
+      await page.getByRole("menuitem", { name: "A sandbox or script" }).click();
+    } else {
+      await page.getByRole("button", { name: "Connect an agent" }).click();
+    }
     const box = dialog(page);
-    await box.getByRole("combobox", { name: "Agent" }).selectOption({ label: "A sandbox or script" });
+    const agent = box.getByRole("combobox", { name: "Agent" });
+    if (firstRun) await expect(agent).toHaveValue("sandbox");
+    else await agent.selectOption({ label: "A sandbox or script" });
     await box.getByRole("button", { name: "Continue" }).click();
     const command = await box.getByRole("group", { name: "Command" }).innerText();
     const token = command.match(/bon_[\w-]+/)[0];
@@ -40,7 +50,9 @@ test("claim the drive once and hand a file between two agents", async ({ page, b
     await box.getByRole("button", { name: "Done" }).click();
     return { Authorization: `Bearer ${token}` };
   };
-  const first = await connect();
+  const first = await connect(true);
+  await expect(drivesNav(page)).toBeVisible();
+  await expect(page.getByText(/Before signing out/)).toBeVisible();
   const second = await connect();
   expect(first.Authorization === second.Authorization).toBe(false);
 

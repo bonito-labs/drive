@@ -108,7 +108,8 @@ def verify_browser_checks(report: dict, specs: list[str], projects: list[str]) -
 def browser_checks(env: dict[str, str]) -> None:
     web = ROOT / "web"
     projects = ["chromium", "webkit"]
-    specs = ["setup.spec.js", "signin-recovery.spec.js", "access.spec.js",
+    specs = ["setup.spec.js", "onboarding.spec.js", "narrow-onboarding.spec.js", "no-drives.spec.js",
+             "signin-recovery.spec.js", "access.spec.js",
              "signin-managed.spec.js", "agent-access.spec.js", "oauth.spec.js",
              "people-actions.spec.js", "invite-form.spec.js",
              "relay-availability.spec.js", "storage.spec.js"]
