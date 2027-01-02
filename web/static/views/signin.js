@@ -342,7 +342,7 @@ export function SignInView({ code, ended, managed, onDone: onSignedIn }) {
   if (offerSetup && setupCheck === "available" && !showLogin) {
     return html`<${Door} title="Set up Bonito Drive">
       <p>Copy <code>BONITO_SETUP_CODE</code> from your host’s environment settings. On Render, open your service and choose <strong>Environment</strong>.</p>
-      <p class="muted">You’ll sign in as the owner. Choose Connect an agent to start sharing files.</p>
+      <p class="muted">You’ll sign in as the owner. Then you can connect an agent or upload files.</p>
       <${SetupForm} onDone=${finishSetup} />
       <p><button type="button" class="link" onClick=${() => setShowLogin(true)}>Already set up? Sign in instead</button></p>
     <//>`;

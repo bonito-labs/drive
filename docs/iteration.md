@@ -40,6 +40,8 @@ python3 scripts/drivecheck.py --rounds 2 --browser
 
 To use an installed Chrome browser for the Chromium project, set `BONITO_CHROME_CHANNEL=chrome`. The browser checks start their own loopback servers. They cover owner setup, agent credentials, editing through two independent credentials, sign-out and invitations. They interrupt startup, reload the original sign-in link and check that it still works. They also check storage migration and simulate losing relay access while sharing a file or inviting someone. Every selected test must pass in both browsers. A skipped test or empty spec file fails the round. The browser uses a local TLS fixture. The CLI tests cover the HTTPS proxy path separately.
 
+The [first-run checks](../web/e2e/onboarding.spec.js) start on a fresh drive. They cover skipping and replaying the welcome, keyboard navigation, canceled connections, a narrow screen with browser storage disabled and opening a drive that already has an agent. The [owner setup test](../web/e2e/setup.spec.js) continues through the welcome and passes a real file between two workers.
+
 The browser tests simulate a provider return and check that the requested page reopens. A separate HTTPS test uses the real consent screen, exchanges the code and lists MCP tools without a browser cookie. Only the desktop client's return page is simulated in that flow.
 
 ## Improve one outcome per pass

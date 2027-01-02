@@ -257,13 +257,13 @@ function Arrival({ id, name }) {
   return html`<span class=${here ? "arrival" : "arrival muted"} role="status">${here ? html`<${Icon} name="check" /> ${name} is connected.` : `${name} has not connected yet.`}</span>`;
 }
 
-export function connectDialog(store) {
+export function connectDialog(store, initialClient = clients[0].id) {
   const { info } = store;
   return openDialog(({ close }) => {
     const { data: mcpURL } = useLoad(mcpSignInURL, []);
     const [byURL, setByURL] = useState(false);
     const urlButton = useRef();
-    const [client, setClient] = useState(clients[0].id);
+    const [client, setClient] = useState(initialClient);
     const [narrow, setNarrow] = useState(Boolean(info.prefix));
     const [choice, setChoice] = useState({ path: info.prefix ?? "" });
     const [write, setWrite] = useState(info.write);
@@ -327,7 +327,7 @@ export function connectDialog(store) {
         <p>Choose a drive or folder in your browser and approve access for 24 hours. Revoke it anytime in <strong>Agents and devices</strong>.</p>
         <div class="actions">
           <${Button} onClick=${back}>Use a token instead<//>
-          <${Button} tone="primary" onClick=${() => close()}>Done<//>
+          <${Button} tone="primary" onClick=${() => close(true)}>Done<//>
         </div>`;
     }
     if (made) {
@@ -363,7 +363,7 @@ export function connectDialog(store) {
           <p>Once the file is on the drive, ask another agent with access to the same folder to continue.</p>
           <${Paste} text=${`Use Bonito’s MCP tools to read ${JSON.stringify(sample)} and turn the launch date and tasks into a checklist in a new file called plan.md in the same folder. Leave existing files alone.`} label="Handoff prompt" />
         </details>`}
-        <div class="actions"><${Arrival} id=${made.id} name=${made.name} /><${Button} onClick=${() => close()}>Done<//></div>`;
+        <div class="actions"><${Arrival} id=${made.id} name=${made.name} /><${Button} onClick=${() => close(true)}>Done<//></div>`;
     }
     return html`<form class="connect-agent" onSubmit=${create}>
       <h2>Connect an agent</h2>

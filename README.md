@@ -86,6 +86,8 @@ export PATH="$HOME/.local/bin:$PATH"
 
 </details>
 
+In this source build, run `bonito open` after starting your drive for a [short welcome](docs/guide.md#meet-bonito-drive). You can connect an agent or open Files right away.
+
 ### Hand a file from Claude Code to Codex
 
 Start with a fresh drive. If an agent already uses Bonito, add `--name example` to its connect and disconnect commands to preserve your existing setup.

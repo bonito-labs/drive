@@ -160,6 +160,11 @@ export const test = base.extend({
   signIn: async ({ page, client, problems }, use) => use(async (origin) => {
     const { url } = await client.send("POST", "/v1/session/links", {});
     await page.goto(origin ? url.replace(client.url, origin) : url);
+    // Most tests start in the workspace. First-run specs use a fresh sign-in
+    // link directly so they can exercise the welcome before Files opens.
+    const skip = page.getByRole("button", { name: "Skip to Files" });
+    await expect(page.locator(".app > main").or(skip)).toBeVisible();
+    if (await skip.isVisible()) await skip.click();
     await expect(page.locator(".app > main")).toBeVisible();
     forgive(problems);
   }),

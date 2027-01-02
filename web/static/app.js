@@ -20,6 +20,7 @@ import { ActivityView, folderOf } from "./views/activity.js";
 import { TrashView } from "./views/trash.js";
 import { Settings } from "./views/settings.js";
 import { AgentAccessView } from "./views/agent-access.js";
+import { useFirstRun } from "./views/welcome.js";
 import { DeviceView, JoinView, SignInView, openAsked, readOnReturn, takeManagedResult } from "./views/signin.js";
 
 const VIEWS = { search: SearchView, activity: ActivityView, inbox: InboxView, trash: TrashView, needs: NeedsView };
@@ -107,6 +108,8 @@ function App() {
 
 function Main({ route, session, uploads, onDrives, onUser, claimed, welcome, onWelcomeShown }) {
   const { me, drives } = session;
+  // Creating a drive from an existing session should open it directly.
+  const [initialDrive] = useState(() => drives.length === 1 ? drives[0].id : null);
   const info = drives.find((drive) => drive.id === route.drive);
   const first = !route.drive && firstDrive(me.user, drives);
 
@@ -132,7 +135,7 @@ function Main({ route, session, uploads, onDrives, onUser, claimed, welcome, onW
       onDrives=${onDrives} onUser=${onUser} onCreate=${onCreate} />`}`;
   }
   return html`<${DriveApp} key=${`${uploads.owner}/${info.id}`} uploads=${uploads} info=${info} me=${me} drives=${drives} route=${route} onCreate=${onCreate} onDrives=${onDrives} onUser=${onUser}
-    welcome=${welcome} onWelcomeShown=${onWelcomeShown} />`;
+    initialDrive=${initialDrive} welcome=${welcome} onWelcomeShown=${onWelcomeShown} />`;
 }
 
 async function createDrive(onDrives) {
@@ -145,7 +148,7 @@ async function createDrive(onDrives) {
   navigate(urlFor("files", made.id));
 }
 
-function DriveApp({ info, me, drives, uploads, route, onCreate, onDrives, onUser, welcome, onWelcomeShown }) {
+function DriveApp({ info, me, drives, uploads, route, onCreate, onDrives, onUser, initialDrive, welcome, onWelcomeShown }) {
   const store = useMemo(() => new Store(info, me, uploads), []);
   useLayoutEffect(() => uploads.activate(info.id, info.name), [uploads, info.id, info.name]);
   const [state, setState] = useState("live");
@@ -174,6 +177,8 @@ function DriveApp({ info, me, drives, uploads, route, onCreate, onDrives, onUser
   const notice = useNotice(me);
   const needs = useNeeds(store, route);
   const elsewhere = useNeedsElsewhere(drives, info.id, me.user.id);
+  const intro = useFirstRun(store, initialDrive, route);
+  if (intro) return intro;
   const asked = MOVED[route.view] ?? route.view;
   const direct = asked === "settings" || asked === "people" || asked === "access";
   const section = direct ? (asked === "settings" ? route.path || "index" : asked) : route.settings;
